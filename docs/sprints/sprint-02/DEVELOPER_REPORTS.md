@@ -490,3 +490,49 @@ creation, deactivating a stylist). The frontend apps were not run against this b
 Review request:
 Arjun, please review S2-07 on feat/S2-07-memberships.
 ```
+
+## Surya, S2-06 (local Docker setup)
+
+```
+Developer / task ID:
+Surya, S2-06. Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+`python docker/make_env.py` once, then `docker compose up --build -d`: PostGIS on
+127.0.0.1:55433, bootstrap and migrations, backend 8000, web 3000, admin 3001. Its own volume;
+socalled-postgres was not touched. Super Admin creation: `docker compose run --rm operator`.
+
+Changed files:
+docker-compose.yml, docker/make_env.py, .env.example, backend/{Dockerfile,.dockerignore},
+frontend/{Dockerfile,.dockerignore}, docs/TASK_BOARD.md, this report
+
+Branch and commit:
+feat/S2-06-docker. The commit that contains this report. Not pushed, not merged.
+
+Checks run (Docker 29.5.3, Compose 5.1.4, Windows 11):
+docker compose config -q and up --build -d: OK. All four services healthy, migrate exit 0,
+alembic_version 0004.
+HTTP: /health/live 200, /health/ready 200, web / and /login 200, admin /robots.txt 200,
+admin / 404 (by design).
+Sign-in (headless Chromium through the admin app): operator created the Super Admin and then
+reset it, sign-in with TOTP reached /dashboard, /api/v1/session 200 (SUPER_ADMIN, mfa true),
+sign-out, old token 401.
+down then up: ready again, the account was still there. No .env file in the backend image.
+Afterwards `docker compose down -v` (only the volume this run created) and the generated .env
+was deleted. The socalled-backend and socalled-frontend images remain.
+
+Unit tests: not run; no application code changed.
+
+Open issues:
+1. Local development only. The apps run `next dev`, because a production build refuses an
+   HTTP backend; a change in source needs a rebuild.
+2. `next dev` logs request paths, so `docker compose logs admin` can show the secret admin
+   entry path.
+3. Only Super Admin sign-in was exercised. Web, customer, owner and stylist sign-in were not
+   run in the stack (no command creates those accounts).
+4. Keep .env while the database volume exists: new values do not match an old volume.
+5. docker/make_env.py and .env.example are beyond the files listed for the task.
+
+Review request:
+Arjun, please review S2-06 on feat/S2-06-docker.
+```

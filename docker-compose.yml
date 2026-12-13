@@ -1,0 +1,123 @@
+# Local development only: not a deployment file. Ports are published on 127.0.0.1 only.
+#
+#   python docker/make_env.py        once: writes ./.env with random values (never commit it)
+#   docker compose up --build -d     database, migrations, backend :8000, web :3000, admin :3001
+#   docker compose run --rm operator create-super-admin --email <email> --name "<name>"
+#   docker compose down              stops the stack; the database volume is kept
+#
+# Source is copied into the images, so rebuild after a change. The database is separate from any
+# other local PostgreSQL: its own volume, on 127.0.0.1:55433 unless DB_PORT says otherwise.
+name: socalled
+
+x-database-env: &database-env
+  DATABASE_URL: postgresql+psycopg://salon_api:${DB_API_PASSWORD:?set it in .env}@db:5432/socalled_dev
+  ADMIN_DATABASE_URL: postgresql+psycopg://salon_admin_api:${DB_ADMIN_API_PASSWORD:?set it in .env}@db:5432/socalled_dev
+
+x-operator-url: &operator-url postgresql+psycopg://salon_operator:${DB_OPERATOR_PASSWORD:?set it in .env}@db:5432/socalled_dev
+
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-55433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the temporary server of the first initialisation listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  migrate:
+    build: ./backend
+    image: socalled-backend
+    command: ["sh", "-c", "python -m app.db.bootstrap && alembic -c migrations/alembic.ini upgrade head"]
+    environment:
+      <<: *database-env
+      MIGRATION_DATABASE_URL: postgresql+psycopg://salon_migrator:${DB_MIGRATOR_PASSWORD:?set it in .env}@db:5432/socalled_dev
+      WORKER_DATABASE_URL: postgresql+psycopg://salon_worker:${DB_WORKER_PASSWORD:?set it in .env}@db:5432/socalled_dev
+      OPERATOR_DATABASE_URL: *operator-url
+      POSTGRES_HOST: db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    image: socalled-backend
+    environment:
+      <<: *database-env
+      APP_ENV: development
+      BFF_KEY_WEB: ${BFF_KEY_WEB:?set it in .env}
+      BFF_KEY_ADMIN: ${BFF_KEY_ADMIN:?set it in .env}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?set it in .env}
+      RATE_LIMIT_HMAC_KEY: ${RATE_LIMIT_HMAC_KEY:?set it in .env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Operator commands (app.cli). Not started by `up`; the API never gets this database login.
+  operator:
+    image: socalled-backend
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "app.cli"]
+    environment:
+      OPERATOR_DATABASE_URL: *operator-url
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?set it in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ./frontend
+    image: socalled-frontend
+    command: ["corepack", "pnpm", "--filter", "@salon/web", "dev"]
+    # The example file supplies the endpoint paths; `environment` overrides it.
+    env_file: ./frontend/apps/web/.env.example
+    environment:
+      API_BASE_URL: http://backend:8000
+      BFF_KEY: ${BFF_KEY_WEB:?set it in .env}
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 60s
+      retries: 12
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  admin:
+    image: socalled-frontend
+    command: ["corepack", "pnpm", "--filter", "@salon/admin", "dev"]
+    env_file: ./frontend/apps/admin/.env.example
+    environment:
+      API_BASE_URL: http://backend:8000
+      BFF_KEY: ${BFF_KEY_ADMIN:?set it in .env}
+      ADMIN_ENTRY_TOKEN: ${ADMIN_ENTRY_TOKEN:?set it in .env}
+    ports:
+      - "127.0.0.1:3001:3001"
+    healthcheck:
+      # The admin root is a 404 by design.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/robots.txt').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 60s
+      retries: 12
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
