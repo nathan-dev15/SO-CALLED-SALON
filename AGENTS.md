@@ -29,7 +29,7 @@ Definitions are in `.claude/agents/` and `.codex/agents/`; how to run the team i
 3. Identify existing build and test commands; run a baseline where possible.
 4. Create small tasks with acceptance criteria, dependencies, file ownership, and required tests.
 5. Freeze shared API contracts before parallel implementation.
-6. Assign independent tasks to developers. Use one Git branch/worktree per task. Do not edit another agent's assigned files without coordination.
+6. Assign independent tasks to developers. Use one Git branch/worktree per task, following `docs/BRANCHING.md`: `main` production, `uat` pre-production, `development` integration and QA, a new branch every sprint. Do not edit another agent's assigned files without coordination.
 7. Review changes, test evidence and architecture compliance before integration.
 8. Hand integrated work to QA. Fix failures and retest before requesting human approval to merge.
 
