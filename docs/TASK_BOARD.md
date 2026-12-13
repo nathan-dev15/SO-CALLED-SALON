@@ -26,3 +26,4 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S2-03 | Sign-in and tenant scope | Vikram | DEVELOPMENT |  |
 | S2-04 | Forward caller identity | Ananya | APPROVED | Done |
 | S2-05 | Token revocation | Ananya | APPROVED | Done |
+| S2-06 | Local Docker setup | Surya | ASSIGNED | S2-03, Sprint 1 QA |
