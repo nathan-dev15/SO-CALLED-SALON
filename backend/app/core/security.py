@@ -1,0 +1,50 @@
+"""Password hashing (Argon2id) and opaque token helpers."""
+
+import hashlib
+import secrets
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+
+PASSWORD_MIN_LENGTH = 12
+PASSWORD_MAX_LENGTH = 128
+TOKEN_BYTES = 32  # 256 bits
+
+_hasher = PasswordHasher()  # Argon2id with the library's recommended parameters
+_DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(TOKEN_BYTES))
+
+
+def hash_password(password: str) -> str:
+    if not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH:
+        raise ValueError(
+            f"Password must be {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters"
+        )
+    return _hasher.hash(password)
+
+
+def verify_password(password: str, password_hash: str | None) -> bool:
+    """Check a password. Pass `None` for an unknown account: it costs the same time.
+
+    A corrupt stored hash raises, because that is a server fault, not a wrong password.
+    """
+    if len(password) > PASSWORD_MAX_LENGTH:
+        return False
+    try:
+        _hasher.verify(password_hash or _DUMMY_HASH, password)
+    except (VerifyMismatchError, UnicodeEncodeError):
+        return False
+    return password_hash is not None
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    return _hasher.check_needs_rehash(password_hash)
+
+
+def new_token() -> str:
+    """A 256-bit base64url token. Only `hash_token` of it may be stored."""
+    return secrets.token_urlsafe(TOKEN_BYTES)
+
+
+def hash_token(token: str) -> bytes:
+    """SHA-256 for `token_hash bytea`. Enough for random tokens, never for passwords."""
+    return hashlib.sha256(token.encode()).digest()
