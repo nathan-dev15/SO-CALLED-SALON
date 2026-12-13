@@ -11,8 +11,8 @@ Product Owner: Shanmuga. Names and personalities are role styles for AI agents; 
 | Priya | Frontend architect | [priya-frontend](../.claude/agents/priya-frontend.md) | `.claude/worktrees/priya` |
 | Meera | Owner and stylist frontend | [meera-frontend](../.claude/agents/meera-frontend.md) | `.claude/worktrees/meera` |
 | Ananya | Customer, admin and security frontend | [ananya-frontend](../.claude/agents/ananya-frontend.md) | `.claude/worktrees/ananya` |
-| Divya | QA, in OpenAI Codex | [divya_qa](../.codex/agents/divya_qa.toml) | Tests the integration branch |
-| Rahul | Security and code review, in OpenAI Codex | [rahul_security](../.codex/agents/rahul_security.toml) | Tests the integration branch |
+| Divya | QA, in OpenAI Codex | [divya_qa](../.codex/agents/divya_qa.toml) | Tests `development` |
+| Rahul | Security and code review, in OpenAI Codex | [rahul_security](../.codex/agents/rahul_security.toml) | Tests `development` |
 
 QA runs **once per completed sprint**, not after each task. Developers run unit tests per task; Arjun checks the evidence. Two Claude QA subagents ([qa-automation-engineer](../.claude/agents/qa-automation-engineer.md), [security-code-reviewer](../.claude/agents/security-code-reviewer.md)) exist but run only when Shanmuga asks, so QA tokens are not spent twice.
 
@@ -54,7 +54,7 @@ docs/sprints/sprint-01/QA_HANDOVER.md and write QA_REPORT.md and BUG_REPORT.md t
 ## Rules
 
 - **Lifecycle:** ASSIGNED, ANALYSIS, DEVELOPMENT, UNIT_TESTING, SUBMITTED_FOR_REVIEW, then APPROVED or REJECTED. BLOCKED can apply at any point.
-- **Branches:** `feat/<task-id>-short-name` from the integration branch. Only Shanmuga merges to `main`.
+- **Branches:** `feat/<task-id>-short-name` from the sprint branch. Only Shanmuga approves `uat` and `main`. See [BRANCHING.md](BRANCHING.md).
 - **Review:** Arjun re-runs tests and reads the diff. Rejected work returns to the same developer.
 - **Gates:** plan approval, contract approval, review, QA handover (blocked by any failed or unrun mandatory test), release (no open Critical or High security defect).
 - **Mandatory tests from Sprint 1:** `corepack pnpm typecheck`, `corepack pnpm build`, unit tests for changed rules, end-to-end smoke tests once they exist.
