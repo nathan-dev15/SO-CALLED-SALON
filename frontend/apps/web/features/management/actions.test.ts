@@ -1,0 +1,190 @@
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {stubBackend} from '../../../../test/stub-backend';
+import {mutate} from './actions';
+import {modules} from './config';
+
+const jar = vi.hoisted(() => ({get: vi.fn()}));
+const revalidatePath = vi.hoisted(() => vi.fn());
+vi.mock('next/headers', () => ({cookies: async () => jar}));
+vi.mock('next/cache', () => ({revalidatePath}));
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('NOT_FOUND');
+  },
+}));
+
+type Role = keyof typeof modules;
+
+const everyModule = (role: Role) => Object.values(modules[role]);
+
+/** Signs in as `role` with every permission of that role and returns the calls made to module endpoints. */
+function signInAs(role: Role, status = 200) {
+  const permissions = everyModule(role).flatMap(m => [m.permission, m.writePermission]);
+  const fetchMock = stubBackend({
+    SESSION_ENDPOINT: {body: {role, permissions}},
+    ...Object.fromEntries(everyModule(role).map(m => [m.endpoint, {body: {}, status}])),
+  });
+  return () =>
+    // `backend()` always calls fetch with a URL and an init; the stub only declares the first.
+    (fetchMock.mock.calls as unknown as [URL, RequestInit][])
+      .map(([url, init]) => ({path: url.pathname.slice(1), init}))
+      .filter(call => call.path !== 'SESSION_ENDPOINT')
+      .map(({path, init}) => ({path, method: init.method, body: JSON.parse(String(init.body))}));
+}
+
+function formOf(values: Record<string, string>) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(values)) form.set(name, value);
+  return form;
+}
+
+/** Calls the server action the way a forged request can: with arguments of any type. */
+const call = (role: unknown, slug: unknown, id: unknown, form: unknown) =>
+  mutate(role as string, slug as string, id as string | undefined, '', form as FormData);
+
+const service = {name: 'Haircut', price: '500', duration_minutes: '30'};
+const staff = {name: 'Asha', email: 'asha@example.com', role: 'STYLIST'};
+const hours = {day: 'Monday', start: '09:00', end: '18:00'};
+const salon = {name: 'Salon', address: '1 Main Road', phone: '9000000000'};
+const profile = {name: 'Asha', phone: '9000000000'};
+
+beforeEach(() => {
+  jar.get.mockReturnValue({value: 'test-token'});
+});
+
+describe('server action: role and slug', () => {
+  it.each([
+    ['a role that does not match the session', 'STYLIST', 'availability'],
+    ['an unknown role', 'SUPER_ADMIN', 'services'],
+    ['a role that is not a string', ['TENANT_ADMIN'], 'services'],
+    ['an inherited object key as the role', '__proto__', 'toString'],
+    ['a slug outside the role modules', 'TENANT_ADMIN', 'availability'],
+    ['an inherited object key as the slug', 'TENANT_ADMIN', 'constructor'],
+    ['a slug that only converts to a module name', 'TENANT_ADMIN', ['services']],
+  ])('refuses %s', async (_label, role, slug) => {
+    const writes = signInAs('TENANT_ADMIN');
+    await expect(call(role, slug, undefined, formOf(service))).rejects.toThrow('NOT_FOUND');
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe('server action: record id', () => {
+  it.each([
+    ['an empty string', ''],
+    ['more than 64 characters', 'a'.repeat(65)],
+    ['a very long string', 'a'.repeat(100_000)],
+    ['a path', '../tenants/1'],
+    ['a space', 'ab cd'],
+    ['a trailing newline', 'abc\n'],
+    ['an object', {id: '1'}],
+    ['an array', ['1']],
+    ['a number', 1],
+    ['null', null],
+  ])('rejects %s before the backend', async (_label, id) => {
+    const writes = signInAs('TENANT_ADMIN');
+    await expect(call('TENANT_ADMIN', 'services', id, formOf(service))).resolves.toBe('Invalid request.');
+    expect(writes()).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each(['1', '3f2b8c1e-9d4a-4c7b-8e21-5a6f0b9c1d2e', 'svc_01', 'a'.repeat(64)])('updates record %s', async id => {
+    const writes = signInAs('TENANT_ADMIN');
+    await expect(call('TENANT_ADMIN', 'services', id, formOf(service))).resolves.toBe('Saved.');
+    expect(writes()).toEqual([expect.objectContaining({method: 'PATCH', body: expect.objectContaining({id})})]);
+    expect(revalidatePath).toHaveBeenCalledWith('/partner', 'layout');
+  });
+
+  it('creates a record when the id is absent', async () => {
+    const writes = signInAs('TENANT_ADMIN');
+    await expect(call('TENANT_ADMIN', 'services', undefined, formOf(service))).resolves.toBe('Saved.');
+    expect(writes()).toEqual([
+      {path: 'TENANT_ADMIN_SERVICES_PATH', method: 'POST', body: {values: {name: 'Haircut', price: 500, duration_minutes: 30}}},
+    ]);
+  });
+});
+
+describe('server action: form argument', () => {
+  it.each([
+    ['nothing', undefined],
+    ['a string', 'name=Haircut'],
+    ['a plain object', service],
+  ])('rejects %s before the backend', async (_label, form) => {
+    const writes = signInAs('TENANT_ADMIN');
+    await expect(call('TENANT_ADMIN', 'services', '1', form)).resolves.toBe('Invalid request.');
+    expect(writes()).toEqual([]);
+  });
+
+  it('does not revalidate when the backend refuses the save', async () => {
+    signInAs('TENANT_ADMIN', 409);
+    await expect(call('TENANT_ADMIN', 'services', '1', formOf(service))).resolves.toBe('Request rejected by backend.');
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe('staff role', () => {
+  it('forwards the stylist role', async () => {
+    const writes = signInAs('TENANT_ADMIN');
+    await expect(call('TENANT_ADMIN', 'staff', undefined, formOf(staff))).resolves.toBe('Saved.');
+    expect(writes()).toEqual([expect.objectContaining({body: {values: staff}})]);
+  });
+
+  it.each(['SUPER_ADMIN', 'TENANT_ADMIN', 'CUSTOMER', 'stylist', ' STYLIST', 'STYLIST,SUPER_ADMIN'])(
+    'rejects the role "%s" before the backend',
+    async role => {
+      const writes = signInAs('TENANT_ADMIN');
+      await expect(call('TENANT_ADMIN', 'staff', '1', formOf({...staff, role}))).resolves.toBe('Invalid choice.');
+      expect(writes()).toEqual([]);
+    },
+  );
+});
+
+describe.each([
+  ['TENANT_ADMIN', 'working-hours'],
+  ['STYLIST', 'availability'],
+] as const)('%s %s', (role, slug) => {
+  it.each(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])('accepts %s', async day => {
+    const writes = signInAs(role);
+    await expect(call(role, slug, undefined, formOf({...hours, day}))).resolves.toBe('Saved.');
+    expect(writes()).toEqual([expect.objectContaining({body: {values: {...hours, day}}})]);
+  });
+
+  it.each(['Blursday', 'monday', 'Mon', 'Monday '])('rejects the day "%s" before the backend', async day => {
+    const writes = signInAs(role);
+    await expect(call(role, slug, '1', formOf({...hours, day}))).resolves.toBe('Invalid choice.');
+    expect(writes()).toEqual([]);
+  });
+
+  it.each([
+    ['before the start', '18:00', '09:00'],
+    ['equal to the start', '09:00', '09:00'],
+    ['one minute before the start', '09:00', '08:59'],
+  ])('rejects an end %s before the backend', async (_label, start, end) => {
+    const writes = signInAs(role);
+    await expect(call(role, slug, '1', formOf({day: 'Monday', start, end}))).resolves.toBe(
+      'End time must be after start time.',
+    );
+    expect(writes()).toEqual([]);
+  });
+
+  it('accepts an end one minute after the start', async () => {
+    signInAs(role);
+    await expect(call(role, slug, '1', formOf({day: 'Monday', start: '09:00', end: '09:01'}))).resolves.toBe('Saved.');
+  });
+});
+
+describe.each([
+  ['TENANT_ADMIN', 'salon', salon],
+  ['STYLIST', 'profile', profile],
+] as const)('%s %s holds a single record', (role, slug, values) => {
+  it('refuses to create another one', async () => {
+    const writes = signInAs(role);
+    await expect(call(role, slug, undefined, formOf(values))).resolves.toBe('This screen has one record. Edit it instead.');
+    expect(writes()).toEqual([]);
+  });
+
+  it('allows an edit', async () => {
+    const writes = signInAs(role);
+    await expect(call(role, slug, '1', formOf(values))).resolves.toBe('Saved.');
+    expect(writes()).toEqual([expect.objectContaining({method: 'PATCH'})]);
+  });
+});
