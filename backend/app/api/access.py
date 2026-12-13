@@ -8,9 +8,9 @@
 Routes open to everyone declare `Depends(public)`.
 """
 
+
 from dataclasses import dataclass
 from uuid import UUID
-
 from fastapi import Depends, FastAPI, Request
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute, iter_route_contexts
@@ -32,6 +32,33 @@ class Principal:
 def current_principal() -> Principal:
     # Fail closed: there are no sessions until S2-03 replaces this with the lookup.
     raise AppError(401, headers={"WWW-Authenticate": "Bearer"})
+from app.api.services import get_caller, get_identity, get_services
+from app.core.errors import AppError
+from app.core.permissions import ROLE_PERMISSIONS, Role
+from app.core.rate_limit import ACCOUNT_READS, ACCOUNT_WRITES
+from app.modules.identity.principal import Principal
+
+_MAX_TOKEN_LENGTH = 512
+
+
+def bearer_token(request: Request) -> str | None:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    token = token.strip()
+    if scheme.lower() != "bearer" or not 0 < len(token) <= _MAX_TOKEN_LENGTH:
+        return None
+    return token
+
+
+def current_principal(request: Request) -> Principal:
+    """The session lookup. Fails closed: no token or no services means 401."""
+    token = bearer_token(request)
+    services = get_services(request)
+    if token is None or services is None:
+        raise AppError(401, headers={"WWW-Authenticate": "Bearer"})
+    principal = get_identity(request).authenticate(token, get_caller(request))
+    limit = ACCOUNT_READS if request.method in ("GET", "HEAD") else ACCOUNT_WRITES
+    services.limiter.count([(limit, str(principal.user_id))])
+    return principal
 
 
 class AccessRule:

@@ -10,6 +10,7 @@ const tokenSchema=z.object({access_token:z.string().min(1).max(3800),expires_in:
 async function revoke(token:string){try{const res=await backend('LOGOUT_ENDPOINT',{method:'POST',headers:{Authorization:`Bearer ${token}`}});return res.ok||res.status===401;}catch{return false;}}
 export async function signIn(role:string,entry:string,_previous:string,form:FormData):Promise<string>{
  if(!['CUSTOMER','TENANT_ADMIN','STYLIST'].includes(role))return 'Sign in unavailable';
+ if(!(form instanceof FormData))return 'Check your credentials.';
  const parsed=input.safeParse({email:form.get('email'),password:form.get('password'),otp:form.get('otp')||undefined});if(!parsed.success)return 'Check your credentials.';
  // The old token is revoked first. If that fails its cookie is kept, so that a retry can still revoke it.
  const jar=await cookies();const previous=jar.get(cookieName)?.value;

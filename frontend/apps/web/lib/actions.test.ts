@@ -41,6 +41,19 @@ describe('web sign-in role checks', () => {
   });
 });
 
+feat/QA-2-ananya
+describe('web sign-in with an argument that is not a form', () => {
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['a string', 'owner@example.com'],
+    ['a plain object', {email: 'owner@example.com', password: 'not-a-real-password'}],
+    ['a lookalike with its own get', {get: (key: string) => form.get(key)}],
+  ])('rejects %s as invalid input, without a backend call', async (_name, argument) => {
+    const fetchMock = backendAsRole('TENANT_ADMIN');
+    await expect(signIn('TENANT_ADMIN', '', '', argument as unknown as FormData)).resolves.toBe('Check your credentials.');
+    expect(fetchMock).not.toHaveBeenCalled();
+
 describe('token revocation (SEC-13)', () => {
   const backendWithLogout = (status = 200, login = 200) =>
     stubBackend({
@@ -116,5 +129,6 @@ describe('token revocation (SEC-13)', () => {
     await signOut();
     expect(jar.delete).toHaveBeenCalledWith('salon_session');
     expect(redirect).toHaveBeenCalledExactlyOnceWith('/login/sign-out-unconfirmed');
+
   });
 });

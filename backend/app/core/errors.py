@@ -1,11 +1,19 @@
 """The one error shape: {"error": {"code", "message", "request_id"}}."""
 
+
+import logging
+
 from collections.abc import Mapping
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
+
+logger = logging.getLogger("app.error")
 
 _DEFAULTS: dict[int, tuple[str, str]] = {
     400: ("bad_request", "Bad request"),
@@ -81,8 +89,18 @@ async def _handle_validation_error(
     return error_response(_request_id(request), 422)
 
 
+
+async def _handle_database_unavailable(request: Request, error: Exception) -> JSONResponse:
+    logger.error("Database unavailable", exc_info=error)  # the message is not written
+    return error_response(_request_id(request), 503)
+
+
 def register_error_handlers(app: FastAPI) -> None:
     # Unhandled exceptions are turned into a 500 by RequestContextMiddleware.
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(HTTPException, _handle_http_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
+
+    app.add_exception_handler(OperationalError, _handle_database_unavailable)
+    app.add_exception_handler(PoolTimeoutError, _handle_database_unavailable)
+
