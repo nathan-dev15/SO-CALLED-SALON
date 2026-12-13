@@ -8,6 +8,7 @@ const input=z.object({email:z.email().max(254),password:z.string().min(1).max(25
 const tokenSchema=z.object({access_token:z.string().min(1).max(3800),expires_in:z.number().int().positive().max(86400)});
 export async function signIn(role:string,entry:string,_previous:string,form:FormData):Promise<string>{
  if(!['CUSTOMER','TENANT_ADMIN','STYLIST'].includes(role))return 'Sign in unavailable';
+ if(!(form instanceof FormData))return 'Check your credentials.';
  const parsed=input.safeParse({email:form.get('email'),password:form.get('password'),otp:form.get('otp')||undefined});if(!parsed.success)return 'Check your credentials.';
  let destination='';try{
  const response=await backend('LOGIN_ENDPOINT',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...parsed.data,role})});

@@ -182,3 +182,29 @@ Branch `feat/QA-1-meera`, not pushed or merged. Commands run from `frontend/` on
 - **Open, outside this task:** `app/partner/staff/page.tsx` is kept and now returns not found (it can be deleted). A stored service with no category, or one outside the five, must be given one before it can be saved. Section 7.4 lists optional `city`, `area` and `description` for salon and branches, and says a new branch is listed only once it has a city; the owner forms do not offer these fields.
 
 **Review request:** Arjun, please review.
+
+## Ananya: QA-2 and QA-3 (SUBMITTED_FOR_REVIEW)
+
+Branch `feat/QA-2-ananya`, not pushed or merged. Commands run from `frontend/` on Windows. Mock backend only.
+
+### QA-2 (QA-S1-001), commit `1760d4e`
+- **Summary:** `ProfileForm` submits from `onSubmit`, as `RecordEditor` does, so React no longer resets it after a failed save. The password is still cleared after every reply, and an accepted registration still empties the form. A successful profile save now leaves the saved values on screen instead of putting the old ones back.
+- **Changed files:** `frontend/apps/web/features/booking/{profile-form.tsx,profile-form.test.tsx}`, `frontend/e2e/{customer-forms.spec.ts,mock-backend.mjs}`
+- **Tests before the fix:** component 5 failed, 1 passed (the passing one holds the existing success behaviour); Playwright 2 failed.
+
+### QA-3 (QA-S1-002), commit `185def4`
+- **Summary:** web sign-in, profile update and registration return their usual invalid-input message for an argument that is not `FormData`, with no backend call.
+- **Changed files:** `frontend/apps/web/lib/{actions.ts,actions.test.ts}`, `frontend/apps/web/features/booking/{actions.ts,actions.test.ts}`
+- **Tests before the fix:** 15 failed (10 booking, 5 sign-in).
+
+### Results at `185def4`
+- `corepack pnpm test`: 237 passed, 0 failed (17 files).
+- `corepack pnpm test:e2e`: 36 passed, 0 failed.
+- `corepack pnpm build` and `typecheck`: passed.
+- **Acceptance:** both tasks met.
+
+### Notes
+- This worktree needed `corepack pnpm install --frozen-lockfile` (for `@types/node` in `packages/ui`) and a build (stale `apps/admin/.next` types) before `typecheck` passed. No tracked file changed.
+- Outside these tasks: `components/login-form.tsx` still uses a plain form action, so a failed sign-in should also clear the typed email. Seen in source, not reproduced. Arjun to decide.
+
+**Review request:** Arjun, please review `1760d4e` and `185def4`.

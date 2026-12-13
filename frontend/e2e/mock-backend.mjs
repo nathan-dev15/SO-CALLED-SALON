@@ -46,6 +46,8 @@ function handle(method, path, body, token) {
   received.push({method, path, body});
 
   if (path === '/public/salons') return [200, salons];
+  // Lets a test see how a form behaves when saving it fails.
+  if (body?.name === 'Fail Test') return [503, {}];
   if (path === '/api/v1/auth/login') {
     const role = roles[body?.email];
     if (!role || body.password !== 'e2e-password-only') return [401, {}];
