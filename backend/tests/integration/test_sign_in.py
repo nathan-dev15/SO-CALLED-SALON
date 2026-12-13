@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import uuid
+from dataclasses import replace
 
 import pytest
 from argon2 import PasswordHasher
@@ -12,6 +13,7 @@ from app.core.config import Environment, Settings
 from app.core.logging import JsonFormatter
 from app.core.permissions import ROLE_PERMISSIONS, Role
 from app.main import create_app
+from app.modules.identity.memberships import DatabaseMemberships
 
 from .conftest import PASSWORD, bearer, caller_headers, log_in, token_for
 
@@ -66,12 +68,22 @@ def test_staff_sign_in_with_a_membership(client, people, memberships, su, role):
     assert row == (membership.membership_id, membership.tenant_id)
 
 
-@pytest.mark.parametrize("role", ["TENANT_ADMIN", "STYLIST"])
-def test_with_the_shipped_directory_staff_cannot_sign_in_yet(settings, people, role):
-    """`salon.memberships` does not exist. This test changes when a later migration adds it."""
+@pytest.mark.parametrize("status", ["invited", "disabled"])
+@pytest.mark.parametrize("role", [Role.TENANT_ADMIN, Role.STYLIST])
+def test_only_an_active_membership_can_sign_in(client, people, memberships, su, role, status):
     person = people.add()
-    with TestClient(create_app(settings)) as shipped:
-        assert log_in(shipped, person.email, role).status_code == 401
+    memberships.add(person.id, role, status=status)
+
+    assert refusal(log_in(client, person.email, role)) == REFUSED
+    assert su.execute(
+        "SELECT count(*) FROM identity.sessions WHERE user_id = %s", (person.id,)
+    ).fetchone()[0] == 0
+
+
+def test_a_stylist_without_a_stylist_record_cannot_sign_in(client, people, memberships):
+    person = people.add()
+    memberships.add(person.id, Role.STYLIST, record=False)
+    assert refusal(log_in(client, person.email, Role.STYLIST)) == REFUSED
 
 
 def refusal(response):
@@ -168,23 +180,54 @@ def test_disabling_an_account_acts_on_the_next_request(client, people, su):
     assert session_of(client, token).status_code == 401
 
 
-@pytest.mark.parametrize("change", ["removed", "moved", "stylist_record_gone"])
-def test_a_changed_membership_acts_on_the_next_request(client, people, memberships, change):
+@pytest.mark.parametrize("status", ["disabled", "invited"])
+@pytest.mark.parametrize("role", [Role.TENANT_ADMIN, Role.STYLIST])
+def test_a_membership_that_stops_being_active_stops_the_next_request(
+    client, people, memberships, su, role, status
+):
     person = people.add()
-    membership = memberships.add(person.id, Role.STYLIST)
-    token = token_for(client, person.email, "STYLIST")
+    membership = memberships.add(person.id, role)
+    token = token_for(client, person.email, role)
     assert session_of(client, token).status_code == 200
 
-    del memberships.rows[person.id, Role.STYLIST]
-    if change == "moved":  # same membership id, another tenant
-        memberships.rows[person.id, Role.STYLIST] = type(membership)(
-            membership.membership_id, uuid.uuid4(), membership.stylist_id
-        )
-    elif change == "stylist_record_gone":
-        memberships.rows[person.id, Role.STYLIST] = type(membership)(
-            membership.membership_id, membership.tenant_id, None
-        )
+    su.execute(
+        "UPDATE salon.memberships SET status = %s WHERE id = %s",
+        (status, membership.membership_id),
+    )
     assert session_of(client, token).status_code == 401
+    assert log_in(client, person.email, role).status_code == 401
+
+
+def test_a_removed_stylist_record_stops_the_next_request(client, people, memberships, su):
+    person = people.add()
+    membership = memberships.add(person.id, Role.STYLIST)
+    token = token_for(client, person.email, Role.STYLIST)
+    assert session_of(client, token).status_code == 200
+
+    su.execute("DELETE FROM salon.stylists WHERE id = %s", (membership.stylist_id,))
+    assert session_of(client, token).status_code == 401
+
+
+def test_a_membership_of_another_tenant_than_the_session_is_refused(
+    settings, people, memberships
+):
+    """The session's foreign key prevents this; the service checks it anyway."""
+
+    class Elsewhere(DatabaseMemberships):
+        moved = False
+
+        def find_active(self, session, user_id, role, membership_id=None):
+            found = super().find_active(session, user_id, role, membership_id)
+            return replace(found, tenant_id=uuid.uuid4()) if self.moved else found
+
+    person = people.add()
+    memberships.add(person.id, Role.TENANT_ADMIN)
+    directory = Elsewhere()
+    with TestClient(create_app(settings, memberships=directory)) as client:
+        token = token_for(client, person.email, Role.TENANT_ADMIN)
+        assert session_of(client, token).status_code == 200
+        directory.moved = True
+        assert session_of(client, token).status_code == 401
 
 
 def test_promotion_to_super_admin_ends_app_sessions(client, people, su):
@@ -266,8 +309,6 @@ def test_health_ready_pings_both_pools(client):
 
 @pytest.mark.parametrize("broken", ["database_url", "admin_database_url"])
 def test_health_ready_and_sign_in_report_an_unreachable_database(database, broken):
-    from dataclasses import replace
-
     from sqlalchemy.engine import make_url
 
     urls = {

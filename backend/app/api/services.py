@@ -14,7 +14,7 @@ from app.core.errors import AppError
 from app.core.rate_limit import RateLimiter
 from app.core.secretbox import SecretBox
 from app.db.session import Database, admin_database, api_database
-from app.modules.identity.memberships import MembershipDirectory, NoMemberships
+from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
 from app.modules.identity.service import AdminAccess, IdentityService
 
 CONNECT_TIMEOUT_SECONDS = "5"
@@ -80,7 +80,8 @@ def build_services(
             idle_seconds=settings.admin_idle_seconds,
             require_admin_key=settings.is_production or settings.bff_key_admin is not None,
         )
-    identity = IdentityService(api, limiter, memberships or NoMemberships(), admin_access, clock)
+    directory = memberships or DatabaseMemberships()
+    identity = IdentityService(api, limiter, directory, admin_access, clock)
     return Services(settings, api=api, admin=admin, limiter=limiter, identity=identity)
 
 

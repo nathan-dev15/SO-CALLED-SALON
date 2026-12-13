@@ -442,3 +442,51 @@ Open issues and dependencies:
 Review request:
 Arjun, please review S2-07 (database part) on feat/S2-07-memberships.
 ```
+
+## Vikram, S2-07 (owner and stylist sign-in)
+
+```
+Developer / task ID:
+Vikram, S2-07 sign-in part. Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+DatabaseMemberships (find_active_membership in the salon_auth transaction) replaces NoMemberships
+for sign-in and for the check on every staff request.
+
+Changed files:
+backend/app/modules/identity/memberships.py, backend/app/api/services.py
+backend/tests/integration/{conftest,test_sign_in}.py, backend/tests/unit/test_identity.py
+docs/TASK_BOARD.md, this report
+
+Tests:
+The stand-in directory is gone; integration tests create rows and use the real function. Added:
+invited or disabled membership refused; stylist without a record refused; a disabled or invited
+membership, or a removed stylist record, stops the next request. One test wraps the real directory to force a
+tenant mismatch, which the database itself prevents. Removed the NoMemberships unit test.
+Karthik's two edits in my test files are accepted.
+
+Branch and commit:
+feat/S2-07-memberships. The commit that contains this report. Not pushed, not merged.
+
+Commands and counts (from backend/, .venv, local PostgreSQL):
+python -m pytest -q                    before any change: 584 passed
+python -m pytest -q tests/integration  tests written, before the code: test_sign_in.py failed to
+                                       import DatabaseMemberships; with it ignored, 36 passed,
+                                       5 errors (staff sign-in 401)
+python -m pytest -q                    after: 589 passed, 0 failed, 1 warning (httpx deprecation)
+python -m pip check                    clean
+
+Build result:
+No build step. No new package. No linter or type checker is configured.
+
+Acceptance criteria check:
+Owners and stylists sign in: yes, through the API. Sign-in role reads only what it needs and
+salon table isolation: Karthik's database tests, in the same run.
+
+Open issues and dependencies:
+Karthik's open issues and Arjun's review notes stand (invitation acceptance, owner membership
+creation, deactivating a stylist). The frontend apps were not run against this backend.
+
+Review request:
+Arjun, please review S2-07 on feat/S2-07-memberships.
+```

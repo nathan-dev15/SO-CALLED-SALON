@@ -21,7 +21,6 @@ from app.core.permissions import Role
 from app.core.rate_limit import LOGIN_ACCOUNT, LOGIN_IP, RateLimiter
 from app.core.secretbox import SecretBox
 from app.main import create_app
-from app.modules.identity.memberships import NoMemberships
 from app.modules.identity.principal import Principal
 from app.modules.identity.schemas import LoginRequest
 from app.modules.identity.totp import STEP_SECONDS, matching_step, new_secret, provisioning_uri
@@ -176,12 +175,6 @@ def test_a_staff_session_without_its_scope_is_refused(principal):
     with pytest.raises(AppError) as caught:
         scope_of(principal)
     assert caught.value.status_code == 403
-
-
-def test_owner_and_stylist_cannot_sign_in_without_a_membership_source():
-    directory = NoMemberships()
-    for role in (Role.TENANT_ADMIN, Role.STYLIST):
-        assert directory.find_active(None, uuid4(), role) is None
 
 
 def test_super_admin_is_allowed_only_on_admin_and_session_routes(app):

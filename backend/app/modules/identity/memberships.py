@@ -1,9 +1,4 @@
-"""Where owner and stylist scope comes from.
-
-`salon.memberships` and `salon.stylists` do not exist yet (they come with a later migration),
-so the only implementation finds nothing: owners and stylists cannot sign in until a
-database-backed directory replaces `NoMemberships`. Nothing is guessed in the meantime.
-"""
+"""Where owner and stylist scope comes from."""
 
 from dataclasses import dataclass
 from typing import Protocol
@@ -12,6 +7,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.core.permissions import Role
+from app.db.membership import find_active_membership
 
 STAFF_ROLES = frozenset({Role.TENANT_ADMIN, Role.STYLIST})
 
@@ -37,7 +33,9 @@ class MembershipDirectory(Protocol):
         """
 
 
-class NoMemberships:
+class DatabaseMemberships:
+    """Reads `salon.memberships`, with the stylist record id for a stylist."""
+
     def find_active(
         self,
         session: Session,
@@ -45,4 +43,5 @@ class NoMemberships:
         role: Role,
         membership_id: UUID | None = None,
     ) -> Membership | None:
-        return None
+        found = find_active_membership(session, user_id, role, membership_id)
+        return found and Membership(found.membership_id, found.tenant_id, found.stylist_id)
