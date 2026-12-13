@@ -9,5 +9,10 @@ Arjun checks: correctness, SOLID, readability, reuse, API compatibility, databas
 | F-04 | Priya | frozen install, typecheck, build pass; `pnpm test` 34/34; audit clean | APPROVED | None |
 | S1-07 | Priya | frozen install, typecheck, build pass; `pnpm test` 34/34; audit clean | APPROVED | None |
 | S1-05 | Meera | frozen install, typecheck, build pass; `pnpm test` 109/109 | APPROVED | None |
+| S1-04 | Priya | combined branch: install, typecheck, build; unit 216/216; e2e 34/34; audit clean | APPROVED | None |
+| S1-06 | Ananya | combined branch: install, typecheck, build; unit 216/216; e2e 34/34; audit clean | APPROVED | None |
+| S1-08 | Ananya | combined branch: install, typecheck, build; unit 216/216; e2e 34/34; audit clean | APPROVED | Web CSP still allows inline scripts (backlog PB-09) |
+| S1-09 | Ananya | combined branch: install, typecheck, build; unit 216/216; e2e 34/34; audit clean | APPROVED | None |
+| S1-10 | Ananya | combined branch: install, typecheck, build; unit 216/216; e2e 34/34; audit clean | APPROVED | None |
 
 Arjun re-ran these on a clean copy of commit ec9f029 on 2026-12-13. Follow-ups: Playwright `webServer` (with S1-09); lint and CI still missing (SEC-11); `next dev` creates an untracked `AGENTS.md`.
