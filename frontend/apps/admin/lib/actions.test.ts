@@ -88,3 +88,81 @@ describe('admin sign-out', () => {
     expect(redirect).toHaveBeenCalledWith('/signed-out');
   });
 });
+
+describe('token revocation (SEC-13)', () => {
+  const backendWithLogout = (status = 200, login = 200) =>
+    stubBackend({
+      LOGIN_ENDPOINT: {body: {access_token: 'new-token', expires_in: 600}, status: login},
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true}},
+      LOGOUT_ENDPOINT: {body: {}, status},
+    });
+  const calls = (fetchMock: ReturnType<typeof stubBackend>) =>
+    (fetchMock.mock.calls as unknown as [URL, RequestInit][]).map(([url, init]) => [url.pathname.slice(1), new Headers(init.headers).get('Authorization')]);
+  const unreachable = () => {
+    backendWithLogout();
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))));
+  };
+
+  beforeEach(() => {
+    jar.get.mockReset().mockReturnValue({value: 'old-token'});
+  });
+
+  it('revokes the old token before signing in again', async () => {
+    const fetchMock = backendWithLogout();
+    await signIn('SUPER_ADMIN', entry, '', credentials('123456'));
+    expect(calls(fetchMock).slice(0, 2)).toEqual([['LOGOUT_ENDPOINT', 'Bearer old-token'], ['LOGIN_ENDPOINT', null]]);
+    expect(jar.set).toHaveBeenCalledWith('salon_admin_session', 'new-token', expect.anything());
+  });
+
+  it('accepts 401 as already revoked', async () => {
+    backendWithLogout(401);
+    await signIn('SUPER_ADMIN', entry, '', credentials('123456'));
+    expect(jar.set).toHaveBeenCalledWith('salon_admin_session', 'new-token', expect.anything());
+  });
+
+  it('does not sign in, and keeps the old cookie, when the old token cannot be revoked', async () => {
+    const fetchMock = backendWithLogout(500);
+    await expect(signIn('SUPER_ADMIN', entry, '', credentials('123456'))).resolves.toBe('Could not end your previous session. Try again.');
+    expect(calls(fetchMock).map(([endpoint]) => endpoint)).toEqual(['LOGOUT_ENDPOINT']);
+    expect(jar.delete).not.toHaveBeenCalled();
+    expect(jar.set).not.toHaveBeenCalled();
+  });
+
+  it('drops the revoked cookie when the new sign-in fails', async () => {
+    backendWithLogout(200, 401);
+    await expect(signIn('SUPER_ADMIN', entry, '', credentials('123456'))).resolves.toBe('Sign in failed.');
+    expect(jar.delete).toHaveBeenCalledWith('salon_admin_session');
+    expect(jar.set).not.toHaveBeenCalled();
+  });
+
+  it('calls no logout without an old session', async () => {
+    jar.get.mockReturnValue(undefined);
+    const fetchMock = backendWithLogout();
+    await signIn('SUPER_ADMIN', entry, '', credentials('123456'));
+    expect(calls(fetchMock).map(([endpoint]) => endpoint)).not.toContain('LOGOUT_ENDPOINT');
+  });
+
+  it('revokes nothing for input it refuses', async () => {
+    const fetchMock = backendWithLogout();
+    await expect(signIn('SUPER_ADMIN', entry, '', credentials())).resolves.toBe('Check your credentials.');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(jar.delete).not.toHaveBeenCalled();
+  });
+
+  it.each([200, 401])('ends a sign-out normally when the backend answers %i', async (status) => {
+    const fetchMock = backendWithLogout(status);
+    await signOut();
+    expect(calls(fetchMock)).toEqual([['LOGOUT_ENDPOINT', 'Bearer old-token']]);
+    expect(redirect).toHaveBeenCalledWith('/signed-out');
+  });
+
+  it.each([
+    ['the backend refuses', () => void backendWithLogout(500)],
+    ['the backend cannot be reached', unreachable],
+  ])('reports a sign-out when %s, and still clears the cookie', async (_label, arrange) => {
+    arrange();
+    await signOut();
+    expect(jar.delete).toHaveBeenCalledWith('salon_admin_session');
+    expect(redirect).toHaveBeenCalledExactlyOnceWith('/signed-out/unconfirmed');
+  });
+});

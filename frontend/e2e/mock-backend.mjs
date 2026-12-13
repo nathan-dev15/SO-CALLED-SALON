@@ -10,6 +10,7 @@ const roles = {
   'owner@example.test': 'TENANT_ADMIN',
   'stylist@example.test': 'STYLIST',
   'admin@example.test': 'SUPER_ADMIN',
+  'stuck@example.test': 'CUSTOMER', // its logout always fails
 };
 const screens = {
   TENANT_ADMIN: ['dashboard', 'salon', 'branches', 'categories', 'services', 'stylists', 'staff', 'working-hours', 'holidays', 'customers', 'subscriptions', 'appointments', 'calendar', 'stylist-calendar'],
@@ -27,6 +28,7 @@ const salons = [
 ];
 
 const sessions = new Map();
+const stuck = new Set();
 /** Every request received, so a test can prove that a refused action never reached the backend. */
 const received = [];
 
@@ -51,6 +53,7 @@ function handle(method, path, body, token) {
     if (!role || body.password !== 'e2e-password-only') return [401, {}];
     const issued = randomUUID();
     sessions.set(issued, role);
+    if (body.email === 'stuck@example.test') stuck.add(issued);
     return [200, {access_token: issued, expires_in: 3600}];
   }
 
@@ -58,6 +61,7 @@ function handle(method, path, body, token) {
   if (!role) return [401, {}];
   if (path === '/api/v1/session') return [200, session(role)];
   if (path === '/api/v1/auth/logout') {
+    if (stuck.has(token)) return [500, {}];
     sessions.delete(token);
     return [200, {}];
   }
