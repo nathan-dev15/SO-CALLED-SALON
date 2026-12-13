@@ -167,3 +167,18 @@ Branch `feat/S1-04-priya`, not pushed or merged. Commands run from `frontend/` o
 - A bad record is logged on every request until the data is fixed.
 
 **Review request:** Arjun, please review `9d12792` and `7a666ed`.
+
+## Meera: QA-1 owner screens match the approved API, SEC-03 (SUBMITTED_FOR_REVIEW)
+
+Branch `feat/QA-1-meera`, not pushed or merged. Commands run from `frontend/` on Windows.
+
+- **Summary:** Categories is read-only (no forms; the action refuses a write). Creating or editing a service requires a category from the five marketplace names, taken from `features/marketplace/model.ts`; any other value is rejected before the backend. The staff module is removed, so it is not in the menu, `/partner/staff` is not found and its action cannot write.
+- **Changed files:** `frontend/apps/web/features/management/{config.ts,actions.test.ts,page.test.tsx}`
+- **Tests:** new tests on the old code (management folder): 21 failed, 74 passed. After the fix, `corepack pnpm test`: 228 passed, 0 failed (16 files).
+- **Typecheck and build:** passed. The first typecheck failed in `packages/ui` on `node:` imports; `corepack pnpm install --frozen-lockfile` in this worktree fixed it, with no lockfile change.
+- **Playwright:** a temporary, uncommitted copy of the config on ports 3200, 3201 and 8200. Full run: 33 passed, 1 failed (admin "404 for a visitor", 90 s timeout). `admin.spec.ts` alone afterwards: 7 passed.
+- **Acceptance:** categories read-only, met; new services send an accepted category, met; staff screen not offered, met.
+- **Not run:** the services form in a real browser, and any call to a real backend.
+- **Open, outside this task:** `app/partner/staff/page.tsx` is kept and now returns not found (it can be deleted). A stored service with no category, or one outside the five, must be given one before it can be saved. Section 7.4 lists optional `city`, `area` and `description` for salon and branches, and says a new branch is listed only once it has a city; the owner forms do not offer these fields.
+
+**Review request:** Arjun, please review.
