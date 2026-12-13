@@ -101,3 +101,34 @@ Two production `next start` servers on loopback were probed with Chromium before
 | SEC-18 | Fixed | Executed ignore checks for nested environment files and worktrees. Both tracked `.env.example` files are explicitly included. |
 | SEC-19 | Still open | Identical backend, provider and calendar implementations remain in both apps, and booking logic and markup remain densely packed. Source reviewed. |
 | SEC-20 | Partly fixed | Customer layouts and pages share a cached session lookup per render. Management and the booking repository still perform direct validation calls, marketplace fetches remain uncached, and the unused direct dependency findings remain. Source reviewed. |
+
+## Retest
+
+**Verdict** PASS for the three scoped fixes
+
+**Date** 2026-12-13 (Asia/Kolkata)
+
+**Branch and commit** `development` at `536ccdbb4e12ff68657976d9d5924f4802751fc7`
+
+**Git confirmation** `git log --oneline -1` returned `536ccdb Merge origin/development into sprint/01-integration`.
+
+The verdict covers the three requested fixes in [BUG_REPORT.md](BUG_REPORT.md) and the required frontend checks. Divya retested customer behavior in Chromium. Rahul reviewed the API contract, input guards and the optional SEC-13 branch check. The earlier report above records the original run.
+
+| Command from `frontend/` | Observed result |
+| --- | --- |
+| `corepack pnpm install --frozen-lockfile` | Passed, exit 0. The lockfile was current. pnpm used the existing offline store and reported the workspace was up to date. |
+| `corepack pnpm typecheck` | Passed, exit 0. Shared UI, web and admin completed `tsc --noEmit`. |
+| `corepack pnpm build` | Passed, exit 0. Both Next.js production builds completed. |
+| `corepack pnpm test` | Passed, exit 0. 249 tests passed across 17 files. |
+| `corepack pnpm test:e2e` | Passed, exit 0. All 36 Chromium tests passed in 4.0 minutes. After the assertions finished, Windows teardown stalled. The reviewer stopped only the three server processes started by this run, and Playwright recorded a passed run. |
+| Focused security retest | `corepack pnpm exec vitest run apps/web/lib/actions.test.ts apps/web/features/booking/actions.test.ts apps/web/features/management/actions.test.ts apps/web/features/management/page.test.tsx` passed with exit 0. All 132 tests across four files passed. |
+| Independent Chromium retest | `node <temporary harness>.mjs <absolute frontend path>` passed all five scenarios, exit 0. It covered profile and registration retries and the three owner contract cases. |
+
+| Finding | Retest result | Evidence |
+| --- | --- | --- |
+| SEC-03 | Fixed in the frontend | Under the approved contract, owner Categories is read-only and the action rejects writes. Service create and edit send the required category from the five permitted options. Missing and invalid choices are rejected. Staff is absent from navigation, and the remaining route returns 404 even with a fixture that grants staff permissions. Divya’s mock recorded only GET for Categories and no Staff API call. Creating a service sent `Nails` with numeric price and duration and displayed the returned record. Rahul’s focused tests also verified the category on PATCH. |
+| QA-S1-001 | Fixed | The committed browser suite and Divya’s independent run verified that after HTTP 503, profile and registration retained name, email and phone. The registration password cleared. The profile retry sent the same values and they appeared after reload. Registration succeeded after re-entering only the password and then cleared the form. |
+| QA-S1-002 | Fixed | All 15 checks for unexpected form argument types on sign-in, profile update and registration returned the normal validation result and performed no mock backend request. Source review confirmed the guards run before reading or converting the form. |
+| SEC-13 (optional) | Still open on this commit | Source and Git comparison confirmed `038f6da` is present on `sprint/02-backend` and its changes are absent from this `development` snapshot. Web and admin still replace the local session on re-login without revoking the old token, and their sign-out actions do not check whether server revocation succeeded. |
+
+All runtime checks used local mock responses. Form retention was exercised after browser hydration. Live backend compatibility and actual token revocation were outside runtime scope. No application code, Git commits or remote refs were changed.
