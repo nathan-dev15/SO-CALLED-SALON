@@ -18,7 +18,12 @@ from app.core.errors import register_error_handlers
 from app.core.permissions import Role
 
 # Adding a public route means adding it here, in review.
-PUBLIC_ROUTES = {("GET", "/health/live"), ("GET", "/health/ready")}
+PUBLIC_ROUTES = {
+    ("GET", "/health/live"),
+    ("GET", "/health/ready"),
+    ("POST", "/api/v1/auth/login"),
+    ("POST", "/api/v1/auth/logout"),  # 204 even for a token that is already invalid
+}
 
 
 def test_every_application_route_declares_one_rule(app):

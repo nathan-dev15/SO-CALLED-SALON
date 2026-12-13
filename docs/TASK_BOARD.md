@@ -15,6 +15,7 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S1-01 | Backend API design | Vikram | APPROVED | Done |
 | S1-02 | Database design and test plan | Karthik | APPROVED | Done |
 | S1-03 | Booking failure scenarios | Surya | APPROVED | Done |
+
 | S1-04 | Marketplace tolerates bad records | Priya | DEVELOPMENT |  |
 | S1-05 | Management validation | Meera | APPROVED | Done |
 | S1-06 | Sign-in and admin hardening | Ananya | DEVELOPMENT | Committed, not reviewed |
@@ -26,4 +27,11 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 
 | S2-01 | Backend skeleton | Vikram | DEVELOPMENT | |
 | S2-02 | Database foundation | Karthik | ASSIGNED | S2-01, Docker |
+
 | S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
+| S2-04 | Forward caller identity | Ananya | DEVELOPMENT |  |
+| S2-05 | Token revocation | Ananya | DEVELOPMENT |  |
+| QA-1 | Owner screens match the API | Meera | DEVELOPMENT | |
+| QA-2 | Keep typed values in customer forms | Ananya | DEVELOPMENT | |
+| QA-3 | Reject non-form arguments | Ananya | DEVELOPMENT | |
+

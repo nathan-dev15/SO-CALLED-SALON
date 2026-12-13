@@ -89,6 +89,58 @@ Branch `feat/S1-05-meera`, not pushed or merged. Commands run from `frontend/` o
 
 **Review request:** Arjun, please review `b662dd4`.
 
+
+## Ananya: S1-06, S1-10, S1-08, S1-09 (SUBMITTED_FOR_REVIEW)
+
+Branch `feat/S1-06-ananya`, one commit per task, not pushed or merged. Commands run from `frontend/` on Windows, Node 22.22.0, pnpm 10.11.0 through corepack. No dependency, `package.json` or `tsconfig` change.
+
+### S1-06: sign-in and admin hardening
+- **Summary:** admin sign-in needs a six-digit code before the backend is called (SEC-06); a non-string entry is refused (SEC-14); every account page checks the customer role itself (SEC-12); admin sign-out lands on a new `/signed-out` page that does not reveal the entry address (SEC-17, sign-out part); the admin management action validates its arguments (SEC-05).
+- **Argument rule (shared with S1-05):** role and slug are strings naming an existing admin module, the role must match the session, the id is absent or matches `^[A-Za-z0-9_-]{1,64}$`, the form is `FormData`. It is checked in `features/management/actions.ts`. Bad arguments return "Invalid request."; a session with another role gets 404.
+- **Changed files:** `apps/admin/lib/{actions,entry}.ts`, `apps/admin/features/management/{actions,config}.ts`, `apps/admin/app/signed-out/page.tsx`, `apps/web/lib/session.ts`, `apps/web/app/account/{layout,page}.tsx`, `apps/web/app/account/{appointments,profile}/page.tsx`, tests beside them.
+- **Commit:** `05c9e12`
+- **Unit test commands / counts:** `corepack pnpm test`: 93 passed, 0 failed (8 files). Before the fix 37 tests failed; one of those was a mistake in my own test, corrected.
+- **Build result:** `typecheck` and `build` passed.
+- **Runtime check:** production builds, Chromium, mock backend over HTTPS with a throwaway certificate (not committed): 23 passed, 0 failed, including plan add and edit, sign-out, and the SEC-12 segment request with router headers.
+- **Acceptance:** met.
+
+### S1-10: booking date validation
+- **Summary:** dates must be real calendar dates, today or later in India time, checked before the backend (SEC-16). New message "Choose a valid date, today or later."; the date picker starts at today.
+- **Changed files:** `apps/web/features/booking/{model,actions,date}.ts`, `wizard.tsx`, `actions.test.ts`
+- **Commit:** `43e1e92`
+- **Unit test commands / counts:** `corepack pnpm test`: 120 passed, 0 failed (9 files). Before the fix: 19 failed, 8 passed in the new file.
+- **Build result:** `typecheck` and web `build` passed.
+- **Acceptance:** met. The 60-day limit (approved decision 6) is not part of this task and is not enforced.
+
+### S1-08: security headers
+- **Summary:** both apps send CSP, Permissions-Policy and, in production builds, HSTS (SEC-07). Admin uses a per-request nonce (`proxy.ts`), so all its pages now render per request. Web sets its CSP in `next.config.ts`.
+- **Changed files:** `apps/web/next.config.ts`, `apps/admin/{next.config,proxy}.ts`, `apps/admin/app/layout.tsx`, three test files. `proxy.ts` and the layout are beyond the two files listed for the task.
+- **Commit:** `8e7bbf4`
+- **Unit test commands / counts:** `corepack pnpm test`: 132 passed, 0 failed (12 files). These header tests were written with the code, not run against the old config first.
+- **Build result:** `typecheck` and `build` passed.
+- **Header and console check:** production builds, Chromium, 42 page visits across both apps and all four roles: no policy violations, no console errors, pages hydrated, an injected inline handler blocked on admin (85 passed, 0 failed).
+- **Acceptance:** met, with the web limitation below.
+
+### S1-09: end-to-end smoke tests
+- **Summary:** `e2e/` with a mock backend; `webServer` added to `playwright.config.ts`. Covers discovery, sign-in per role, wrong-role refusal, booking hold and past date, admin refusal and sign-out, no admin links, CSP and Permissions-Policy. Every test fails on a policy violation.
+- **Changed files:** `frontend/e2e/`, `frontend/playwright.config.ts`
+- **Commit:** `a7f7fec`
+- **Test commands / counts:** `corepack pnpm test:e2e`: 34 passed, 0 failed, on two runs in a row.
+- **Build result:** after S1-09 work, frozen install, `typecheck` and `build` passed; `corepack pnpm test`: 132 passed, 0 failed.
+- **Acceptance:** met.
+
+### Remaining issues and dependencies
+- **Web CSP still allows inline scripts** (`script-src 'self' 'unsafe-inline'`), so it does not stop injected inline script. A nonce needs `apps/web/proxy.ts` (not in my files) and makes the static pages render per request. Arjun to decide.
+- HSTS is `max-age=63072000; includeSubDomains`, without preload. Confirm `includeSubDomains` once the domain and hosting are chosen.
+- The end-to-end tests run `next dev`, because a production server refuses a non-HTTPS backend. HSTS and the production CSP are covered by unit tests and the one-off browser check, not by `test:e2e`.
+- `e2e/` is not covered by `typecheck`; I ran `tsc` over it by hand with no errors.
+- `next dev` writes `AGENTS.md` into both app folders; I deleted the ones my runs made. Every `test:e2e` run will recreate them.
+- An expired session still ends on 404 (SEC-17, backlog PB-12).
+- One `vitest` run took about 20 minutes and a worker failed to start; reruns took seconds. I did not find the cause.
+
+**Review request:** Arjun, please review the four commits.
+
+
 ## Priya: S1-04 and option field warning (SUBMITTED_FOR_REVIEW)
 
 Branch `feat/S1-04-priya`, not pushed or merged. Commands run from `frontend/` on Windows.
