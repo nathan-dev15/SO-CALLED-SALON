@@ -58,9 +58,23 @@ describe('list screens', () => {
     expect(screen.getByRole('heading', {name: 'Add record'})).toBeInTheDocument();
   });
 
-  it('offers stylist as the only staff role', async () => {
-    await open('TENANT_ADMIN', 'staff', []);
-    expect(choices('role')).toEqual(['STYLIST']);
+  it('asks for one of the five marketplace categories on services', async () => {
+    await open('TENANT_ADMIN', 'services', []);
+    expect(choices('category')).toEqual(['Hair', 'Skin', 'Nails', 'Spa', 'Grooming']);
+    expect(screen.getByRole('combobox', {name: 'category'})).toBeRequired();
+  });
+
+  it('keeps the stored category on the edit form of a service', async () => {
+    await open('TENANT_ADMIN', 'services', [{id: '1', values: {name: 'Facial', category: 'Skin'}}]);
+    const [add, edit] = screen.getAllByRole('combobox', {name: 'category'});
+    expect(add).toHaveValue('');
+    expect(edit).toHaveValue('Skin');
+  });
+
+  it('shows categories without any form, even with the write permission', async () => {
+    await open('TENANT_ADMIN', 'categories', [{id: '1', values: {name: 'Hair', description: 'Cuts'}}]);
+    expect(screen.getByRole('cell', {name: 'Cuts'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
   });
 
   it.each([
@@ -69,5 +83,22 @@ describe('list screens', () => {
   ])('offers the weekdays on %s %s', async (role, slug) => {
     await open(role, slug, []);
     expect(choices('day')).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+  });
+});
+
+describe('staff screen', () => {
+  const permissions = ['tenant_admin.staff.read', 'tenant_admin.staff.write', 'tenant_admin.services.read'];
+  beforeEach(() => {
+    stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions}}, TENANT_ADMIN_SERVICES_PATH: {body: {}}});
+  });
+
+  it('is not found, even with the staff permissions', async () => {
+    await expect(ManagementPage({role: 'TENANT_ADMIN', slug: 'staff', query: {}})).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('is not linked from the menu', async () => {
+    render(await ManagementPage({role: 'TENANT_ADMIN', slug: 'services', query: {}}));
+    expect(screen.getAllByRole('link', {name: 'Services'}).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', {name: /staff/i})).not.toBeInTheDocument();
   });
 });

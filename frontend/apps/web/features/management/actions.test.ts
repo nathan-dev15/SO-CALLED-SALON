@@ -42,8 +42,7 @@ function formOf(values: Record<string, string>) {
 const call = (role: unknown, slug: unknown, id: unknown, form: unknown) =>
   mutate(role as string, slug as string, id as string | undefined, '', form as FormData);
 
-const service = {name: 'Haircut', price: '500', duration_minutes: '30'};
-const staff = {name: 'Asha', email: 'asha@example.com', role: 'STYLIST'};
+const service = {name: 'Haircut', price: '500', duration_minutes: '30', category: 'Hair'};
 const hours = {day: 'Monday', start: '09:00', end: '18:00'};
 const salon = {name: 'Salon', address: '1 Main Road', phone: '9000000000'};
 const profile = {name: 'Asha', phone: '9000000000'};
@@ -98,7 +97,7 @@ describe('server action: record id', () => {
     const writes = signInAs('TENANT_ADMIN');
     await expect(call('TENANT_ADMIN', 'services', undefined, formOf(service))).resolves.toBe('Saved.');
     expect(writes()).toEqual([
-      {path: 'TENANT_ADMIN_SERVICES_PATH', method: 'POST', body: {values: {name: 'Haircut', price: 500, duration_minutes: 30}}},
+      {path: 'TENANT_ADMIN_SERVICES_PATH', method: 'POST', body: {values: {name: 'Haircut', price: 500, duration_minutes: 30, category: 'Hair'}}},
     ]);
   });
 });
@@ -121,21 +120,47 @@ describe('server action: form argument', () => {
   });
 });
 
-describe('staff role', () => {
-  it('forwards the stylist role', async () => {
+describe('service category', () => {
+  it.each(['Hair', 'Skin', 'Nails', 'Spa', 'Grooming'])('sends %s on create and on edit', async category => {
     const writes = signInAs('TENANT_ADMIN');
-    await expect(call('TENANT_ADMIN', 'staff', undefined, formOf(staff))).resolves.toBe('Saved.');
-    expect(writes()).toEqual([expect.objectContaining({body: {values: staff}})]);
+    for (const id of [undefined, '1']) {
+      await expect(call('TENANT_ADMIN', 'services', id, formOf({...service, category}))).resolves.toBe('Saved.');
+    }
+    const values = {name: 'Haircut', price: 500, duration_minutes: 30, category};
+    expect(writes().map(write => write.body.values)).toEqual([values, values]);
   });
 
-  it.each(['SUPER_ADMIN', 'TENANT_ADMIN', 'CUSTOMER', 'stylist', ' STYLIST', 'STYLIST,SUPER_ADMIN'])(
-    'rejects the role "%s" before the backend',
-    async role => {
-      const writes = signInAs('TENANT_ADMIN');
-      await expect(call('TENANT_ADMIN', 'staff', '1', formOf({...staff, role}))).resolves.toBe('Invalid choice.');
-      expect(writes()).toEqual([]);
-    },
-  );
+  it.each(['Massage', 'hair', 'Hair ', 'Hair,Spa'])('rejects "%s" before the backend', async category => {
+    const writes = signInAs('TENANT_ADMIN');
+    await expect(call('TENANT_ADMIN', 'services', '1', formOf({...service, category}))).resolves.toBe('Invalid choice.');
+    expect(writes()).toEqual([]);
+  });
+
+  it.each([undefined, '1'])('requires a category (record id %s)', async id => {
+    const writes = signInAs('TENANT_ADMIN');
+    const {category: _omitted, ...withoutCategory} = service;
+    await expect(call('TENANT_ADMIN', 'services', id, formOf(withoutCategory))).resolves.toBe('Check all fields.');
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe('screens the API does not let an owner write', () => {
+  // The session claims every permission, so the refusal does not depend on the backend withholding one.
+  it.each([
+    ['categories', undefined],
+    ['categories', '1'],
+    ['staff', undefined],
+    ['staff', '1'],
+  ])('refuses to write %s (record id %s)', async (slug, id) => {
+    const fetchMock = stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: [`tenant_admin.${slug}.read`, `tenant_admin.${slug}.write`]}},
+    });
+    const form = formOf({name: 'Asha', description: 'Cuts', email: 'asha@example.com', role: 'STYLIST'});
+    await expect(call('TENANT_ADMIN', slug, id, form)).rejects.toThrow('NOT_FOUND');
+    const paths = (fetchMock.mock.calls as unknown as [URL][]).map(([url]) => url.pathname);
+    expect(paths.filter(path => path !== '/SESSION_ENDPOINT')).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
 });
 
 describe.each([
