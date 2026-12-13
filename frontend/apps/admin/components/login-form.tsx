@@ -1,0 +1,4 @@
+'use client';
+import {useActionState} from 'react';
+import {signIn} from '../lib/actions';
+export function LoginForm({role,entry=''}:{role:string;entry?:string}){const [error,action,pending]=useActionState(signIn.bind(null,role,entry),'');return <form action={action} className="grid gap-4"><label>Email<input name="email" type="email" autoComplete="username" required className="block w-full rounded border p-3"/></label><label>Password<input name="password" type="password" autoComplete="current-password" required className="block w-full rounded border p-3"/></label>{role==='SUPER_ADMIN'&&<label>Authenticator code<input name="otp" autoComplete="one-time-code" inputMode="numeric" required className="block w-full rounded border p-3"/></label>}<p role="alert">{error}</p><button disabled={pending} className="rounded bg-[#d9f76e] p-3 font-bold">{pending?'Signing in…':'Sign in'}</button></form>}

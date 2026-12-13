@@ -1,0 +1,100 @@
+export const modules = {
+  "SUPER_ADMIN": {
+    "dashboard": {
+      "label": "Overview",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_DASHBOARD_PATH",
+      "permission": "super_admin.dashboard.read",
+      "writePermission": "super_admin.dashboard.write"
+    },
+    "tenants": {
+      "label": "Salons & tenants",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_TENANTS_PATH",
+      "permission": "super_admin.tenants.read",
+      "writePermission": "super_admin.tenants.write"
+    },
+    "users": {
+      "label": "Users",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_USERS_PATH",
+      "permission": "super_admin.users.read",
+      "writePermission": "super_admin.users.write"
+    },
+    "plans": {
+      "label": "Subscription plans",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "price",
+          "type": "number"
+        },
+        {
+          "name": "billing_interval",
+          "type": "text"
+        }
+      ],
+      "editable": true,
+      "endpoint": "SUPER_ADMIN_PLANS_PATH",
+      "permission": "super_admin.plans.read",
+      "writePermission": "super_admin.plans.write"
+    },
+    "subscriptions": {
+      "label": "Subscriptions",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_SUBSCRIPTIONS_PATH",
+      "permission": "super_admin.subscriptions.read",
+      "writePermission": "super_admin.subscriptions.write"
+    },
+    "categories": {
+      "label": "Global categories",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ],
+      "editable": true,
+      "endpoint": "SUPER_ADMIN_CATEGORIES_PATH",
+      "permission": "super_admin.categories.read",
+      "writePermission": "super_admin.categories.write"
+    },
+    "audit": {
+      "label": "Audit logs",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_AUDIT_PATH",
+      "permission": "super_admin.audit.read",
+      "writePermission": "super_admin.audit.write"
+    },
+    "reports": {
+      "label": "Reports",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_REPORTS_PATH",
+      "permission": "super_admin.reports.read",
+      "writePermission": "super_admin.reports.write"
+    },
+    "settings": {
+      "label": "Platform settings",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_SETTINGS_PATH",
+      "permission": "super_admin.settings.read",
+      "writePermission": "super_admin.settings.write"
+    }
+  }
+} as const;
+export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;endpoint:string;permission:string;writePermission:string};
+export function moduleFor(role:string,slug:string):Module|undefined {const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}

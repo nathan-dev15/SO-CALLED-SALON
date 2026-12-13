@@ -1,0 +1,1 @@
+import Link from 'next/link';export default function Page(){return <><h1 className="text-3xl font-bold">Customer dashboard</h1><p className="my-4">Discover services and manage your appointments.</p><Link className="rounded-xl bg-[#d9f76e] p-3 font-bold" href="/discover">Find a salon</Link></>}

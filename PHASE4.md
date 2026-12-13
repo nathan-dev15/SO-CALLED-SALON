@@ -1,0 +1,8 @@
+# Phase 4 — Customer booking
+
+Routes: /register, /book/[id], /account/profile, /account/appointments. Booking requires CUSTOMER role. Sample marketplace entries cannot be booked. Local wizard state is isolated per page; server data is authoritative. All mutations are server actions with Zod validation and role checks. India timezone used in display. Login currently returns to account, not the original booking URL.
+
+## Provisional API contract
+See apps/web/.env.example and features/booking/model.ts for schemas. All endpoints except registration require bearer authentication. Availability POST accepts selection. Hold POST accepts selection, slot_id, request_id (UUID), optional reschedule_id; returns id, expires_at, total, currency INR. Confirm POST accepts hold_id and request_id; returns appointment. Release POST accepts hold_id; returns released boolean. Cancel POST accepts appointment_id; returns appointment. List GET returns appointment array. Profile GET/PATCH returns profile. Registration POST accepts profile and password; returns accepted true.
+
+Backend MUST implement transactional availability and exclusive holds, 120-second expiry, authoritative pricing, idempotency, ownership checks, cancellation rules, atomic rescheduling (old appointment retained until replacement confirmed), rate limits and verification. Client countdown is advisory. No payment collection or gateway implemented. Do not enable paid-required bookings until backend payment policy is enforced. Server actions send configurable endpoints; real backend contract not available. No runtime or type-check verification performed with dependencies. 

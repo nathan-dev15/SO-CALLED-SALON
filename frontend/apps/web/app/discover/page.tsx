@@ -1,0 +1,6 @@
+import Link from 'next/link';
+import {Header,Footer,SearchForm,SalonCard,DataNotice} from '../../features/marketplace/components';
+import {getMarketplace} from '../../features/marketplace/repository';
+import {filterSalons} from '../../features/marketplace/model';
+export const metadata={title:'Discover salons | SO-CALLED SALON'};
+export default async function Discover({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){const p=await searchParams;const val=(k:string)=>typeof p[k]==='string'?p[k].slice(0,120):'';const filters={q:val('q'),city:val('city'),category:val('category'),sort:val('sort')};const data=await getMarketplace();const salons=filterSalons(data.salons,filters);return <><Header/><main className="mx-auto max-w-7xl px-6"><h1 className="my-6 text-4xl font-bold">Discover salons</h1><SearchForm filters={filters} expanded/><DataNotice {...data}/><div className="my-6 flex justify-between"><p>{salons.length} results</p><Link href="/discover">Clear filters</Link></div><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{salons.map(s=><SalonCard key={s.id} salon={s}/>)}</div>{!data.error&&!salons.length&&<p>No matching salons. Try another city or service.</p>}</main><Footer/></>}

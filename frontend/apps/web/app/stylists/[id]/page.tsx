@@ -1,0 +1,5 @@
+import Link from 'next/link';
+import {notFound} from 'next/navigation';
+import {getMarketplace} from '../../../features/marketplace/repository';
+import {Header,Footer,DataNotice} from '../../../features/marketplace/components';
+export default async function Page({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{salon?:string}>}){const {id}=await params;const {salon}=await searchParams;const data=await getMarketplace();if(data.error)return <><Header/><DataNotice {...data}/><Footer/></>;const s=data.salons.find(x=>x.id===salon&&x.stylists.some(t=>t.id===id));const t=s?.stylists.find(x=>x.id===id);if(!s||!t)notFound();return <><Header/><main className="mx-auto max-w-4xl p-6"><DataNotice {...data}/><Link href={`/salons/${s.id}`}>← {s.name}</Link><section className="my-6 rounded-3xl bg-[#e9eccf] p-10"><h1 className="text-4xl font-bold">{t.name}</h1><p className="my-4">{t.specialty}</p><p>{t.bio}</p></section><p>Live stylist availability will be connected in the booking phase.</p></main><Footer/></>}

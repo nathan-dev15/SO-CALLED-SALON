@@ -1,0 +1,30 @@
+# Decision log
+
+| ID | Date | Decision | By |
+|---|---|---|---|
+| D-001 | 2026-12-13 | Do not recreate the missing backend or invent API contracts without approval | Product Owner |
+| D-002 | 2026-12-13 | Developers are Claude Code agent-team teammates; QA handover goes to OpenAI Codex. Replaces the earlier Codex-developer table in AGENTS.md | Product Owner |
+| D-003 | 2026-12-13 | The task board is `docs/TASK_BOARD.md`, not `docs/TASKS.md` | Product Owner |
+| D-004 | 2026-12-13 | Named team: Arjun, six developers, Divya and Rahul in Codex. Replaces the four-role setup in D-002 | Product Owner |
+| D-005 | 2026-12-13 | Task lifecycle ASSIGNED to SUBMITTED_FOR_REVIEW; only the Team Lead approves | Product Owner |
+| D-006 | 2026-12-13 | If the backend cannot be recovered, a replacement needs Product Owner approval first | Product Owner |
+| D-007 | 2026-12-13 | Unit tests per task; QA once per completed sprint, not per task, to save tokens | Product Owner |
+
+## Differences from the architecture guide
+
+[ARCHITECTURE_GUIDE.md](ARCHITECTURE_GUIDE.md) is a proposed guide. These are the points where it differs from the repository or from [ARCHITECTURE.md](ARCHITECTURE.md), and what the team follows unless the Product Owner says otherwise.
+
+| Guide | Followed | Reason |
+|---|---|---|
+| §3: apps at the repository root; do not move them | Apps stay under `frontend/` | Moved earlier at the Product Owner's request (TASK 01) |
+| §3: `docs/TASKS.md` | `docs/TASK_BOARD.md` | D-003 |
+| §3: `docs/CODING_STANDARDS.md` | [CODING_STANDARDS.md](CODING_STANDARDS.md) applies, together with AGENTS.md section 6 | Added to `docs/` on 2026-12-13 |
+| §6: MFA "preferably" for platform admins | MFA is mandatory | Product Owner brief |
+| §7: decide holds before implementation | 120-second hold | Already set by the brief and the frontend |
+
+## Pending
+
+- Foundation and Sprint 1 approval.
+- Backend: recover or replace ([proposal](BACKEND_PROPOSAL.md)).
+- Which requirements file takes precedence.
+- The business decisions in [REQUIREMENTS.md section 8](REQUIREMENTS.md#8-open-business-decisions-tbd-register).

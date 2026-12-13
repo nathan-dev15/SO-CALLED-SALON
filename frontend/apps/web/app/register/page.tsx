@@ -1,0 +1,1 @@
+import {ProfileForm} from '../../features/booking/profile-form';import Link from 'next/link';export default function Page(){return <main className="mx-auto max-w-lg p-6"><h1 className="mb-6 text-3xl font-bold">Create customer account</h1><ProfileForm register/><Link href="/login">Already registered? Sign in</Link></main>}

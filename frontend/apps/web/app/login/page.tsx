@@ -1,0 +1,1 @@
+import {LoginForm} from '../../components/login-form';export default function Page(){return <main className="mx-auto max-w-md p-8"><a href="/">Home</a><h1 className="my-6 text-3xl font-bold">Customer sign in</h1><LoginForm role="CUSTOMER"/><a href="/register">Create account</a></main>}

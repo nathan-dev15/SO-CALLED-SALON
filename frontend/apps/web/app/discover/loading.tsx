@@ -1,0 +1,1 @@
+export default function Loading(){return <main aria-busy="true" className="mx-auto max-w-7xl p-8"><h1 className="text-3xl font-bold">Loading salons…</h1><div className="mt-6 grid gap-4 sm:grid-cols-3">{[1,2,3].map(x=><div key={x} className="h-48 animate-pulse rounded-2xl bg-[#e9eccf]"/>)}</div></main>}

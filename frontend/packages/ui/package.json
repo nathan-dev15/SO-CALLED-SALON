@@ -1,0 +1,10 @@
+{
+  "name": "@salon/ui",
+  "private": true,
+  "exports": {
+    ".": "./index.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}

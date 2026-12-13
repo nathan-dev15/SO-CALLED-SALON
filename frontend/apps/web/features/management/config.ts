@@ -1,0 +1,274 @@
+export const modules = {
+  "TENANT_ADMIN": {
+    "dashboard": {
+      "label": "Overview",
+      "fields": [],
+      "editable": false,
+      "endpoint": "TENANT_ADMIN_DASHBOARD_PATH",
+      "permission": "tenant_admin.dashboard.read",
+      "writePermission": "tenant_admin.dashboard.write"
+    },
+    "salon": {
+      "label": "Salon profile",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "address",
+          "type": "text"
+        },
+        {
+          "name": "phone",
+          "type": "text"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_SALON_PATH",
+      "permission": "tenant_admin.salon.read",
+      "writePermission": "tenant_admin.salon.write"
+    },
+    "branches": {
+      "label": "Branches",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "address",
+          "type": "text"
+        },
+        {
+          "name": "phone",
+          "type": "text"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_BRANCHES_PATH",
+      "permission": "tenant_admin.branches.read",
+      "writePermission": "tenant_admin.branches.write"
+    },
+    "categories": {
+      "label": "Categories",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_CATEGORIES_PATH",
+      "permission": "tenant_admin.categories.read",
+      "writePermission": "tenant_admin.categories.write"
+    },
+    "services": {
+      "label": "Services",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "price",
+          "type": "number"
+        },
+        {
+          "name": "duration_minutes",
+          "type": "number"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_SERVICES_PATH",
+      "permission": "tenant_admin.services.read",
+      "writePermission": "tenant_admin.services.write"
+    },
+    "stylists": {
+      "label": "Stylists",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "email",
+          "type": "email"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_STYLISTS_PATH",
+      "permission": "tenant_admin.stylists.read",
+      "writePermission": "tenant_admin.stylists.write"
+    },
+    "staff": {
+      "label": "Staff & permissions",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "email",
+          "type": "email"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_STAFF_PATH",
+      "permission": "tenant_admin.staff.read",
+      "writePermission": "tenant_admin.staff.write"
+    },
+    "working-hours": {
+      "label": "Working hours",
+      "fields": [
+        {
+          "name": "day",
+          "type": "text"
+        },
+        {
+          "name": "start",
+          "type": "time"
+        },
+        {
+          "name": "end",
+          "type": "time"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_WORKING_HOURS_PATH",
+      "permission": "tenant_admin.working-hours.read",
+      "writePermission": "tenant_admin.working-hours.write"
+    },
+    "holidays": {
+      "label": "Holidays",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "date",
+          "type": "date"
+        }
+      ],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_HOLIDAYS_PATH",
+      "permission": "tenant_admin.holidays.read",
+      "writePermission": "tenant_admin.holidays.write"
+    },
+    "customers": {
+      "label": "Customers",
+      "fields": [],
+      "editable": false,
+      "endpoint": "TENANT_ADMIN_CUSTOMERS_PATH",
+      "permission": "tenant_admin.customers.read",
+      "writePermission": "tenant_admin.customers.write"
+    },
+    "subscriptions": {
+      "label": "Subscription",
+      "fields": [],
+      "editable": false,
+      "endpoint": "TENANT_ADMIN_SUBSCRIPTIONS_PATH",
+      "permission": "tenant_admin.subscriptions.read",
+      "writePermission": "tenant_admin.subscriptions.write"
+    },
+    "appointments": {
+      "label": "Appointments",
+      "fields": [],
+      "editable": false,
+      "endpoint": "TENANT_ADMIN_APPOINTMENTS_PATH",
+      "permission": "tenant_admin.appointments.read",
+      "writePermission": "tenant_admin.appointments.write"
+    },
+    "calendar": {
+      "label": "Appointment calendar",
+      "fields": [],
+      "editable": false,
+      "endpoint": "TENANT_ADMIN_CALENDAR_PATH",
+      "permission": "tenant_admin.calendar.read",
+      "writePermission": "tenant_admin.calendar.write"
+    },
+    "stylist-calendar": {
+      "label": "Stylist calendar",
+      "fields": [],
+      "editable": false,
+      "endpoint": "TENANT_ADMIN_STYLIST_CALENDAR_PATH",
+      "permission": "tenant_admin.stylist-calendar.read",
+      "writePermission": "tenant_admin.stylist-calendar.write"
+    }
+  },
+  "STYLIST": {
+    "dashboard": {
+      "label": "Overview",
+      "fields": [],
+      "editable": false,
+      "endpoint": "STYLIST_DASHBOARD_PATH",
+      "permission": "stylist.dashboard.read",
+      "writePermission": "stylist.dashboard.write"
+    },
+    "appointments": {
+      "label": "My appointments",
+      "fields": [],
+      "editable": false,
+      "endpoint": "STYLIST_APPOINTMENTS_PATH",
+      "permission": "stylist.appointments.read",
+      "writePermission": "stylist.appointments.write"
+    },
+    "calendar": {
+      "label": "My calendar",
+      "fields": [],
+      "editable": false,
+      "endpoint": "STYLIST_CALENDAR_PATH",
+      "permission": "stylist.calendar.read",
+      "writePermission": "stylist.calendar.write"
+    },
+    "availability": {
+      "label": "Availability",
+      "fields": [
+        {
+          "name": "day",
+          "type": "text"
+        },
+        {
+          "name": "start",
+          "type": "time"
+        },
+        {
+          "name": "end",
+          "type": "time"
+        }
+      ],
+      "editable": true,
+      "endpoint": "STYLIST_AVAILABILITY_PATH",
+      "permission": "stylist.availability.read",
+      "writePermission": "stylist.availability.write"
+    },
+    "profile": {
+      "label": "My profile",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "phone",
+          "type": "text"
+        }
+      ],
+      "editable": true,
+      "endpoint": "STYLIST_PROFILE_PATH",
+      "permission": "stylist.profile.read",
+      "writePermission": "stylist.profile.write"
+    }
+  }
+} as const;
+export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;endpoint:string;permission:string;writePermission:string};
+export function moduleFor(role:string,slug:string):Module|undefined {const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}
