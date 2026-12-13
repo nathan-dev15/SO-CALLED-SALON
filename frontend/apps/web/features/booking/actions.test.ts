@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {availability, createHold} from './actions';
+import {availability, createHold, registerCustomer, updateProfile} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 vi.mock('next/headers', () => ({cookies: async () => jar}));
@@ -74,6 +74,25 @@ describe('other invalid booking input', () => {
   it('keeps the general message', async () => {
     const fetchMock = backendWith();
     await expect(availability({salon_id: 'salon-1', service_ids: [], date: '2027-01-01'})).resolves.toEqual({ok: false, error: 'Invalid request.'});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+const customer = {name: 'Test Customer', email: 'customer@example.test', phone: '', password: 'a-test-only-password'};
+
+describe.each([
+  ['profile update', updateProfile, 'Check profile fields.'],
+  ['registration', registerCustomer, 'Check fields; password must contain at least 12 characters.'],
+])('a %s argument that is not a form', (_label, action, message) => {
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['a string', 'name'],
+    ['a plain object', customer],
+    ['a list of entries', Object.entries(customer)],
+  ])('rejects %s as invalid input, without a backend call', async (_name, argument) => {
+    const fetchMock = backendWith();
+    await expect(action('', argument as unknown as FormData)).resolves.toBe(message);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

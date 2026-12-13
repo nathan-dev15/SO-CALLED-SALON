@@ -28,3 +28,4 @@ Updated 2026-12-13. P0 blocks real use, P1 is needed before launch, P2 follows. 
 | PB-22 | P2 | Notifications | NTF | | Business decisions |
 | PB-23 | P2 | Deployment of both apps and the API | ADM-1 | | PB-01 |
 | PB-24 | P1 | Nonce-based script policy for the public web app (rest of SEC-07) | S1-08 review | | |
+| PB-25 | P2 | Sign-in form likely clears the typed email after a failure (seen in code, not reproduced) | QA-2 review | | |

@@ -1,3 +1,4 @@
+import {categories} from '../marketplace/model';
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export const modules = {
   "TENANT_ADMIN": {
@@ -54,17 +55,8 @@ export const modules = {
     },
     "categories": {
       "label": "Categories",
-      "fields": [
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "description",
-          "type": "text"
-        }
-      ],
-      "editable": true,
+      "fields": [],
+      "editable": false,
       "endpoint": "TENANT_ADMIN_CATEGORIES_PATH",
       "permission": "tenant_admin.categories.read",
       "writePermission": "tenant_admin.categories.write"
@@ -83,6 +75,11 @@ export const modules = {
         {
           "name": "duration_minutes",
           "type": "number"
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "options": categories
         }
       ],
       "editable": true,
@@ -106,28 +103,6 @@ export const modules = {
       "endpoint": "TENANT_ADMIN_STYLISTS_PATH",
       "permission": "tenant_admin.stylists.read",
       "writePermission": "tenant_admin.stylists.write"
-    },
-    "staff": {
-      "label": "Staff & permissions",
-      "fields": [
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "email",
-          "type": "email"
-        },
-        {
-          "name": "role",
-          "type": "text",
-          "options": ["STYLIST"]
-        }
-      ],
-      "editable": true,
-      "endpoint": "TENANT_ADMIN_STAFF_PATH",
-      "permission": "tenant_admin.staff.read",
-      "writePermission": "tenant_admin.staff.write"
     },
     "working-hours": {
       "label": "Working hours",
