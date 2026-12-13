@@ -60,3 +60,31 @@ Branch `feat/F-02-foundation`, one commit per task, not pushed or merged. Comman
 - Uncommitted changes by others in `docs/`, `AGENTS.md` and `.claude/` were left unstaged.
 
 **Review request:** Arjun, please review the four commits.
+
+## Meera: S1-05 (SUBMITTED_FOR_REVIEW)
+
+Branch `feat/S1-05-meera`, not pushed or merged. Commands run from `frontend/` on Windows.
+
+- **Summary:**
+  - Staff `role` is a select with `STYLIST` only. `day` (owner working hours, stylist availability) is a select of `Monday` to `Sunday`.
+  - The server checks every value again, and refuses an end time that is not after the start time.
+  - Server action arguments (SEC-05): the role must match the session and the slug must exist in that role's modules, otherwise 404 as before. An id must be absent or match `^[A-Za-z0-9_-]{1,64}$` and the form must be `FormData`, otherwise `Invalid request.`. Nothing refused reaches the backend's write routes.
+  - `moduleFor` now requires strings: a slug sent as `['services']` was accepted before. An empty id used to create a record; it is now refused.
+  - Salon profile and stylist profile have no "Add record" form, and the server refuses to create a record there.
+- **Changed files:** `frontend/apps/web/features/management/{config.ts,repository.ts,page.tsx,actions.test.ts,page.test.tsx}`
+- **Commit:** `b662dd4`
+- **Unit test commands / counts:** `corepack pnpm test`: 109 passed, 0 failed (7 files; 75 tests are new). With the new tests and the old code: 43 failed, 66 passed.
+- **Build result:** `corepack pnpm install --frozen-lockfile`, `typecheck` and `build` passed for both apps.
+- **Browser check:** Chromium, `next dev -p 3200`, mock backend on 8200: 19 passed, 0 failed. It covered both profiles, the staff and weekday lists, end before start, and tampered server action requests (other role value, create on salon profile, path, object, very long and empty ids). The script was temporary and is not committed. Servers stopped; the generated `apps/web/AGENTS.md` was deleted.
+- **Acceptance criteria:** staff role from a fixed list, action arguments validated, no "Add record" on profiles, weekday and end-after-start checked: met.
+
+### Remaining issues and dependencies
+- **Priya (`packages/ui/management.tsx`):** pages with an option field log a dev-only React "unique key" warning from `FieldControl`. In the compiled code, `key` after `{...shared}` makes Turbopack use `createElement` with a `children` array. Likely fix, not tried: `<select key={value} {...shared}`. Behaviour is unaffected.
+- **Backend:** `day` is sent as the full English name. The approved design says "weekday name" without fixing the spelling, so Sprint 3 must accept exactly these. A stored value spelled otherwise shows "Select…".
+- **Backend:** the salon and stylist profile rows must be created by the backend; the UI can only edit them.
+- **Staff screen:** the approved design does not grant `tenant_admin.staff.*` and accepts no role field (C2, Q3). With that backend the screen is hidden; whether to remove it is open.
+- **SEC-09 rest:** duplicates, overlapping hours and stale edits are not handled here; they need backend checks.
+- **Admin copy (Ananya, `05c9e12`):** same accept rule and same message. One difference: for an unknown role or slug, admin returns `Invalid request.` and web returns 404.
+- **Docs (Arjun):** `docs/API_CONTRACT.md` lines 140-141 still call `role` and `day` free text.
+
+**Review request:** Arjun, please review `b662dd4`.

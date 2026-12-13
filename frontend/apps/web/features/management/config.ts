@@ -1,3 +1,4 @@
+const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export const modules = {
   "TENANT_ADMIN": {
     "dashboard": {
@@ -25,6 +26,7 @@ export const modules = {
         }
       ],
       "editable": true,
+      "singleton": true,
       "endpoint": "TENANT_ADMIN_SALON_PATH",
       "permission": "tenant_admin.salon.read",
       "writePermission": "tenant_admin.salon.write"
@@ -118,7 +120,8 @@ export const modules = {
         },
         {
           "name": "role",
-          "type": "text"
+          "type": "text",
+          "options": ["STYLIST"]
         }
       ],
       "editable": true,
@@ -131,7 +134,8 @@ export const modules = {
       "fields": [
         {
           "name": "day",
-          "type": "text"
+          "type": "text",
+          "options": weekdays
         },
         {
           "name": "start",
@@ -235,7 +239,8 @@ export const modules = {
       "fields": [
         {
           "name": "day",
-          "type": "text"
+          "type": "text",
+          "options": weekdays
         },
         {
           "name": "start",
@@ -264,11 +269,12 @@ export const modules = {
         }
       ],
       "editable": true,
+      "singleton": true,
       "endpoint": "STYLIST_PROFILE_PATH",
       "permission": "stylist.profile.read",
       "writePermission": "stylist.profile.write"
     }
   }
 } as const;
-export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;endpoint:string;permission:string;writePermission:string};
-export function moduleFor(role:string,slug:string):Module|undefined {const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}
+export type Module={label:string;fields:readonly {name:string;type:string;options?:readonly string[]}[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
+export function moduleFor(role:string,slug:string):Module|undefined {if(typeof role!=='string'||typeof slug!=='string'||!Object.hasOwn(modules,role))return undefined;const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return Object.hasOwn(group,slug)?group[slug]:undefined;}
