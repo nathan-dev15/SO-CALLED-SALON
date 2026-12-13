@@ -490,3 +490,94 @@ creation, deactivating a stylist). The frontend apps were not run against this b
 Review request:
 Arjun, please review S2-07 on feat/S2-07-memberships.
 ```
+
+## Surya, S2-06 (local Docker setup)
+
+```
+Developer / task ID:
+Surya, S2-06. Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+`python docker/make_env.py` once, then `docker compose up --build -d`: PostGIS on
+127.0.0.1:55433, bootstrap and migrations, backend 8000, web 3000, admin 3001. Its own volume;
+socalled-postgres was not touched. Super Admin creation: `docker compose run --rm operator`.
+
+Changed files:
+docker-compose.yml, docker/make_env.py, .env.example, backend/{Dockerfile,.dockerignore},
+frontend/{Dockerfile,.dockerignore}, docs/TASK_BOARD.md, this report
+
+Branch and commit:
+feat/S2-06-docker. The commit that contains this report. Not pushed, not merged.
+
+Checks run (Docker 29.5.3, Compose 5.1.4, Windows 11):
+docker compose config -q and up --build -d: OK. All four services healthy, migrate exit 0,
+alembic_version 0004.
+HTTP: /health/live 200, /health/ready 200, web / and /login 200, admin /robots.txt 200,
+admin / 404 (by design).
+Sign-in (headless Chromium through the admin app): operator created the Super Admin and then
+reset it, sign-in with TOTP reached /dashboard, /api/v1/session 200 (SUPER_ADMIN, mfa true),
+sign-out, old token 401.
+down then up: ready again, the account was still there. No .env file in the backend image.
+Afterwards `docker compose down -v` (only the volume this run created) and the generated .env
+was deleted. The socalled-backend and socalled-frontend images remain.
+
+Unit tests: not run; no application code changed.
+
+Open issues:
+1. Local development only. The apps run `next dev`, because a production build refuses an
+   HTTP backend; a change in source needs a rebuild.
+2. `next dev` logs request paths, so `docker compose logs admin` can show the secret admin
+   entry path.
+3. Only Super Admin sign-in was exercised. Web, customer, owner and stylist sign-in were not
+   run in the stack (no command creates those accounts).
+4. Keep .env while the database volume exists: new values do not match an old volume.
+5. docker/make_env.py and .env.example are beyond the files listed for the task.
+
+Review request:
+Arjun, please review S2-06 on feat/S2-06-docker.
+```
+
+## Vikram, S2-08 (Sprint 2 exit check)
+
+```
+Developer / task ID:
+Vikram, S2-08. Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+- backend/app/seed.py: two salons (owner and stylist each) and one customer, through the database
+  administrator login; no grant changed; refuses unless APP_ENV is development or test.
+- docs/sprints/sprint-02/QA_HANDOVER.md for Codex.
+No other application, Docker or frontend file changed.
+
+Changed files:
+backend/app/seed.py, backend/tests/integration/test_seed.py (new), QA_HANDOVER.md (new), this report
+
+Branch and commit:
+feat/S2-08-exit-check. The commit that contains this report. Not pushed, not merged.
+
+Run and results:
+- python -m pytest -q (native PostgreSQL): 599 passed, 0 failed, 1 warning (httpx deprecation).
+- docker compose up --build -d: all services started, /health/ready 200.
+- Seed and create-super-admin in the stack: worked; seed without APP_ENV refused.
+- Headless Chromium through web and admin apps (throwaway script, not committed): 46 of 46 passed:
+  sign-in, sign-out and token refusal for customer, two owners, two stylists and Super Admin;
+  admin refused without a code, with a wrong code and with a used code.
+  Two earlier runs had one failure each: my script omitted the admin key; then the admin rate
+  limit blocked the second run (expected behaviour), so I cleared the counters.
+- As salon_tenant in the seeded database, each salon sees only its own tenant, members and stylist.
+- Stack stopped with down -v; its volume and the .env I made are removed.
+
+Exit criterion:
+Met: every role signs in; admin refused without a code; the five routes have access rules; two
+tenants isolated (database level: no endpoint returns salon data yet).
+
+Open issues:
+- admin `next dev` log prints the private entry address (Ananya's app). Local development only.
+- Signed-out visitors to portal pages get 404, not a sign-in page. Rate limit shows "Sign in failed.".
+- Incident: before noticing that sprint02/backend/.env points at port 55432, I ran test_seed.py
+  once against the socalled-postgres container. It created and dropped socalled_test there and
+  bootstrap re-applied the login role passwords from that .env. socalled_dev data not written.
+
+Review request:
+Arjun, please review S2-08 on feat/S2-08-exit-check.
+```
