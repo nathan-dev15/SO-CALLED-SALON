@@ -176,3 +176,39 @@ Dependencies and notes for others:
 Review request:
 Arjun, please review S2-02 on feat/S2-02-database.
 ```
+
+### S2-02 changes after review (Arjun)
+
+```
+1. Super Admin accounts (open issue 1, now closed). In migration 0002, amended because it is not merged:
+- identity.is_platform_admin(uuid) returns boolean: SECURITY DEFINER, owner salon_owner, search_path
+  pg_catalog, pg_temp, EXECUTE for salon_auth only. An owner SELECT policy on platform_admins lets it
+  work under forced row security. No role gained read access to the table.
+- Restrictive policies for salon_auth: no change to a Super Admin's users row (status, email, name,
+  phone, verification); no insert, update or delete of their credentials; no app session and no one-time
+  link for them; no un-revoking of their sessions. Revoking still works.
+- A trigger revokes all sessions of an account when it is made a platform admin.
+MFA rows were already closed to salon_api and salon_auth (no grants).
+
+2. Outbox status `skipped` added (EmailStatus.SKIPPED) for M11 and M12 (open issue 2, closed).
+
+Vikram must call, as salon_auth: app.db.identity.is_platform_admin(session, user_id) -> bool
+and refuse app sign-in when it is true. Also for S2-03:
+- A blocked update or delete changes 0 rows without an error; a blocked insert raises 42501.
+- Do not rehash a Super Admin password at admin sign-in: salon_auth cannot write it (the ORM would raise
+  StaleDataError). Reset is by the operator.
+- Update last_seen_at of admin sessions as salon_platform, not salon_auth.
+- SELECT ... FOR UPDATE as salon_auth returns no row for a Super Admin's users or credentials row.
+
+Still possible: salon_api, switched to salon_customer with a Super Admin's id as context, can change that
+account's name and phone. Credentials, MFA data and status are not reachable that way.
+
+Commands (from backend/): alembic downgrade base with the old 0002 on socalled_dev, then upgrade head,
+check, downgrade base, upgrade head with the new one; python -m pytest -q.
+
+Results: before the fix, the new tests and test_outbox.py gave 27 failed, 23 passed. After it, the full
+suite gave 278 passed, 0 failed, 0 skipped, 1 warning (the same httpx deprecation), twice.
+Of these, 75 are unit tests and 203 database tests. socalled_dev at 0002, no drift, test databases dropped.
+Changed: migrations/versions/0002, app/db/identity.py (new), app/db/models/messaging.py,
+tests/db/test_platform_admin.py (new), tests/db/test_outbox.py, docs/DB_TEST_PLAN.md.
+```

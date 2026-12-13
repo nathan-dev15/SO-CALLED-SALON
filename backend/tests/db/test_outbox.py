@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.security import hash_token, new_token
-from app.db.models import EmailKind, EmailOutbox, OneTimeToken
+from app.db.models import EmailKind, EmailOutbox, EmailStatus, OneTimeToken
 from app.db.outbox import enqueue_email
 from app.db.roles import DbRole
 from app.db.session import Scope
@@ -89,7 +89,7 @@ def test_a_reschedule_can_state_the_old_time(api, data):
         ("kind, appointment_id, snapshot", "'booking_cancelled', gen_random_uuid(), %(s)s"),
         ("kind, appointment_id", "'account_exists', gen_random_uuid()"),
         ("kind, snapshot", "'account_exists', %(s)s"),
-        ("kind, status", "'account_exists', 'skipped'"),
+        ("kind, status", "'account_exists', 'cancelled'"),
         ("kind, status", "'account_exists', 'sent'"),  # sent without a time
         ("kind, attempts", "'account_exists', 6"),
     ],
@@ -203,3 +203,18 @@ def test_cleanup_removes_expired_sessions_and_tokens_only(worker, data):
     assert data.scalar(exists.format("sessions"), (old_session,)) == 0
     assert data.scalar(exists.format("one_time_tokens"), (live_token,)) == 1
     assert data.scalar(exists.format("one_time_tokens"), (old_token,)) == 0
+
+
+def test_a_skipped_row_is_finished_and_exposes_no_recipient(api, worker, data):
+    """M11 superseded message, M12 anonymised recipient: not sent and not retried."""
+    tenant = uuid4()
+    queue(api, data.user(), tenant)
+    with worker.transaction(scope=Scope(tenant_id=tenant)) as session:
+        row = session.scalar(select(EmailOutbox).with_for_update(skip_locked=True))
+        row.status = EmailStatus.SKIPPED
+    assert data.scalar("SELECT status FROM messaging.email_outbox") == "skipped"
+    assert data.scalar("SELECT sent_at FROM messaging.email_outbox") is None
+    with worker.transaction(scope=Scope(tenant_id=tenant)) as session:
+        due = select(EmailOutbox).where(EmailOutbox.status == EmailStatus.PENDING)
+        assert session.scalars(due).all() == []
+        assert session.execute(text("SELECT id FROM identity.users")).all() == []

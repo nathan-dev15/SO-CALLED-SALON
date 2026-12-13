@@ -219,7 +219,8 @@ TABLES = (
                      AND snapshot - ARRAY['starts_at', 'ends_at', 'previous_starts_at',
                                           'services', 'total'] = '{{}}'::jsonb
                 ELSE snapshot = '{{}}'::jsonb END),
-        CONSTRAINT email_outbox_status CHECK (status IN ('pending', 'sent', 'failed')),
+        CONSTRAINT email_outbox_status CHECK (
+            status IN ('pending', 'sent', 'failed', 'skipped')),
         CONSTRAINT email_outbox_attempts CHECK (attempts BETWEEN 0 AND 5),
         CONSTRAINT email_outbox_sent CHECK ((status = 'sent') = (sent_at IS NOT NULL))
     )
@@ -366,6 +367,32 @@ GRANTS = (
     " TO salon_worker",
 )
 
+# The one SECURITY DEFINER function (design 3.3): a yes or no about one account, so that the
+# sign-in role can respect Super Admin accounts without reading identity.platform_admins.
+# It runs as salon_owner, which forced row security binds too, hence the owner's policy.
+IS_PLATFORM_ADMIN = """
+CREATE FUNCTION identity.is_platform_admin(account uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT EXISTS (SELECT 1 FROM identity.platform_admins p WHERE p.user_id = account)
+$$
+"""
+NOT_ADMIN_ID = "NOT identity.is_platform_admin(id)"
+NOT_ADMIN_USER = "NOT identity.is_platform_admin(user_id)"
+
+# Restrictive: applied on top of every permissive policy, whatever is added later.
+# (table, command, USING, WITH CHECK), all for salon_auth.
+RESTRICTIONS = (
+    ("identity.users", "UPDATE", NOT_ADMIN_ID, NOT_ADMIN_ID),
+    ("identity.credentials", "INSERT", None, NOT_ADMIN_USER),
+    ("identity.credentials", "UPDATE", NOT_ADMIN_USER, NOT_ADMIN_USER),
+    ("identity.credentials", "DELETE", NOT_ADMIN_USER, None),
+    ("identity.sessions", "INSERT", None, NOT_ADMIN_USER),
+    # Revoking stays possible; a session of a Super Admin account cannot be kept or revived.
+    ("identity.sessions", "UPDATE", "true", f"revoked_at IS NOT NULL OR {NOT_ADMIN_USER}"),
+    ("identity.one_time_tokens", "INSERT", None, NOT_ADMIN_USER),
+)
+
 # In creation order. rate_limits holds keyed hashes and counts only (design 2.1), so it is
 # the one table without row security.
 SECURED = (
@@ -420,12 +447,43 @@ def upgrade() -> None:
         " FOR EACH STATEMENT EXECUTE FUNCTION audit.reject_change()"
     )
 
+    _run(IS_PLATFORM_ADMIN)
+    _run("GRANT EXECUTE ON FUNCTION identity.is_platform_admin(uuid) TO salon_auth")
+    _run(
+        "CREATE POLICY platform_admins_salon_owner_select ON identity.platform_admins"
+        " FOR SELECT TO salon_owner USING (true)"
+    )
+    # A promoted account starts clean. Runs with the rights of whoever inserts the row.
+    _run(
+        """
+        CREATE FUNCTION identity.revoke_sessions_of_new_admin() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            UPDATE identity.sessions SET revoked_at = clock_timestamp()
+            WHERE user_id = NEW.user_id AND revoked_at IS NULL;
+            RETURN NEW;
+        END $$
+        """
+    )
+    _run(
+        "CREATE TRIGGER platform_admins_revoke_sessions AFTER INSERT ON identity.platform_admins"
+        " FOR EACH ROW EXECUTE FUNCTION identity.revoke_sessions_of_new_admin()"
+    )
+
     for table in SECURED:
         _run(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         _run(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
     for table, role, command, using, check in POLICIES:
         name = f"{table.split('.')[1]}_{role}_{command.lower()}"
         statement = f"CREATE POLICY {name} ON {table} FOR {command} TO {role}"
+        if using:
+            statement += f" USING ({using})"
+        if check:
+            statement += f" WITH CHECK ({check})"
+        _run(statement)
+    for table, command, using, check in RESTRICTIONS:
+        name = f"{table.split('.')[1]}_not_platform_admin_{command.lower()}"
+        statement = f"CREATE POLICY {name} ON {table} AS RESTRICTIVE FOR {command} TO salon_auth"
         if using:
             statement += f" USING ({using})"
         if check:
@@ -442,6 +500,11 @@ def downgrade() -> None:
         _run(f"DROP POLICY one_time_tokens_salon_worker_{command} ON identity.one_time_tokens")
     for table in ("identity.rate_limits", *reversed(SECURED)):
         _run(f"DROP TABLE {table}")  # remaining policies, triggers and grants go with it
-    _run("DROP FUNCTION audit.reject_change()")
+    for function in (
+        "audit.reject_change()",
+        "identity.revoke_sessions_of_new_admin()",
+        "identity.is_platform_admin(uuid)",
+    ):
+        _run(f"DROP FUNCTION {function}")
     for schema in ("identity", "audit", "messaging"):
         _run(f"REVOKE USAGE ON SCHEMA {schema} FROM {ALL_GRANTEES}")

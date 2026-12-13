@@ -31,8 +31,10 @@ The administrator settings (`POSTGRES_*`) come from the environment or `backend/
 | IS-8 role switching | Covered | `test_session.py` |
 | IS-10 MFA, Super Admin, admin sessions | Covered | `test_isolation.py` |
 | CB-18 rate limit, parallel requests | Atomic count only; the login rule is S2-03 | `test_integrity.py` |
+| Super Admin accounts closed to `salon_auth`; app sign-in refusal | Covered (added in review) | `test_platform_admin.py` |
+| Outbox: M11 and M12 `skipped` status | Database side | `test_outbox.py` |
 | Outbox: M1 to M3, M7, G13 to G15 | Database side | `test_outbox.py`, `test_isolation.py` |
 
 ## Not yet testable
 
-DI-2 to DI-4, DI-6 to DI-8, DI-11, DI-13, IS-4, IS-5, IS-7, IS-9 and CB-1 to CB-17 need the tables of migrations 0003 to 0005.
+DI-2 to DI-4, DI-6 to DI-8, DI-11, DI-13 (memberships and holds), IS-4, IS-5, IS-7, IS-9 and CB-1 to CB-17 need the tables of migrations 0003 to 0005.

@@ -28,6 +28,7 @@ class EmailStatus(StrEnum):
     PENDING = "pending"
     SENT = "sent"
     FAILED = "failed"
+    SKIPPED = "skipped"  # superseded or recipient anonymised: never sent or retried
 
 
 class EmailOutbox(Base):
