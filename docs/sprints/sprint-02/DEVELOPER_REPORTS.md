@@ -1,0 +1,214 @@
+# Sprint 2 developer reports
+
+## Vikram, S2-01
+
+```
+Developer / task ID:
+Vikram, S2-01 (backend skeleton). Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+- App factory `app.main:create_app`, redirect_slashes off, API docs off in production.
+- Settings from environment variables. APP_ENV unset means production; production refuses to start when a
+  required secret is missing and names only the variable.
+- Errors as {"error": {"code", "message", "request_id"}}; validation and HTTPException details are not echoed;
+  unhandled errors give a plain 500.
+- JSON logs with request id, method, route template, status, duration, user and tenant when known. Exception
+  messages, headers, query strings, raw paths and bodies are not logged; the uvicorn access log is off.
+- GET /health/live returns 200. GET /health/ready returns 503 until S2-03 adds the database ping.
+- Argon2id password hashing (12 to 128 characters), 256-bit tokens, SHA-256 token hash.
+- Role-to-permission map from design section 5, using the frontend's names.
+- Access rules: every route declares `Depends(public)` or `Depends(allow(role, permission=...))`. create_app
+  refuses to start otherwise. Protected routes answer 401 until S2-03 supplies the session lookup.
+
+Changed files:
+backend/.env.example, backend/pytest.ini, backend/requirements.txt
+backend/app/__init__.py, main.py, api/{__init__,access,health}.py
+backend/app/core/{__init__,config,errors,logging,middleware,permissions,security}.py
+backend/tests/unit/{conftest,test_access,test_app,test_config,test_permissions,test_security}.py
+docs/sprints/sprint-02/DEVELOPER_REPORTS.md
+
+Branch and commit:
+feat/S2-01-backend-setup, code in 66e035c. This report is the following commit. Not pushed, not merged.
+
+Unit test commands (from backend/, Python 3.13):
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m pytest -q
+Run the app (development):
+APP_ENV=development .venv/Scripts/python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765
+
+Passed / failed counts:
+75 passed, 0 failed, 0 skipped, 1 warning. Same result in a second, fresh environment installed from
+requirements.txt. The warning: Starlette deprecates `httpx` for its test client in favour of `httpx2`.
+
+Build result:
+No build step. `pip check`: no broken requirements. Application started once with uvicorn:
+/health/live 200, /health/ready 503, /health/live/ 404 (no redirect); a query-string value did not appear in
+the log. Process stopped and port 8765 free afterwards. Start without APP_ENV or secrets exited 1 and named
+the six missing variables.
+
+Acceptance criteria check:
+Application starts: yes. Health endpoint: yes (ready is 503 by design until there is a database).
+Configuration from environment: yes. Error format: yes. Logging with request id: yes. Password and token
+hashing: yes. Permission map: yes. Dependencies pinned, licences checked: yes, read from installed package
+metadata. No secrets in code: yes; .env.example holds names only.
+OSV database query for the 34 pinned versions: no known vulnerabilities.
+
+Remaining issues and dependencies:
+1. Licences: psycopg and psycopg-binary are LGPL-3.0-only; certifi (via httpx) is MPL-2.0. Both are free and
+   open source but not permissive. All others are MIT, BSD, Apache-2.0 or PSF.
+2. pyotp and cryptography are not added yet; they come with S2-03.
+3. For Karthik (S2-02): settings read DATABASE_URL (salon_api) and ADMIN_DATABASE_URL (salon_admin_api);
+   MIGRATION_DATABASE_URL in .env.example is a proposed name for Alembic. SQLAlchemy is 2.1; `greenlet` is
+   not installed (only needed for asyncio). Worker and operator connection names are not defined yet.
+   Put database tests in backend/tests/db; pytest.ini uses --import-mode=importlib, so no __init__.py is needed.
+4. Only Windows was tested. Linux markers in requirements.txt are untested.
+5. Key and secret format or length is not validated yet (S2-03, where they are first used).
+6. HTTPS-only is left to the hosting layer; hosting is not decided.
+7. The request log reads FastAPI's internal effective route to include router prefixes. A test covers it, so
+   a FastAPI upgrade that changes it will fail visibly.
+8. Package downloads from files.pythonhosted.org failed twice with timeouts and resets before succeeding.
+
+Review request:
+Arjun, please review S2-01 on feat/S2-01-backend-setup.
+```
+
+## Code review
+
+| Task | Developer | Checks re-run | Verdict |
+|---|---|---|---|
+| S2-01 | Vikram | pytest 75/75, pip check clean | APPROVED. psycopg (LGPL-3.0) and certifi (MPL-2.0) accepted as libraries |
+
+| S1-03 | Surya | Document review | APPROVED |
+
+## Karthik, S2-02
+
+```
+Developer / task ID:
+Karthik, S2-02 (database foundation). Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+- Bootstrap `python -m app.db.bootstrap`: roles, database, memberships (never inherited), postgis and
+  btree_gist. Safe to repeat, drops nothing. `--write-env` adds missing URLs with random passwords to
+  backend/.env. Passwords are sent to the server as SCRAM verifiers.
+- Migration 0001: schemas, no default EXECUTE for PUBLIC, context and updated_at functions.
+- Migration 0002: users, credentials, platform_admins, mfa_factors, sessions, one_time_tokens,
+  rate_limits, audit.events (append only by grant and trigger), messaging.email_outbox. Row security
+  enabled and forced on all except rate_limits (design 2.1). Column grants per role.
+- G13 to G15: status pending/sent/failed, attempts 0 to 5, next_attempt_at; one row per (kind,
+  event_id); non-personal booking snapshot enforced by a check; outbox insert policies per writing role;
+  worker reads limited to pending mail.
+- app/db/session.py: api_database / admin_database, `transaction(role, scope)` with SET LOCAL ROLE and
+  transaction-local context, switch_role, set_scope, advisory_lock, one retry on deadlock, ping, UTC,
+  statement timeout 5 s, lock timeout 3 s.
+- Models for the identity tables, audit and outbox; `record_event` and `enqueue_email` (no RETURNING).
+
+Changed files:
+backend/app/db/{__init__,roles,envfile,session,base,audit,outbox,bootstrap}.py
+backend/app/db/models/{__init__,identity,audit,messaging}.py
+backend/migrations/{alembic.ini,env.py,script.py.mako,versions/0001_*,versions/0002_*}
+backend/tests/db/{conftest,test_migrations,test_session,test_isolation,test_integrity,test_outbox}.py
+backend/.env.example (names only: WORKER_DATABASE_URL, OPERATOR_DATABASE_URL, POSTGRES_*)
+docs/DB_TEST_PLAN.md, this report
+
+Branch and commit:
+feat/S2-02-database, code in c6e92f4. This report is the following commit. Not pushed, not merged.
+
+Commands (from backend/, Python 3.13, native PostgreSQL 18.3, postgis 3.6.1):
+python -m app.db.bootstrap --write-env --database socalled_dev
+alembic -c migrations/alembic.ini upgrade head | check | downgrade base | upgrade head
+python -m pytest -q                 (unit and database)
+python -m pytest -q tests/unit      (no database needed)
+python -m pip check
+
+Passed / failed counts:
+Full suite: 248 passed, 0 failed, 0 skipped, 1 warning, twice in a row (67.8 s and 97.2 s).
+Of these, 75 are the existing unit tests (also run alone: 75 passed) and 173 are database tests.
+The warning is the Starlette httpx deprecation already reported under S2-01.
+Failure check: four temporary breakages of migration 0002 (no FORCE row security; customer sees all
+users; tenant audit insert unscoped; no UPDATE trigger on audit) each made 1 or 2 database tests fail
+(173 run each time). The file was restored and compared byte for byte. The other tests were not
+checked this way, and they were written after the code, not before it.
+
+Build result:
+No build step. `pip check`: no broken requirements. No new package. No linter or type checker is
+configured in the repository, so none was run. socalled_dev is at 0002 with no model drift. Test
+databases dropped. salon_ roles and socalled_dev are left on the server for development.
+
+Acceptance criteria check:
+Bootstrap script: yes. Migrations 0001 and 0002: yes. Session and identity models: yes. Upgrade and
+downgrade on an empty PostGIS database: yes (twice in one test). Row security forced: yes, on every
+table with personal or tenant data; rate_limits has none, as designed. Database tests on real
+PostgreSQL: yes. Secrets: none in tracked files (checked against the values in backend/.env).
+
+Design cases:
+Covered: DI-1, DI-10, DI-12, IS-1, IS-3, IS-8, IS-10. Partly, for these tables only: DI-5, DI-9,
+IS-2, IS-6, CB-18. The rest need tables from 0003 to 0005 (see docs/DB_TEST_PLAN.md).
+
+Added or settled beyond the design text (please confirm):
+1. email_outbox.event_id with unique (kind, event_id), for "one row per event".
+2. Snapshot keys: starts_at, ends_at, services, total, previous_starts_at (optional). This is a
+   contract with Surya (app/db/outbox.py). No stylist name: it is personal data.
+3. Sessions: staff roles must have membership_id and tenant_id; other roles must not.
+4. salon_platform may update mfa_factors.last_used_step, or a TOTP step could be reused.
+5. salon_auth may insert a one-time token only without a hash.
+6. Deleting a user or token also deletes its outbox rows, sent ones included.
+
+Open issues:
+1. Security gap in the design, needs a decision: salon_api cannot read platform_admins, so app sign-in
+   cannot apply "CUSTOMER: not a Super Admin account" (API 4.1), and salon_auth can change a Super
+   Admin's password although reset is "not for Super Admin". MFA secrets and admin sessions stay
+   protected. A fix needs an approved schema change.
+2. M11 and M12 say a superseded or anonymised outbox row is "skipped"; the G13 decision has only
+   pending, sent, failed. I followed G13. The worker (Surya) needs a rule for those two cases.
+3. rate_limits has no row security, so salon_worker could delete live counters as well as expired ones.
+4. salon_tenant can queue any mail kind to any user id within its own tenant until memberships exist.
+5. Deferred until the tables exist: tenant, membership and appointment foreign keys; owner and stylist
+   visibility of users; Super Admin triggers (DI-13); worker reads of tenants, branches, appointments.
+
+Dependencies and notes for others:
+- Vikram: `/health/ready` still returns 503; wire `Database.ping()` in app/api/health.py (S2-03). Roles
+  are stored under the names in app.core.permissions.Role. Revoking sessions after a tenant action needs
+  `switch_role(session, DbRole.AUTH)`.
+- `pytest -q` now includes database tests and fails, not skips, without database settings. Do not run
+  two test runs on one server at once.
+
+Review request:
+Arjun, please review S2-02 on feat/S2-02-database.
+```
+
+### S2-02 changes after review (Arjun)
+
+```
+1. Super Admin accounts (open issue 1, now closed). In migration 0002, amended because it is not merged:
+- identity.is_platform_admin(uuid) returns boolean: SECURITY DEFINER, owner salon_owner, search_path
+  pg_catalog, pg_temp, EXECUTE for salon_auth only. An owner SELECT policy on platform_admins lets it
+  work under forced row security. No role gained read access to the table.
+- Restrictive policies for salon_auth: no change to a Super Admin's users row (status, email, name,
+  phone, verification); no insert, update or delete of their credentials; no app session and no one-time
+  link for them; no un-revoking of their sessions. Revoking still works.
+- A trigger revokes all sessions of an account when it is made a platform admin.
+MFA rows were already closed to salon_api and salon_auth (no grants).
+
+2. Outbox status `skipped` added (EmailStatus.SKIPPED) for M11 and M12 (open issue 2, closed).
+
+Vikram must call, as salon_auth: app.db.identity.is_platform_admin(session, user_id) -> bool
+and refuse app sign-in when it is true. Also for S2-03:
+- A blocked update or delete changes 0 rows without an error; a blocked insert raises 42501.
+- Do not rehash a Super Admin password at admin sign-in: salon_auth cannot write it (the ORM would raise
+  StaleDataError). Reset is by the operator.
+- Update last_seen_at of admin sessions as salon_platform, not salon_auth.
+- SELECT ... FOR UPDATE as salon_auth returns no row for a Super Admin's users or credentials row.
+
+Still possible: salon_api, switched to salon_customer with a Super Admin's id as context, can change that
+account's name and phone. Credentials, MFA data and status are not reachable that way.
+
+Commands (from backend/): alembic downgrade base with the old 0002 on socalled_dev, then upgrade head,
+check, downgrade base, upgrade head with the new one; python -m pytest -q.
+
+Results: before the fix, the new tests and test_outbox.py gave 27 failed, 23 passed. After it, the full
+suite gave 278 passed, 0 failed, 0 skipped, 1 warning (the same httpx deprecation), twice.
+Of these, 75 are unit tests and 203 database tests. socalled_dev at 0002, no drift, test databases dropped.
+Changed: migrations/versions/0002, app/db/identity.py (new), app/db/models/messaging.py,
+tests/db/test_platform_admin.py (new), tests/db/test_outbox.py, docs/DB_TEST_PLAN.md.
+```

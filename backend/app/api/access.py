@@ -1,0 +1,101 @@
+"""Access rules. Every route declares exactly one (design section 5, default deny).
+
+    @router.get("/salon")
+    def salon(principal: Principal = Depends(
+        allow(Role.TENANT_ADMIN, permission="tenant_admin.salon.read")
+    )): ...
+
+Routes open to everyone declare `Depends(public)`.
+"""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute, iter_route_contexts
+
+from app.core.errors import AppError
+from app.core.permissions import ROLE_PERMISSIONS, Role
+
+
+@dataclass(frozen=True)
+class Principal:
+    """The caller, built from the session record and never from the request."""
+
+    user_id: UUID
+    role: Role
+    tenant_id: UUID | None = None
+    mfa_verified: bool = False
+
+
+def current_principal() -> Principal:
+    # Fail closed: there are no sessions until S2-03 replaces this with the lookup.
+    raise AppError(401, headers={"WWW-Authenticate": "Bearer"})
+
+
+class AccessRule:
+    """Marker that `assert_access_declared` looks for."""
+
+
+class _Public(AccessRule):
+    def __call__(self) -> None:
+        return None
+
+
+class _Allow(AccessRule):
+    def __init__(self, roles: tuple[Role, ...], permission: str | None) -> None:
+        if not roles:
+            raise ValueError("A rule needs at least one role")
+        if permission and any(permission not in ROLE_PERMISSIONS[role] for role in roles):
+            raise ValueError(f"Not every listed role is granted {permission!r}")
+        self.roles = frozenset(roles)
+
+    def __call__(
+        self, request: Request, principal: Principal = Depends(current_principal)
+    ) -> Principal:
+        request.state.user_id = principal.user_id
+        request.state.tenant_id = principal.tenant_id
+        unverified_admin = principal.role is Role.SUPER_ADMIN and not principal.mfa_verified
+        if principal.role not in self.roles or unverified_admin:
+            raise AppError(403)
+        return principal
+
+
+public = _Public()
+
+
+def allow(*roles: Role, permission: str | None = None) -> AccessRule:
+    return _Allow(roles, permission)
+
+
+def _rules_in(dependant: Dependant) -> set[AccessRule]:
+    found: set[AccessRule] = set()
+    for dependency in dependant.dependencies:
+        if isinstance(dependency.call, AccessRule):
+            found.add(dependency.call)
+        found |= _rules_in(dependency)
+    return found
+
+
+def access_rules(app: FastAPI) -> list[tuple[str, str, set[AccessRule]]]:
+    """(method, path, declared rules) for every route except the API docs pages.
+
+    Anything that is not a plain HTTP API route (mount, WebSocket) has no rules.
+    """
+    docs = {app.openapi_url, app.docs_url, app.redoc_url, app.swagger_ui_oauth2_redirect_url}
+    result: list[tuple[str, str, set[AccessRule]]] = []
+    for context in iter_route_contexts(app.routes):
+        path = context.path or ""
+        if isinstance(context.original_route, APIRoute):
+            rules = _rules_in(context.dependant)
+            result += [(method, path, rules) for method in sorted(context.methods)]
+        elif path not in docs:
+            result.append(("*", path, set()))
+    return result
+
+
+def assert_access_declared(app: FastAPI) -> None:
+    wrong = [f"{method} {path}" for method, path, rules in access_rules(app) if len(rules) != 1]
+    if wrong:
+        raise RuntimeError(f"Routes without exactly one access rule: {', '.join(wrong)}")
