@@ -7,20 +7,20 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | ID | Task | Developer | Status | Waits for |
 |---|---|---|---|---|
 | F-01 | Git baseline | Arjun | APPROVED | Done |
-| F-02 | Fix the build | Priya | DEVELOPMENT |  |
-| F-03 | Lockfile | Priya | DEVELOPMENT |  |
-| F-04 | Unit test setup | Priya | DEVELOPMENT |  |
+| F-02 | Fix the build | Priya | APPROVED | Done |
+| F-03 | Lockfile | Priya | APPROVED | Done |
+| F-04 | Unit test setup | Priya | APPROVED | Done |
 | F-05 | Backend replacement decision | Shanmuga | APPROVED | Done: replace |
 | S1-01 | Backend API design | Vikram | APPROVED | Done |
 | S1-02 | Database design and test plan | Karthik | APPROVED | Done |
 | S1-03 | Booking failure scenarios | Surya | DEVELOPMENT |  |
-| S1-04 | Marketplace tolerates bad records | Priya | ASSIGNED | F-04 |
-| S1-05 | Management validation | Meera | ASSIGNED | F-04, S1-07 |
-| S1-06 | Sign-in and admin hardening | Ananya | ASSIGNED | F-04 |
-| S1-07 | Keep typed values; option lists | Priya | DEVELOPMENT |  |
-| S1-08 | Security headers | Ananya | ASSIGNED | F-02 |
-| S1-09 | End-to-end smoke tests | Ananya | ASSIGNED | F-04 |
-| S1-10 | Booking date validation | Ananya | ASSIGNED | F-04 |
+| S1-04 | Marketplace tolerates bad records | Priya | ASSIGNED | Free slot |
+| S1-05 | Management validation | Meera | ASSIGNED | Free slot |
+| S1-06 | Sign-in and admin hardening | Ananya | DEVELOPMENT |  |
+| S1-07 | Keep typed values; option lists | Priya | APPROVED | Done |
+| S1-08 | Security headers | Ananya | DEVELOPMENT |  |
+| S1-09 | End-to-end smoke tests | Ananya | DEVELOPMENT |  |
+| S1-10 | Booking date validation | Ananya | DEVELOPMENT |  |
 | S2-01 | Backend skeleton | Vikram | DEVELOPMENT | |
 | S2-02 | Database foundation | Karthik | ASSIGNED | S2-01, Docker |
 | S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
