@@ -88,3 +88,32 @@ Branch `feat/S1-05-meera`, not pushed or merged. Commands run from `frontend/` o
 - **Docs (Arjun):** `docs/API_CONTRACT.md` lines 140-141 still call `role` and `day` free text.
 
 **Review request:** Arjun, please review `b662dd4`.
+
+## Priya: S1-04 and option field warning (SUBMITTED_FOR_REVIEW)
+
+Branch `feat/S1-04-priya`, not pushed or merged. Commands run from `frontend/` on Windows.
+
+### S1-04 (SEC-08), commit `9d12792`
+- **Summary:** each salon record is validated on its own. A bad one is skipped and logged with `console.warn` (position, id if it passes the schema, field path and error code; no record contents). A response that is not a list is still reported as unavailable, and so is a non-empty list with no valid record, so a broken contract does not show as "no salons".
+- **Changed files:** `frontend/apps/web/features/marketplace/{repository.ts,repository.test.ts,pages.test.tsx}`
+- **Tests:** with the new tests and the old code: 6 failed, 5 passed (marketplace folder). After the fix: 11 passed. Full suite at this commit: 117 passed, 0 failed (8 files). `typecheck` passed.
+- **Acceptance:** met. The invalid record is skipped and logged; the others are listed on `/discover` and the salon page keeps "Book appointment" (page tests). A booking against a running backend was not run.
+
+### Option field warning (reported by Meera), commit `7a666ed`
+- **Cause:** as Meera found. Next's compiler (SWC) turns `key` after a spread into `createElement` with `children` in the props, and React then warns about the static options. Vitest's compiler does not, so a plain component test passed on the old code.
+- **Fix:** `key` moved before the spread in `FieldControl`.
+- **Changed files:** `frontend/packages/ui/{management.tsx,management.warnings.test.tsx,package.json}`, `frontend/pnpm-lock.yaml`. The test compiles the component with the installed Next's SWC (`next/dist/build/swc`, an internal path that a Next upgrade could move). `@types/node` was added to `packages/ui` for it (3 lockfile lines, no new package).
+- **Tests:** on the old code the new test failed with the `FieldControl` key warning; after the fix it passes.
+
+### Results at `7a666ed`
+- `corepack pnpm install --frozen-lockfile`: passed.
+- `corepack pnpm test`: 118 passed, 0 failed (9 files).
+- `corepack pnpm typecheck`: passed.
+- `corepack pnpm build`: passed for both apps.
+- Not run: browser or `next dev` check, Playwright.
+
+### Remaining issues
+- A record is one salon: a single bad service or stylist still hides that whole salon (not the others).
+- A bad record is logged on every request until the data is fixed.
+
+**Review request:** Arjun, please review `9d12792` and `7a666ed`.
