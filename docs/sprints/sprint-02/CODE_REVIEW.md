@@ -1,0 +1,8 @@
+
+## S2-07 database part (179c057) — Arjun, 2026-12-14
+
+**Result: APPROVED.** Migrations 0003/0004 and `app/db/membership.py` read. Test result (584 passed) is Karthik's run, not repeated by the reviewer.
+
+- Both `SECURITY DEFINER` trigger functions accepted (design 3.3): fixed `search_path`, qualified names, advisory lock against the race.
+- Required before any stylist invitation API: an owner must not be able to set a membership `active` without the invitee's acceptance (it also blocks that person from another business), and should not see the account's details before acceptance.
+- Also open for later sprints: creating owner memberships and accepting invitations needs a new migration; deactivating a stylist must disable the membership.
