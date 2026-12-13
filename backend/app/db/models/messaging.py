@@ -47,6 +47,7 @@ class EmailOutbox(Base):
             postgresql_where=text("token_id IS NOT NULL"),
         ),
         Index("email_outbox_user_id_idx", "user_id"),
+        Index("email_outbox_tenant_id_idx", "tenant_id"),
         Index("email_outbox_appointment_id_idx", "appointment_id"),
         Index(
             "email_outbox_due_idx",
@@ -57,7 +58,7 @@ class EmailOutbox(Base):
     )
 
     id: Mapped[uuid.UUID] = uuid_key()
-    tenant_id: Mapped[uuid.UUID | None]
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("salon.tenants.id"))
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("identity.users.id", ondelete="CASCADE"))
     appointment_id: Mapped[uuid.UUID | None]
     token_id: Mapped[uuid.UUID | None] = mapped_column(

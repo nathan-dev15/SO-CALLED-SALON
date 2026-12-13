@@ -1,8 +1,9 @@
 """The API against a real PostgreSQL server, with a two-tenant harness.
 
-Uses the database test helpers in `tests/db/conftest.py`. `salon.memberships` does not exist
-yet, so `Memberships` stands in for it; everything else is real: roles, row security,
-sessions, rate limits and audit.
+Uses the database test helpers in `tests/db/conftest.py`. `Memberships` stands in for the
+database directory until it is written; it also creates the rows, which sessions and audit
+events now need as foreign keys. Everything else is real: roles, row security, sessions, rate
+limits and audit.
 """
 
 import secrets
@@ -40,15 +41,26 @@ def su(database):
 
 
 class Memberships:
-    """In place of the table that a later migration adds."""
+    """A directory the tests can change at will, backed by real rows."""
 
-    def __init__(self) -> None:
+    def __init__(self, data: Data) -> None:
+        self.data = data
         self.rows: dict[tuple[uuid.UUID, Role], Membership] = {}
 
     def add(self, user_id, role, tenant_id=None, stylist_id=None) -> Membership:
         if role is Role.STYLIST and stylist_id is None:
             stylist_id = uuid.uuid4()
         membership = Membership(uuid.uuid4(), tenant_id or uuid.uuid4(), stylist_id)
+        self.data.membership(
+            membership.tenant_id,
+            user=user_id,
+            role="stylist" if role is Role.STYLIST else "owner",
+            membership_id=membership.membership_id,
+        )
+        if role is Role.STYLIST:
+            self.data.stylist(
+                membership.tenant_id, membership.membership_id, stylist_id=stylist_id
+            )
         self.rows[user_id, role] = membership
         return membership
 
@@ -69,8 +81,8 @@ class Clock:
 
 
 @pytest.fixture
-def memberships():
-    return Memberships()
+def memberships(su):
+    return Memberships(Data(su))
 
 
 @pytest.fixture

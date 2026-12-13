@@ -61,7 +61,8 @@ def test_only_the_sign_in_role_may_ask(api, people, role):
     refused(api, "SELECT identity.is_platform_admin(:id)", role, id=people["admin"])
 
 
-def test_the_one_definer_function_is_narrow_and_has_a_fixed_search_path(su):
+def test_the_definer_functions_are_narrow_and_have_a_fixed_search_path(su):
+    """The sign-in answer, and the two triggers that keep admins and members apart."""
     rows = su.execute(
         "SELECT p.oid::regprocedure::text, p.proconfig, pg_get_userbyid(p.proowner),"
         " pg_get_function_result(p.oid),"
@@ -70,15 +71,13 @@ def test_the_one_definer_function_is_narrow_and_has_a_fixed_search_path(su):
         " FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
         " WHERE p.prosecdef AND n.nspname = ANY(ARRAY['app', 'identity', 'salon', 'booking',"
         " 'platform', 'audit', 'messaging'])"
+        ' ORDER BY p.oid::regprocedure::text COLLATE "C"'
     ).fetchall()
+    path = ["search_path=pg_catalog, pg_temp"]
     assert rows == [
-        (
-            "identity.is_platform_admin(uuid)",
-            ["search_path=pg_catalog, pg_temp"],
-            "salon_owner",
-            "boolean",
-            ["salon_auth"],
-        )
+        ("identity.is_platform_admin(uuid)", path, "salon_owner", "boolean", ["salon_auth"]),
+        ("identity.reject_member_as_platform_admin()", path, "salon_owner", "trigger", []),
+        ("salon.reject_platform_admin_membership()", path, "salon_owner", "trigger", []),
     ]
 
 

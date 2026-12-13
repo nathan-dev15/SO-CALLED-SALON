@@ -1,0 +1,38 @@
+"""Schema `platform`: the global category and plan lists, written by Super Admin only."""
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import Index, Numeric, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base, created_at, updated_at, uuid_key
+
+
+class Category(Base):
+    __tablename__ = "categories"
+    __table_args__ = (
+        Index("categories_name_key", text("lower(name)"), unique=True),
+        {"schema": "platform"},
+    )
+
+    id: Mapped[uuid.UUID] = uuid_key()
+    name: Mapped[str]
+    description: Mapped[str] = mapped_column(server_default=text("''"))
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class Plan(Base):
+    __tablename__ = "plans"
+    __table_args__ = {"schema": "platform"}
+
+    id: Mapped[uuid.UUID] = uuid_key()
+    name: Mapped[str]
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    billing_interval: Mapped[str]
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
