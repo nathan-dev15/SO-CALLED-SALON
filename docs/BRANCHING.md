@@ -4,7 +4,7 @@
 |---|---|---|
 | `main` | Production | Shanmuga approves a merge from `uat` |
 | `uat` | Pre-production | Shanmuga approves a merge from `development` |
-| `development` | Team integration and QA | Arjun merges a finished sprint branch |
+| `development` | Team integration and QA | Arjun merges a finished sprint branch, after Shanmuga confirms |
 | `sprint/NN...` | One per sprint, created from `development` | Arjun merges approved tasks |
 | `feat/<task-id>-short-name` | One per task, created from the sprint branch | The assigned developer |
 
@@ -19,10 +19,14 @@ Flow: task branch → sprint branch → `development` → `uat` → `main`.
 
 These rules are not enforced by Git or GitHub yet (see also the push rule below). Environments for `uat` and production do not exist yet.
 
-## Pushing to GitHub
+## Pushing and merging
 
 Remote `origin`: `https://github.com/nathan-dev15/SO-CALLED-SALON`.
 
-- Claude and other agents push only `development` and sprint or task branches.
-- Agents never push `uat` or `main`. Those change on GitHub, by Shanmuga, for example through a pull request.
-- The first push of `main`, `uat` and `development` on 2026-12-13 was a one-time instruction from Shanmuga.
+| Action | Needs Shanmuga's confirmation |
+|---|---|
+| Work, commit and push on sprint and task branches during an approved sprint | No |
+| Merge task branches into their sprint branch after review | No |
+| Merge or rebase into `development`, `uat` or `main` | **Yes, every time.** The yes covers pushing that merge |
+
+Never force-push `development`, `uat` or `main`. The first push of all three on 2026-12-13 was a one-time instruction.
