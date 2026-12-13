@@ -9,6 +9,7 @@
 | D-005 | 2026-12-13 | Task lifecycle ASSIGNED to SUBMITTED_FOR_REVIEW; only the Team Lead approves | Product Owner |
 | D-006 | 2026-12-13 | If the backend cannot be recovered, a replacement needs Product Owner approval first | Product Owner |
 | D-007 | 2026-12-13 | Unit tests per task; QA once per completed sprint, not per task, to save tokens | Product Owner |
+| D-008 | 2026-12-13 | Sprint 1 and foundation approved, including Git and frontend code changes. No replacement backend approved | Product Owner |
 
 ## Differences from the architecture guide
 
