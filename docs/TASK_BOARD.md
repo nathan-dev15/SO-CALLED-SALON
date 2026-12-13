@@ -22,10 +22,12 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S1-09 | End-to-end smoke tests | Ananya | APPROVED | Done |
 | S1-10 | Booking date validation | Ananya | APPROVED | Done |
 | S2-01 | Backend skeleton | Vikram | APPROVED | Done |
-| S2-02 | Database foundation | Karthik | DEVELOPMENT |  |
-| S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
-| S2-04 | Forward caller identity | Ananya | DEVELOPMENT |  |
-| S2-05 | Token revocation | Ananya | DEVELOPMENT |  |
-| QA-1 | Owner screens match the API | Meera | DEVELOPMENT | |
-| QA-2 | Keep typed values in customer forms | Ananya | DEVELOPMENT | |
-| QA-3 | Reject non-form arguments | Ananya | DEVELOPMENT | |
+| S2-02 | Database foundation | Karthik | APPROVED | Done |
+| S2-03 | Sign-in and tenant scope | Vikram | APPROVED | Owner, stylist sign-in moved to S2-07 |
+| S2-04 | Forward caller identity | Ananya | APPROVED | Done |
+| S2-05 | Token revocation | Ananya | APPROVED | Done |
+| S2-06 | Local Docker setup | Surya | ASSIGNED | S2-03, Sprint 1 QA |
+| S2-07 | Owner and stylist sign-in | Karthik, Vikram | DEVELOPMENT | |
+| QA-1 | Owner screens match the API | Meera | APPROVED | Codex retest |
+| QA-2 | Keep typed values in customer forms | Ananya | APPROVED | Codex retest |
+| QA-3 | Reject non-form arguments | Ananya | APPROVED | Codex retest |
