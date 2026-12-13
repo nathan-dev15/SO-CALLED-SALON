@@ -10,3 +10,7 @@
 ## S2-07 sign-in wiring (654baca) — Arjun, 2026-12-14
 
 **Result: APPROVED.** Code diff read: `DatabaseMemberships` replaces the empty directory; no other sign-in logic changed. Test result (589 passed) is Vikram's run, not repeated by the reviewer. Frontend apps not yet run against this backend.
+
+## S2-06 local Docker setup (d281e24) — Arjun, 2026-12-14
+
+**Result: APPROVED.** Diff read: no secret in a tracked file, `.env` files excluded from both images, ports on 127.0.0.1 only. Start-up results are Surya's run, not repeated by the reviewer. Web, customer, owner and stylist sign-in in the stack are left to the sprint exit check. Local development only.
