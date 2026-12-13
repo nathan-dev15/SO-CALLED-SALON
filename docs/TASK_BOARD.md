@@ -21,8 +21,8 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S1-08 | Security headers | Ananya | DEVELOPMENT |  |
 | S1-09 | End-to-end smoke tests | Ananya | DEVELOPMENT |  |
 | S1-10 | Booking date validation | Ananya | DEVELOPMENT | Committed, not reviewed |
-| S2-01 | Backend skeleton | Vikram | DEVELOPMENT | |
-| S2-02 | Database foundation | Karthik | ASSIGNED | S2-01, Docker |
+| S2-01 | Backend skeleton | Vikram | APPROVED | Done |
+| S2-02 | Database foundation | Karthik | DEVELOPMENT |  |
 | S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
 | S2-04 | Forward caller identity | Ananya | ASSIGNED | Sprint 1 tasks |
 | S2-05 | Token revocation | Ananya | ASSIGNED | Sprint 1 tasks |
