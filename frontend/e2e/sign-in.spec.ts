@@ -57,3 +57,21 @@ test('a visitor cannot open any signed-in page', async ({page}) => {
     expect((await page.goto(path))?.status(), path).toBe(404);
   }
 });
+
+test('signing in again revokes the old token', async ({page, context}) => {
+  await signInAs(page, 'customer');
+  const [old] = await context.cookies();
+  await signInAs(page, 'customer');
+  await context.clearCookies();
+  await context.addCookies([old]);
+  expect((await page.goto('/account'))?.status()).toBe(404);
+});
+
+test('a sign-out the backend does not confirm is reported', async ({page, context}) => {
+  await submitSignIn(page, '/login', accounts.stuck);
+  await expect(page).toHaveURL('/account');
+  await page.getByRole('button', {name: 'Sign out'}).click();
+  await expect(page).toHaveURL('/login/sign-out-unconfirmed');
+  await expect(page.getByRole('heading', {name: 'Sign-out not confirmed'})).toBeVisible();
+  expect(await context.cookies()).toEqual([]);
+});
