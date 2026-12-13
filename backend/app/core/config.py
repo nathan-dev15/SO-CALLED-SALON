@@ -23,8 +23,8 @@ REQUIRED_IN_PRODUCTION = (
 )
 
 
-DEFAULT_ADMIN_IDLE_SECONDS = 15 * 60
 
+DEFAULT_ADMIN_IDLE_SECONDS = 15 * 60
 
 class ConfigurationError(RuntimeError):
     pass
@@ -41,6 +41,7 @@ class Settings:
     bff_key_admin: str | None = field(default=None, repr=False)
     mfa_encryption_key: str | None = field(default=None, repr=False)
     rate_limit_hmac_key: str | None = field(default=None, repr=False)
+
     admin_idle_seconds: int = DEFAULT_ADMIN_IDLE_SECONDS
 
     @property
@@ -69,6 +70,7 @@ class Settings:
             if missing:
                 raise ConfigurationError(f"Missing required settings: {', '.join(missing)}")
 
+
         idle = read("ADMIN_IDLE_SECONDS") or str(DEFAULT_ADMIN_IDLE_SECONDS)
         if not (idle.isascii() and idle.isdigit() and 0 < int(idle) <= 3600):
             raise ConfigurationError("ADMIN_IDLE_SECONDS must be a number from 1 to 3600")
@@ -77,5 +79,6 @@ class Settings:
             environment=environment,
             log_level=log_level,
             admin_idle_seconds=int(idle),
+
             **{name.lower(): read(name) for name in REQUIRED_IN_PRODUCTION},
         )

@@ -8,10 +8,30 @@
 Routes open to everyone declare `Depends(public)`.
 """
 
+
+from dataclasses import dataclass
+from uuid import UUID
 from fastapi import Depends, FastAPI, Request
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute, iter_route_contexts
 
+from app.core.errors import AppError
+from app.core.permissions import ROLE_PERMISSIONS, Role
+
+
+@dataclass(frozen=True)
+class Principal:
+    """The caller, built from the session record and never from the request."""
+
+    user_id: UUID
+    role: Role
+    tenant_id: UUID | None = None
+    mfa_verified: bool = False
+
+
+def current_principal() -> Principal:
+    # Fail closed: there are no sessions until S2-03 replaces this with the lookup.
+    raise AppError(401, headers={"WWW-Authenticate": "Bearer"})
 from app.api.services import get_caller, get_identity, get_services
 from app.core.errors import AppError
 from app.core.permissions import ROLE_PERMISSIONS, Role

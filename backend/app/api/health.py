@@ -1,12 +1,15 @@
 """Infrastructure health checks."""
 
+
 from fastapi import APIRouter, Depends, Request
 
 from app.api.access import public
 from app.api.services import get_services
+
 from app.core.errors import AppError
 
 router = APIRouter(prefix="/health", dependencies=[Depends(public)])
+
 
 
 def database_ready(request: Request) -> bool:
