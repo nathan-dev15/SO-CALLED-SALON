@@ -1,6 +1,6 @@
 # Sprint 1 plan
 
-**Status: awaiting Shanmuga's approval.**
+**Status: approved and in progress.**
 
 **Objective:** a frontend that builds and is tested, with the defects that need no backend fixed, and the backend contract and data rules written down.
 
@@ -25,3 +25,17 @@ Sprint branch merged into `development` ([branches](../../BRANCHING.md)); founda
 ## Risks
 
 [Risk register](../../RISK_REGISTER.md): R1, R6, R7, R12 and R15 affect this sprint.
+
+## Progress on 2026-12-13, 22:07
+
+| Task | Developer | State |
+|---|---|---|
+| F-01 to F-05, S1-01, S1-02, S1-03, S1-07 | Arjun, Priya, Vikram, Karthik, Surya | Approved |
+| S1-06, S1-10 | Ananya | Committed, not reviewed |
+| S1-08, S1-09 | Ananya | In progress |
+| S1-05 | Meera | In progress, not committed |
+| S1-04 | Priya | Not started, waiting for a free slot |
+
+9 of 15 items approved. Remaining order: review Ananya and Meera, S1-04, merge into `sprint/01-integration`, confirm with Shanmuga before merging into `development`, then QA once.
+
+**Update:** all tasks approved. Next: merge into `development` (needs confirmation), then QA once.

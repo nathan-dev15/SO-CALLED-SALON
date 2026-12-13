@@ -15,16 +15,18 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S1-01 | Backend API design | Vikram | APPROVED | Done |
 | S1-02 | Database design and test plan | Karthik | APPROVED | Done |
 | S1-03 | Booking failure scenarios | Surya | APPROVED | Done |
-| S1-04 | Marketplace tolerates bad records | Priya | ASSIGNED | Free slot |
-| S1-05 | Management validation | Meera | DEVELOPMENT |  |
-| S1-06 | Sign-in and admin hardening | Ananya | DEVELOPMENT |  |
+| S1-04 | Marketplace tolerates bad records | Priya | APPROVED | Done |
+| S1-05 | Management validation | Meera | APPROVED | Done |
+| S1-06 | Sign-in and admin hardening | Ananya | APPROVED | Done |
 | S1-07 | Keep typed values; option lists | Priya | APPROVED | Done |
-| S1-08 | Security headers | Ananya | DEVELOPMENT |  |
-| S1-09 | End-to-end smoke tests | Ananya | DEVELOPMENT |  |
-| S1-10 | Booking date validation | Ananya | DEVELOPMENT |  |
 
-
-
-| S2-01 | Backend skeleton | Vikram | DEVELOPMENT | |
-| S2-02 | Database foundation | Karthik | ASSIGNED | S2-01, Docker |
-| S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
+| S1-08 | Security headers | Ananya | APPROVED | Done |
+| S1-09 | End-to-end smoke tests | Ananya | APPROVED | Done |
+| S1-10 | Booking date validation | Ananya | APPROVED | Done |
+| S2-01 | Backend skeleton | Vikram | APPROVED | Done |
+| S2-02 | Database foundation | Karthik | APPROVED | Done |
+| S2-03 | Sign-in and tenant scope | Vikram | DEVELOPMENT |  |
+| S2-04 | Forward caller identity | Ananya | APPROVED | Done |
+| S2-05 | Token revocation | Ananya | APPROVED | Done |
+| S2-06 | Local Docker setup | Surya | ASSIGNED | S2-03, Sprint 1 QA |
+ main

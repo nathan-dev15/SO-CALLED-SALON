@@ -1,0 +1,15 @@
+// Fake values for the end-to-end run only. None of these is a real credential.
+export const WEB_URL = 'http://localhost:3000';
+export const ADMIN_URL = 'http://localhost:3001';
+export const MOCK_URL = 'http://localhost:8100';
+export const PASSWORD = 'e2e-password-only';
+export const OTP = '123456';
+export const ADMIN_ENTRY = '0123456789abcdef'.repeat(4);
+export const accounts = {
+  customer: 'customer@example.test',
+  owner: 'owner@example.test',
+  stylist: 'stylist@example.test',
+  admin: 'admin@example.test',
+  /** A customer whose sign-out the mock backend refuses. */
+  stuck: 'stuck@example.test',
+} as const;

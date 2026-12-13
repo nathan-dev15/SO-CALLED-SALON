@@ -19,6 +19,17 @@ describe('admin entry token', () => {
     expect(validEntry(entry)).toBe(false);
   });
 
+  it.each([
+    ['the token wrapped in an array', [token]],
+    ['an object', {}],
+    ['a number', 1],
+    ['nothing', undefined],
+    ['null', null],
+  ])('refuses %s without throwing', (_label, entry) => {
+    vi.stubEnv('ADMIN_ENTRY_TOKEN', token);
+    expect(validEntry(entry)).toBe(false);
+  });
+
   it('refuses every value when no token is configured', () => {
     vi.stubEnv('ADMIN_ENTRY_TOKEN', undefined);
     expect(validEntry(token)).toBe(false);
