@@ -36,3 +36,5 @@
 - Backend: recover or replace ([proposal](BACKEND_PROPOSAL.md)).
 - Which requirements file takes precedence.
 - The business decisions in [REQUIREMENTS.md section 8](REQUIREMENTS.md#8-open-business-decisions-tbd-register).
+
+**D-016 (2026-12-14, Shanmuga).** Sprint 3 development starts before Sprint 2 passes QA, with all six developers. This suspends the waiting rule of D-015 for Sprint 3 only. Sprint 3 work stays on `sprint/03-catalogue`; Sprint 2 defects found by QA are fixed first.
