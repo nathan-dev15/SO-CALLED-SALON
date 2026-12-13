@@ -1,6 +1,7 @@
 import {z} from 'zod';
+import {indiaToday} from './date';
 export const id=z.string().min(1).max(128);
-export const selection=z.object({salon_id:id,service_ids:z.array(id).min(1).max(20).refine(x=>new Set(x).size===x.length),stylist_id:id.optional(),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)});
+export const selection=z.object({salon_id:id,service_ids:z.array(id).min(1).max(20).refine(x=>new Set(x).size===x.length),stylist_id:id.optional(),date:z.iso.date().refine(date=>date>=indiaToday())});
 export const slot=z.object({id,start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true})});
 export const hold=z.object({id,expires_at:z.iso.datetime({offset:true}),total:z.number().nonnegative(),currency:z.literal('INR')});
 export const appointment=z.object({id,salon_id:id,salon_name:z.string(),start:z.iso.datetime({offset:true}),status:z.string(),total:z.number().nonnegative(),can_cancel:z.boolean(),can_reschedule:z.boolean()});
