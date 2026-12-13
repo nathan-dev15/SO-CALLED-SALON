@@ -72,3 +72,11 @@ Remaining issues and dependencies:
 Review request:
 Arjun, please review S2-01 on feat/S2-01-backend-setup.
 ```
+
+## Code review
+
+| Task | Developer | Checks re-run | Verdict |
+|---|---|---|---|
+| S2-01 | Vikram | pytest 75/75, pip check clean | APPROVED. psycopg (LGPL-3.0) and certifi (MPL-2.0) accepted as libraries |
+
+| S1-03 | Surya | Document review | APPROVED |
