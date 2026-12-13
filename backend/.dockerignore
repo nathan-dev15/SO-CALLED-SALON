@@ -1,0 +1,7 @@
+# Only what the image needs. backend/.env must never enter an image.
+*
+!requirements.txt
+!app
+!migrations
+**/__pycache__
+**/.env*
