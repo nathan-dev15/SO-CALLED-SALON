@@ -31,3 +31,4 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | QA-1 | Owner screens match the API | Meera | APPROVED | Done |
 | QA-2 | Keep typed values in customer forms | Ananya | APPROVED | Done |
 | QA-3 | Reject non-form arguments | Ananya | APPROVED | Done |
+| S2-08 | Sprint exit check and QA handover | Vikram | APPROVED | Done |

@@ -4,7 +4,7 @@ For the external QA tester. Sprint 2 delivers the backend foundation and sign-in
 
 **Exit criterion:** every role can sign in against a real database, the admin is refused without a code, every route declares a permission, and two tenants cannot see each other.
 
-Test the commit that contains this file (branch `feat/S2-08-exit-check` until it is merged).
+Test the commit that contains this file (branch `sprint/02-backend`, or `development` after the merge).
 
 ## 1. Start
 
