@@ -42,3 +42,13 @@ Checked against the code on 2026-12-13.
 S1-01 and S1-02 design the replacement backend. S1-03 (Surya) follows them. No backend code until the design is approved.
 
 Each developer works on `feat/<task-id>-short-name`, runs unit tests, and reports in [DEVELOPER_REPORTS.md](DEVELOPER_REPORTS.md). QA runs once, after all tasks are approved.
+
+## QA fixes (Codex verdict FAIL on b3f1b7a)
+
+| ID | Task | Developer | Pri | Acceptance criteria | Required tests | Files |
+|---|---|---|---|---|---|---|
+| QA-1 | Match owner screens to the approved API (SEC-03) | Meera | P0 | Categories read-only; new services send a category from the five accepted names; staff screen not offered | Unit | `apps/web/features/management/` |
+| QA-2 | Profile and registration keep typed values after a failure (QA-S1-001) | Ananya | P1 | Name, email and phone stay after a failed save; password handling unchanged | Component | `apps/web/features/booking/`, register page |
+| QA-3 | Web actions reject a non-form argument (QA-S1-002) | Ananya | P2 | Returns the normal invalid-input message, no backend call | Unit | `apps/web/lib/actions.ts`, booking actions |
+
+SEC-13 is already fixed on the Sprint 2 branch (S2-05) and reaches `development` with it.

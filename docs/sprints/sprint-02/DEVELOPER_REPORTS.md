@@ -119,6 +119,7 @@ A throwaway Playwright script against `next dev` (web app only) and a recording 
 
 | S2-04, S2-05 | Ananya | typecheck, build; unit 258/258; e2e 36/36 | APPROVED. Follow-up: a broken logout endpoint blocks signing in again, as design F7 says |
 
+
 ## Karthik, S2-02
 
 ```
@@ -339,6 +340,4 @@ Open issues and dependencies:
 8. Integration tests reuse tests/db/conftest.py helpers and the socalled_test database, so two test
    runs must not share a server.
 
-Review request:
-Arjun, please review S2-03 on feat/S2-03-identity and decide how to schedule the membership tables.
-```
+
