@@ -7,6 +7,7 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | ID | Task | Developer | Status | Waits for |
 |---|---|---|---|---|
 | F-01 | Git baseline | Arjun | APPROVED | Done |
+
 | F-02 | Fix the build | Priya | APPROVED | Done |
 | F-03 | Lockfile | Priya | APPROVED | Done |
 | F-04 | Unit test setup | Priya | APPROVED | Done |
@@ -18,11 +19,13 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S1-05 | Management validation | Meera | APPROVED | Done |
 | S1-06 | Sign-in and admin hardening | Ananya | APPROVED | Done |
 | S1-07 | Keep typed values; option lists | Priya | APPROVED | Done |
+
 | S1-08 | Security headers | Ananya | APPROVED | Done |
 | S1-09 | End-to-end smoke tests | Ananya | APPROVED | Done |
 | S1-10 | Booking date validation | Ananya | APPROVED | Done |
 | S2-01 | Backend skeleton | Vikram | APPROVED | Done |
 | S2-02 | Database foundation | Karthik | DEVELOPMENT |  |
+
 | S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
 | S2-04 | Forward caller identity | Ananya | DEVELOPMENT |  |
 | S2-05 | Token revocation | Ananya | DEVELOPMENT |  |
