@@ -7,6 +7,7 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | ID | Task | Developer | Status | Waits for |
 |---|---|---|---|---|
 | F-01 | Git baseline | Arjun | APPROVED | Done |
+
 | F-02 | Fix the build | Priya | DEVELOPMENT |  |
 | F-03 | Lockfile | Priya | DEVELOPMENT |  |
 | F-04 | Unit test setup | Priya | DEVELOPMENT |  |

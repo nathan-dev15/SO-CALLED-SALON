@@ -26,3 +26,5 @@ Remote `origin`: `https://github.com/nathan-dev15/SO-CALLED-SALON`.
 - Claude and other agents push only `development` and sprint or task branches.
 - Agents never push `uat` or `main`. Those change on GitHub, by Shanmuga, for example through a pull request.
 - The first push of `main`, `uat` and `development` on 2026-12-13 was a one-time instruction from Shanmuga.
+
+
