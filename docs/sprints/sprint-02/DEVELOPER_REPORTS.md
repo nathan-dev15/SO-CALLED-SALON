@@ -253,4 +253,91 @@ tests/db/test_platform_admin.py (new), tests/db/test_outbox.py, docs/DB_TEST_PLA
 ```
 
 | S2-02 | Karthik | pytest 278/278 on local PostgreSQL 18.3 | APPROVED. Super Admin gap closed. Known limit: the customer role can change an admin account name and phone |
- main
+
+## Vikram, S2-03
+
+```
+Developer / task ID:
+Vikram, S2-03 (sign-in, sessions, Super Admin code, rate limits, tenant scope).
+Status: SUBMITTED_FOR_REVIEW, with one exit criterion NOT met (owner and stylist sign-in, blocked on
+the database).
+
+Blocker:
+salon.memberships and salon.stylists do not exist (migrations stop at 0002). The shipped membership
+directory (app/modules/identity/memberships.py) finds nothing, so TENANT_ADMIN and STYLIST sign-in
+answers 401. The staff paths are tested with a stand-in directory; everything else in those tests is
+real. Needed from Karthik: both tables; salon_auth read of a user's active memberships; a way to get
+the stylist id of a membership at sign-in and per request. Then a database-backed directory (Vikram).
+
+Implementation summary:
+- POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/session in the frontend's shapes.
+  Every sign-in refusal is the same 401. Sessions: 3600 s, token hash only, 5 per account (admin 1),
+  account, membership and Super Admin status read again on every request.
+- Super Admin: TOTP (one step of drift, a step works once), secret AES-256-GCM encrypted and bound to
+  the account, admin pool, admin app key required (always in production), 15 min idle timeout.
+  Password hash is not rewritten; last_seen_at is updated as salon_platform. App sign-in calls
+  is_platform_admin as salon_auth and refuses.
+- `python -m app.cli create-super-admin | reset-super-admin`.
+- Rate limits in PostgreSQL with HMAC keys: counted before the password check, given back on success.
+  Per-IP limits only with a valid BFF key. 300 reads / 60 writes per minute per signed-in account.
+- app/api/scope.py: database role and tenant/stylist context from the session.
+- /health/ready pings both pools. An unreachable database answers 503.
+- Sign-in success, failure and sign-out are audited (ids only).
+
+Changed files:
+backend/app/api/{access,health}.py (changed), {scope,services}.py (new)
+backend/app/core/{config,errors}.py (changed), {caller,rate_limit,secretbox}.py (new)
+backend/app/{main.py, cli.py}
+backend/app/modules/identity/{memberships,principal,repository,router,schemas,service,totp}.py
+backend/tests/unit/{test_access,test_identity}.py
+backend/tests/integration/{conftest,test_sign_in,test_super_admin,test_rate_limits,
+test_tenant_isolation}.py
+backend/.env.example, backend/requirements.txt, this report
+No change to app/db, migrations or tests/db.
+
+Branch and commit:
+feat/S2-03-identity, code in 61efbc7. This report is the following commit. Not pushed, not merged.
+
+Commands (from backend/, Python 3.13, local PostgreSQL):
+python -m pip install -r requirements.txt   (only the two new packages were installed)
+python -m pytest -q tests/unit
+python -m pytest -q
+python -m pip check
+
+Passed / failed counts:
+Full suite: 402 passed, 0 failed, 0 skipped, 1 warning (425 s). Of these, 132 unit, 67 integration,
+203 database (unchanged). The warning is the Starlette httpx deprecation. The full suite was run to
+completion once. Integration tests were written after the code, not before it.
+
+Build result:
+No build step. `pip check`: no broken requirements. No linter or type checker is configured.
+Run once with uvicorn on port 8765, APP_ENV=production, socalled_dev, throwaway secrets: live 200,
+ready 200, openapi 404; customer and Super Admin sign-in, session, logout then 401; admin without a
+code 401; owner 401; wrong passwords then 429; no password, token, email or key in the log. Accounts
+removed afterwards (audit rows stay, append only); process stopped, port free.
+
+New packages: pyotp 2.12.5 (MIT), cryptography 51.0.1 (Apache-2.0 OR BSD-3-Clause). OSV: no known
+vulnerabilities for either. cffi and pycparser were already pinned.
+
+Exit check:
+Every role signs in: NO. Customer and Super Admin yes; owner and stylist blocked (above).
+Admin refused without a code: yes.
+Every route has a declared permission: yes (start-up check and tests; login and logout added to the
+listed public routes).
+Two tenants cannot see each other: partly. Shown for the per-request context, audit.events writes and
+identity.users; there are no salon tables to test yet.
+
+Open issues and dependencies:
+1. Rate limit numbers are constants in app/core/rate_limit.py, not yet configurable (design 9).
+2. Outside production, an unset BFF_KEY_ADMIN switches the admin key check off.
+3. 429 answers, and admin sign-ins without the admin key, are not audited.
+4. Per-IP limits count each IPv6 address separately.
+5. Local use needs MFA_ENCRYPTION_KEY, RATE_LIMIT_HMAC_KEY and the BFF keys (.env.example explains);
+   backend/.env was not changed. Each frontend's BFF_KEY must equal the matching backend key.
+6. The CLI password prompt was tested with a stand-in, not typed in a real terminal. The frontend apps
+   were not run against this backend; shapes were compared with their schemas.
+7. For Karthik: Database has no connect timeout; the API adds connect_timeout=5 to the URL.
+8. Integration tests reuse tests/db/conftest.py helpers and the socalled_test database, so two test
+   runs must not share a server.
+
+
