@@ -10,4 +10,6 @@ export const accounts = {
   owner: 'owner@example.test',
   stylist: 'stylist@example.test',
   admin: 'admin@example.test',
+  /** A customer whose sign-out the mock backend refuses. */
+  stuck: 'stuck@example.test',
 } as const;
