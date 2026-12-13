@@ -1,8 +1,7 @@
 """The API against a real PostgreSQL server, with a two-tenant harness.
 
-Uses the database test helpers in `tests/db/conftest.py`. `salon.memberships` does not exist
-yet, so `Memberships` stands in for it; everything else is real: roles, row security,
-sessions, rate limits and audit.
+Uses the database test helpers in `tests/db/conftest.py`. Everything is real: roles, row
+security, memberships, sessions, rate limits and audit.
 """
 
 import secrets
@@ -40,23 +39,24 @@ def su(database):
 
 
 class Memberships:
-    """In place of the table that a later migration adds."""
+    """Creates the rows that the application's own directory reads."""
 
-    def __init__(self) -> None:
-        self.rows: dict[tuple[uuid.UUID, Role], Membership] = {}
+    def __init__(self, data: Data) -> None:
+        self.data = data
 
-    def add(self, user_id, role, tenant_id=None, stylist_id=None) -> Membership:
-        if role is Role.STYLIST and stylist_id is None:
-            stylist_id = uuid.uuid4()
-        membership = Membership(uuid.uuid4(), tenant_id or uuid.uuid4(), stylist_id)
-        self.rows[user_id, role] = membership
-        return membership
-
-    def find_active(self, session, user_id, role, membership_id=None):
-        found = self.rows.get((user_id, role))
-        if found and membership_id and found.membership_id != membership_id:
-            return None
-        return found
+    def add(self, user_id, role, tenant_id=None, *, status="active", record=True) -> Membership:
+        """`record=False` leaves a stylist without a row in `salon.stylists`."""
+        tenant_id = tenant_id or uuid.uuid4()
+        membership_id = self.data.membership(
+            tenant_id,
+            user=user_id,
+            role="stylist" if role is Role.STYLIST else "owner",
+            status=status,
+        )
+        stylist_id = None
+        if role is Role.STYLIST and record:
+            stylist_id = self.data.stylist(tenant_id, membership_id)
+        return Membership(membership_id, tenant_id, stylist_id)
 
 
 class Clock:
@@ -69,8 +69,8 @@ class Clock:
 
 
 @pytest.fixture
-def memberships():
-    return Memberships()
+def memberships(su):
+    return Memberships(Data(su))
 
 
 @pytest.fixture
@@ -92,8 +92,8 @@ def settings(database):
 
 
 @pytest.fixture
-def app(settings, memberships, clock, su):
-    application = create_app(settings, memberships=memberships, clock=clock)
+def app(settings, clock, su):
+    application = create_app(settings, clock=clock)
     yield application
     application.state.services.dispose()
 

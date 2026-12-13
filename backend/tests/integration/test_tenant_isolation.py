@@ -109,5 +109,5 @@ def test_one_tenants_owner_cannot_see_the_others_accounts(app, two_tenants):
     principal = services.identity.authenticate(first.owner_token, Caller())
     with services.api.transaction(DbRole.TENANT, scope_of(principal)) as session:
         visible = {row[0] for row in session.execute(text("SELECT id FROM identity.users"))}
-    assert visible == {first.owner.id}
-    assert second.owner.id not in visible
+    assert visible == {first.owner.id, first.stylist.id}  # their own members (design 3.2)
+    assert not visible & {second.owner.id, second.stylist.id}

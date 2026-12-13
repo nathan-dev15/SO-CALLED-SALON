@@ -1,6 +1,5 @@
 """Schema `identity`: accounts, credentials, sessions, one-time tokens and rate limits.
 
-`membership_id` and `tenant_id` have no foreign key until migration 0003 creates their tables.
 Roles are stored with the names of `app.core.permissions.Role`.
 """
 
@@ -8,7 +7,15 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, ForeignKey, Index, LargeBinary, UniqueConstraint, text
+from sqlalchemy import (
+    BigInteger,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    LargeBinary,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, created_at, updated_at, uuid_key
@@ -91,6 +98,12 @@ class Session(Base):
         Index("sessions_user_id_created_at_idx", "user_id", "created_at"),
         Index("sessions_membership_id_idx", "membership_id"),
         Index("sessions_expires_at_idx", "expires_at"),
+        ForeignKeyConstraint(
+            ["tenant_id", "membership_id"],
+            ["salon.memberships.tenant_id", "salon.memberships.id"],
+            name="sessions_membership_id_fkey",
+            ondelete="CASCADE",
+        ),
         {"schema": "identity"},
     )
 
@@ -125,13 +138,16 @@ class OneTimeToken(Base):
         ),
         Index("one_time_tokens_user_id_idx", "user_id"),
         Index("one_time_tokens_expires_at_idx", "expires_at"),
+        Index("one_time_tokens_membership_id_idx", "membership_id"),
         {"schema": "identity"},
     )
 
     id: Mapped[uuid.UUID] = uuid_key()
     user_id: Mapped[uuid.UUID] = mapped_column(_user_fk())
     kind: Mapped[str]
-    membership_id: Mapped[uuid.UUID | None]
+    membership_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("salon.memberships.id", ondelete="CASCADE")
+    )
     token_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
     expires_at: Mapped[datetime | None]
     used_at: Mapped[datetime | None]

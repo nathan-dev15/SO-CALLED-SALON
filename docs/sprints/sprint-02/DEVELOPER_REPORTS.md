@@ -344,3 +344,149 @@ Arjun, please review S2-03 on feat/S2-03-identity and decide how to schedule the
 ```
 
 | S2-03 | Vikram | pytest 402/402 on local PostgreSQL | APPROVED for what was delivered. Owner and stylist sign-in waits for S2-07 |
+
+## Karthik, S2-07 (database part)
+
+```
+Developer / task ID:
+Karthik, S2-07 database part (membership and stylist tables). Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+- 0003: platform.categories, platform.plans, salon.tenants, memberships, branches.
+- 0004: salon.services, stylists, stylist_branches, working_hours, stylist_hours, closures.
+- Row security enabled and forced on all eleven, with policies and grants per role.
+- Deferred foreign keys: sessions (tenant_id, membership_id), one_time_tokens.membership_id,
+  audit.events.tenant_id, email_outbox.tenant_id.
+- From the 0002 notes: owner's view of members in identity.users, worker reads of tenants and
+  branches, Super Admin accounts and memberships kept apart in both directions.
+- Models, and app/db/membership.py for sign-in.
+
+Vikram must call, inside a salon_auth transaction:
+  from app.db.membership import find_active_membership
+  found = find_active_membership(session, user_id, role, membership_id)  # membership_id optional
+  # None, or ActiveMembership(membership_id, tenant_id, stylist_id)
+The database directory (modules/identity, not changed here):
+  def find_active(self, session, user_id, role, membership_id=None):
+      found = find_active_membership(session, user_id, role, membership_id)
+      return found and Membership(found.membership_id, found.tenant_id, found.stylist_id)
+Then: use it instead of NoMemberships in app/api/services.py, and change
+test_with_the_shipped_directory_staff_cannot_sign_in_yet. The stand-in in
+tests/integration/conftest.py can go if the tests create rows with Data instead.
+
+Changed files (backend/ unless stated):
+app/db/membership.py, app/db/models/{catalogue,salon}.py (new)
+app/db/models/{__init__,identity,audit,messaging}.py
+migrations/versions/0003_*, 0004_* (new)
+tests/db/{salon_data,test_membership,test_salon_integrity,test_salon_isolation}.py (new)
+tests/db/{conftest,test_integrity,test_isolation,test_migrations,test_outbox,test_platform_admin}.py
+tests/integration/{conftest,test_tenant_isolation}.py (Vikram's files, see below)
+docs/DB_TEST_PLAN.md, this report
+
+Edits in Vikram's test files (please confirm):
+1. The stand-in membership directory now also inserts tenant, membership and stylist rows,
+   because sessions and audit events have foreign keys to them.
+2. An owner now sees the accounts of their own members (design 3.2), so one assertion expects
+   owner and stylist, not the owner alone.
+
+Branch and commit:
+feat/S2-07-memberships. The commit that contains this report. Not pushed, not merged.
+
+Commands (from backend/, .venv, Python 3.13, local PostgreSQL):
+python -m pytest -q          (before any change, and after)
+python -m pytest -q tests/db
+alembic -c migrations/alembic.ini upgrade head | check | downgrade 0002 | upgrade head
+python -m pip check
+
+Passed / failed counts:
+Before: 402 passed. After: 584 passed, 0 failed, 0 skipped, 1 warning (the same httpx
+deprecation). Of these, 385 are database tests (203 before).
+Failure check: five temporary breakages (no FORCE row security in 0004; sign-in sees every
+membership; no owner limits; stylist sees colleagues; suspended salons listed) each made 1 to
+13 tests fail. Files restored. Tests were written after the code, not before it.
+
+Build result:
+No build step. pip check clean. No new package. No linter or type checker is configured.
+socalled_dev is now at 0004 with no model drift. Test databases dropped by the tests.
+
+Acceptance criteria check (database part):
+Tables, models, forced row security, policies, grants, deferred foreign keys: yes. Sign-in role
+reads active memberships and stylist ids only: yes. Two-tenant isolation on every new tenant
+table: yes. Upgrade and downgrade, also step by step: yes. Existing tests pass: yes, with the
+edits above. Owners and stylists can sign in: NO, not until Vikram wires the directory; the
+path has not been run through the API with the real function.
+
+Added or settled beyond the design text (please confirm):
+1. Two SECURITY DEFINER trigger functions (design 3.3 asks for review): pinned search_path,
+   EXECUTE granted to nobody. Neither writer may read the other table.
+2. salon_auth also reads (id, tenant_id, membership_id) of salon.stylists, and only active
+   memberships.
+3. Restrictive policies from T11: an owner inserts only invited stylist memberships and
+   updates only stylist memberships (status column only).
+4. A stylist reads only their own stylists row and branch links (T5; design 3.2 says tenant).
+5. The public role has no access to working hours, stylist hours or closures.
+6. tenant_id is part of the stylist_hours exclusion, so no overlap is reported across tenants.
+
+Open issues and dependencies:
+1. No role can yet create an owner membership or activate an invited one. Tenant onboarding
+   and invitation acceptance need a new migration with those grants.
+2. An owner can set a stylist membership to active without an acceptance, by UPDATE of
+   status. The API must not offer it; the invitation task should settle it in the database.
+3. An owner who adds an invited membership for a known user id then sees that account's email,
+   name and phone, before the person accepts.
+4. Deactivating a stylist must also disable the membership: stylists.active does not block
+   sign-in.
+5. Names have no length or non-empty check in the database (the design gives none).
+6. 0005: "linked to own appointments" for customers. The visitor policies rely on the tenants
+   policy, so widening that one widens them too (noted in 0003).
+
+Review request:
+Arjun, please review S2-07 (database part) on feat/S2-07-memberships.
+```
+
+## Vikram, S2-07 (owner and stylist sign-in)
+
+```
+Developer / task ID:
+Vikram, S2-07 sign-in part. Status: SUBMITTED_FOR_REVIEW.
+
+Implementation summary:
+DatabaseMemberships (find_active_membership in the salon_auth transaction) replaces NoMemberships
+for sign-in and for the check on every staff request.
+
+Changed files:
+backend/app/modules/identity/memberships.py, backend/app/api/services.py
+backend/tests/integration/{conftest,test_sign_in}.py, backend/tests/unit/test_identity.py
+docs/TASK_BOARD.md, this report
+
+Tests:
+The stand-in directory is gone; integration tests create rows and use the real function. Added:
+invited or disabled membership refused; stylist without a record refused; a disabled or invited
+membership, or a removed stylist record, stops the next request. One test wraps the real directory to force a
+tenant mismatch, which the database itself prevents. Removed the NoMemberships unit test.
+Karthik's two edits in my test files are accepted.
+
+Branch and commit:
+feat/S2-07-memberships. The commit that contains this report. Not pushed, not merged.
+
+Commands and counts (from backend/, .venv, local PostgreSQL):
+python -m pytest -q                    before any change: 584 passed
+python -m pytest -q tests/integration  tests written, before the code: test_sign_in.py failed to
+                                       import DatabaseMemberships; with it ignored, 36 passed,
+                                       5 errors (staff sign-in 401)
+python -m pytest -q                    after: 589 passed, 0 failed, 1 warning (httpx deprecation)
+python -m pip check                    clean
+
+Build result:
+No build step. No new package. No linter or type checker is configured.
+
+Acceptance criteria check:
+Owners and stylists sign in: yes, through the API. Sign-in role reads only what it needs and
+salon table isolation: Karthik's database tests, in the same run.
+
+Open issues and dependencies:
+Karthik's open issues and Arjun's review notes stand (invitation acceptance, owner membership
+creation, deactivating a stylist). The frontend apps were not run against this backend.
+
+Review request:
+Arjun, please review S2-07 on feat/S2-07-memberships.
+```

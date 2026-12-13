@@ -20,6 +20,17 @@ TABLES = {
     "identity.sessions",
     "identity.users",
     "messaging.email_outbox",
+    "platform.categories",
+    "platform.plans",
+    "salon.branches",
+    "salon.closures",
+    "salon.memberships",
+    "salon.services",
+    "salon.stylist_branches",
+    "salon.stylist_hours",
+    "salon.stylists",
+    "salon.tenants",
+    "salon.working_hours",
 }
 WITHOUT_ROW_SECURITY = {"identity.rate_limits"}  # design 2.1: keyed hashes and counts only
 
@@ -42,7 +53,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0002",
+                "0004",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -58,6 +69,16 @@ def test_downgrade_one_step_keeps_the_schemas(empty_db):
         ).fetchone()
         assert tables == (0,)
     empty_db.upgrade()
+
+
+def test_each_step_up_and_down(empty_db):
+    """Every migration can be taken back on its own and applied again."""
+    for revision, previous in (("0001", "base"), ("0002", "0001"), ("0003", "0002"),
+                               ("0004", "0003")):
+        empty_db.upgrade(revision)
+        empty_db.downgrade(previous)
+        empty_db.upgrade(revision)
+    empty_db.check_drift()
 
 
 def test_bootstrap_can_run_again_and_installs_the_extensions(db, su):
@@ -154,6 +175,36 @@ PRIVILEGES = {
     },
     "messaging.email_outbox": {
         "auth": "I", "tenant": "I", "customer": "I", "platform": "I", "worker": "SU",
+    },
+    "platform.categories": {"public": "S", "tenant": "S", "customer": "S", "platform": "SIU"},
+    "platform.plans": {"tenant": "S", "platform": "SIU"},
+    "salon.tenants": {
+        "public": "S", "customer": "S", "tenant": "SU", "stylist": "S", "platform": "SIU",
+        "worker": "S",
+    },
+    "salon.memberships": {"auth": "S", "tenant": "SIU", "platform": "S"},
+    "salon.branches": {
+        "public": "S", "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "SIU",
+        "worker": "S",
+    },
+    "salon.services": {
+        "public": "S", "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "S",
+    },
+    "salon.stylists": {
+        "public": "S", "auth": "S", "customer": "S", "tenant": "SIU", "stylist": "SU",
+        "platform": "S",
+    },
+    "salon.stylist_branches": {
+        "public": "S", "customer": "S", "tenant": "SID", "stylist": "S", "platform": "S",
+    },
+    "salon.working_hours": {
+        "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
+    },
+    "salon.stylist_hours": {
+        "customer": "S", "tenant": "SIUD", "stylist": "SIUD", "platform": "S",
+    },
+    "salon.closures": {
+        "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
     },
 }
 GROUPS = ("public", "auth", "tenant", "stylist", "customer", "ratelimit", "platform")

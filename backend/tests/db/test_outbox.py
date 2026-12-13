@@ -40,7 +40,7 @@ def count(data) -> int:
 
 
 def test_one_row_per_event_and_none_after_a_rollback(api, data):
-    user, tenant, event = data.user(), uuid4(), uuid4()
+    user, tenant, event = data.user(), data.tenant(), uuid4()
     queue(api, user, tenant, event_id=event)
     queue(api, user, tenant, event_id=event)  # a replay
     assert count(data) == 1
@@ -68,13 +68,13 @@ def test_one_row_per_event_and_none_after_a_rollback(api, data):
 )
 def test_booking_rows_hold_exactly_the_agreed_non_personal_values(api, data, snapshot):
     with pytest.raises(DBAPIError) as caught:
-        queue(api, data.user(), uuid4(), snapshot=snapshot)
+        queue(api, data.user(), data.tenant(), snapshot=snapshot)
     assert isinstance(caught.value.orig, CheckViolation)
 
 
 def test_a_reschedule_can_state_the_old_time(api, data):
     queue(
-        api, data.user(), uuid4(), kind=EmailKind.BOOKING_RESCHEDULED,
+        api, data.user(), data.tenant(), kind=EmailKind.BOOKING_RESCHEDULED,
         snapshot={**SNAPSHOT, "previous_starts_at": "2027-01-04T09:00:00+05:30"},
     )
     assert count(data) == 1
@@ -104,7 +104,7 @@ def test_inconsistent_rows_are_refused(su, data, columns, values):
 
 
 def test_the_worker_records_attempts_and_outcome_only(api, worker, data):
-    queue(api, data.user(), uuid4())
+    queue(api, data.user(), data.tenant())
     with worker.transaction() as session:
         row = session.scalar(select(EmailOutbox).with_for_update(skip_locked=True))
         row.attempts = 5
@@ -123,7 +123,7 @@ def test_the_worker_records_attempts_and_outcome_only(api, worker, data):
 
 
 def test_two_workers_do_not_take_the_same_row(api, worker, data):
-    queue(api, data.user(), uuid4())
+    queue(api, data.user(), data.tenant())
     take = text("SELECT id FROM messaging.email_outbox FOR UPDATE SKIP LOCKED")
     with worker.transaction() as first:
         assert len(first.execute(take).all()) == 1
@@ -132,7 +132,7 @@ def test_two_workers_do_not_take_the_same_row(api, worker, data):
 
 
 def test_the_worker_reads_only_recipients_of_pending_mail_in_the_context(api, worker, data):
-    tenant_a, tenant_b = uuid4(), uuid4()
+    tenant_a, tenant_b = data.tenant(), data.tenant()
     customer_a, customer_b, bystander = data.user(), data.user(), data.user()
     queue(api, customer_a, tenant_a)
     queue(api, customer_b, tenant_b)
@@ -207,7 +207,7 @@ def test_cleanup_removes_expired_sessions_and_tokens_only(worker, data):
 
 def test_a_skipped_row_is_finished_and_exposes_no_recipient(api, worker, data):
     """M11 superseded message, M12 anonymised recipient: not sent and not retried."""
-    tenant = uuid4()
+    tenant = data.tenant()
     queue(api, data.user(), tenant)
     with worker.transaction(scope=Scope(tenant_id=tenant)) as session:
         row = session.scalar(select(EmailOutbox).with_for_update(skip_locked=True))

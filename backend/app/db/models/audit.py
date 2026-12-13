@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Identity, Index, text
+from sqlalchemy import BigInteger, ForeignKey, Identity, Index, text
 from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,7 +18,7 @@ class AuditEvent(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     occurred_at: Mapped[datetime] = mapped_column(server_default=text("clock_timestamp()"))
-    tenant_id: Mapped[uuid.UUID | None]
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("salon.tenants.id"))
     actor_user_id: Mapped[uuid.UUID | None]
     actor_role: Mapped[str | None]
     action: Mapped[str]

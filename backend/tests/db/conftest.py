@@ -146,6 +146,57 @@ class Data:
         )
         return user_id
 
+    def tenant(
+        self,
+        tenant_id: uuid.UUID | None = None,
+        *,
+        approved: bool = True,
+        status: str = "trial",
+        plan_id: uuid.UUID | None = None,
+    ) -> uuid.UUID:
+        """Creates the business unless it exists. Returns its id."""
+        tenant_id = tenant_id or uuid.uuid4()
+        self.connection.execute(
+            "INSERT INTO salon.tenants"
+            " (id, name, approved_at, subscription_status, plan_id)"
+            " VALUES (%s, %s, CASE WHEN %s THEN now() END, %s, %s) ON CONFLICT (id) DO NOTHING",
+            (tenant_id, f"Salon {tenant_id.hex[:8]}", approved, status, plan_id),
+        )
+        return tenant_id
+
+    def membership(
+        self,
+        tenant_id: uuid.UUID | None = None,
+        *,
+        user: uuid.UUID | None = None,
+        role: str = "stylist",
+        status: str = "active",
+        membership_id: uuid.UUID | None = None,
+    ) -> uuid.UUID:
+        membership_id = membership_id or uuid.uuid4()
+        self.connection.execute(
+            "INSERT INTO salon.memberships (id, tenant_id, user_id, role, status)"
+            " VALUES (%s, %s, %s, %s, %s)",
+            (membership_id, self.tenant(tenant_id), user or self.user(), role, status),
+        )
+        return membership_id
+
+    def stylist(
+        self,
+        tenant_id: uuid.UUID,
+        membership_id: uuid.UUID,
+        *,
+        stylist_id: uuid.UUID | None = None,
+        active: bool = True,
+    ) -> uuid.UUID:
+        stylist_id = stylist_id or uuid.uuid4()
+        self.connection.execute(
+            "INSERT INTO salon.stylists (id, tenant_id, membership_id, display_name, phone,"
+            " active) VALUES (%s, %s, %s, 'Test Stylist', '111', %s)",
+            (stylist_id, tenant_id, membership_id, active),
+        )
+        return stylist_id
+
     def token(
         self,
         user_id: uuid.UUID,
@@ -155,7 +206,7 @@ class Data:
         expires: str | None = None,
     ) -> uuid.UUID:
         """`expires` is an interval from now, such as '1 hour' or '-1 second'."""
-        membership = uuid.uuid4() if kind == "invitation" else None
+        membership = self.membership(user=user_id) if kind == "invitation" else None
         return self.scalar(
             "INSERT INTO identity.one_time_tokens"
             " (user_id, kind, membership_id, token_hash, expires_at)"

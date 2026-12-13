@@ -27,7 +27,7 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S2-04 | Forward caller identity | Ananya | APPROVED | Done |
 | S2-05 | Token revocation | Ananya | APPROVED | Done |
 | S2-06 | Local Docker setup | Surya | ASSIGNED | S2-03, Sprint 1 QA |
-| S2-07 | Owner and stylist sign-in | Karthik, Vikram | DEVELOPMENT | |
+| S2-07 | Owner and stylist sign-in | Karthik, Vikram | APPROVED | Done |
 | QA-1 | Owner screens match the API | Meera | APPROVED | Done |
 | QA-2 | Keep typed values in customer forms | Ananya | APPROVED | Done |
 | QA-3 | Reject non-form arguments | Ananya | APPROVED | Done |

@@ -132,7 +132,7 @@ def test_the_platform_role_creates_and_changes_admin_sessions_only(admin, data):
 
 
 def test_a_tenant_writes_audit_events_only_for_itself(api, admin, data):
-    tenant_a, tenant_b, owner = uuid4(), uuid4(), data.user()
+    tenant_a, tenant_b, owner = data.tenant(), data.tenant(), data.user()
     scope = Scope(user_id=owner, tenant_id=tenant_a)
     entity = uuid4()
 
@@ -157,7 +157,7 @@ def test_a_tenant_writes_audit_events_only_for_itself(api, admin, data):
 
 def test_a_customer_cannot_write_an_audit_event_as_someone_else(api, data):
     customer = data.user()
-    scope = Scope(user_id=customer, tenant_id=uuid4())
+    scope = Scope(user_id=customer, tenant_id=data.tenant())
 
     def write(session, **changes):
         values = dict(
@@ -175,7 +175,7 @@ def test_a_customer_cannot_write_an_audit_event_as_someone_else(api, data):
 
 
 def test_a_customer_queues_mail_only_for_themself_in_the_context_tenant(api, data):
-    customer, other, tenant = data.user(), data.user(), uuid4()
+    customer, other, tenant = data.user(), data.user(), data.tenant()
     scope = Scope(user_id=customer, tenant_id=tenant)
 
     def mail(**changes):
@@ -199,7 +199,7 @@ def test_a_customer_queues_mail_only_for_themself_in_the_context_tenant(api, dat
 
 
 def test_a_tenant_cannot_queue_mail_for_another_tenant(api, data):
-    customer, tenant = data.user(), uuid4()
+    customer, tenant = data.user(), data.tenant()
     scope = Scope(user_id=data.user(), tenant_id=tenant)
 
     def mail(tenant_id):
@@ -243,7 +243,7 @@ def test_account_and_invitation_mail_paths(api, admin, data):
 
 
 def test_a_stylist_writes_audit_events_only_as_themself_in_their_tenant(api, data):
-    scope = Scope(user_id=data.user(), tenant_id=uuid4(), stylist_id=uuid4())
+    scope = Scope(user_id=data.user(), tenant_id=data.tenant(), stylist_id=uuid4())
 
     def write(tenant_id):
         return lambda s: record_event(

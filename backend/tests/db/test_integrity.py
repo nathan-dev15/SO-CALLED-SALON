@@ -124,10 +124,11 @@ def test_every_application_role_name_is_storable(su, data):
     for role in Role:
         staff = role in (Role.TENANT_ADMIN, Role.STYLIST)
         admin = role is Role.SUPER_ADMIN
+        user, tenant = data.user(), data.tenant() if staff else None
+        membership = data.membership(tenant, user=user) if staff else None
         su.execute(
             SESSION + f"({HASH}, %s, %s, %s, %s, %s, %s, {LATER})",
-            (data.user(), role, "admin" if admin else "app", uuid4() if staff else None,
-             uuid4() if staff else None, admin),
+            (user, role, "admin" if admin else "app", membership, tenant, admin),
         )
 
 
