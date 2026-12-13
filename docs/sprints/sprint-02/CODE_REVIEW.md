@@ -6,3 +6,7 @@
 - Both `SECURITY DEFINER` trigger functions accepted (design 3.3): fixed `search_path`, qualified names, advisory lock against the race.
 - Required before any stylist invitation API: an owner must not be able to set a membership `active` without the invitee's acceptance (it also blocks that person from another business), and should not see the account's details before acceptance.
 - Also open for later sprints: creating owner memberships and accepting invitations needs a new migration; deactivating a stylist must disable the membership.
+
+## S2-07 sign-in wiring (654baca) — Arjun, 2026-12-14
+
+**Result: APPROVED.** Code diff read: `DatabaseMemberships` replaces the empty directory; no other sign-in logic changed. Test result (589 passed) is Vikram's run, not repeated by the reviewer. Frontend apps not yet run against this backend.
