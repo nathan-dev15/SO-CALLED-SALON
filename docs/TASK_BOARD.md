@@ -24,3 +24,5 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S2-01 | Backend skeleton | Vikram | DEVELOPMENT | |
 | S2-02 | Database foundation | Karthik | ASSIGNED | S2-01, Docker |
 | S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
+| S2-04 | Forward caller identity | Ananya | ASSIGNED | Sprint 1 tasks |
+| S2-05 | Token revocation | Ananya | ASSIGNED | Sprint 1 tasks |

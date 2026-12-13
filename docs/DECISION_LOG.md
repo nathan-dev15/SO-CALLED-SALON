@@ -16,6 +16,7 @@
 | D-012 | 2026-12-13 | Agents push only development and sprint or task branches, never uat or main | Product Owner |
 | D-013 | 2026-12-13 | API design, database design and the ten design answers approved; backend coding starts on sprint/02-backend | Product Owner |
 | D-014 | 2026-12-13 | Sprint work and pushes of sprint and task branches need no further approval; every merge or rebase into development, uat or main needs confirmation. Replaces D-012 | Product Owner |
+| D-015 | 2026-12-13 | One phase is one sprint, planned in PHASE_PLAN.md; from Phase 3, a phase starts only after the previous one passes QA | Product Owner |
 
 ## Differences from the architecture guide
 
