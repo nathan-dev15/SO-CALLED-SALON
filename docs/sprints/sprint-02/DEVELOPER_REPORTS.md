@@ -119,6 +119,7 @@ A throwaway Playwright script against `next dev` (web app only) and a recording 
 
 | S2-04, S2-05 | Ananya | typecheck, build; unit 258/258; e2e 36/36 | APPROVED. Follow-up: a broken logout endpoint blocks signing in again, as design F7 says |
 
+
 ## Karthik, S2-02
 
 ```
@@ -252,3 +253,4 @@ tests/db/test_platform_admin.py (new), tests/db/test_outbox.py, docs/DB_TEST_PLA
 ```
 
 | S2-02 | Karthik | pytest 278/278 on local PostgreSQL 18.3 | APPROVED. Super Admin gap closed. Known limit: the customer role can change an admin account name and phone |
+ main
