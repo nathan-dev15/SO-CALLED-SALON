@@ -16,11 +16,11 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S1-03 | Booking failure scenarios | Surya | APPROVED | Done |
 | S1-04 | Marketplace tolerates bad records | Priya | ASSIGNED | Free slot |
 | S1-05 | Management validation | Meera | DEVELOPMENT |  |
-| S1-06 | Sign-in and admin hardening | Ananya | DEVELOPMENT |  |
+| S1-06 | Sign-in and admin hardening | Ananya | DEVELOPMENT | Committed, not reviewed |
 | S1-07 | Keep typed values; option lists | Priya | APPROVED | Done |
 | S1-08 | Security headers | Ananya | DEVELOPMENT |  |
 | S1-09 | End-to-end smoke tests | Ananya | DEVELOPMENT |  |
-| S1-10 | Booking date validation | Ananya | DEVELOPMENT |  |
+| S1-10 | Booking date validation | Ananya | DEVELOPMENT | Committed, not reviewed |
 | S2-01 | Backend skeleton | Vikram | DEVELOPMENT | |
 | S2-02 | Database foundation | Karthik | ASSIGNED | S2-01, Docker |
 | S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
