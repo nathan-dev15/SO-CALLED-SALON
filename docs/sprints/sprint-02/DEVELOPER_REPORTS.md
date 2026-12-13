@@ -250,3 +250,5 @@ Of these, 75 are unit tests and 203 database tests. socalled_dev at 0002, no dri
 Changed: migrations/versions/0002, app/db/identity.py (new), app/db/models/messaging.py,
 tests/db/test_platform_admin.py (new), tests/db/test_outbox.py, docs/DB_TEST_PLAN.md.
 ```
+
+| S2-02 | Karthik | pytest 278/278 on local PostgreSQL 18.3 | APPROVED. Super Admin gap closed. Known limit: the customer role can change an admin account name and phone |

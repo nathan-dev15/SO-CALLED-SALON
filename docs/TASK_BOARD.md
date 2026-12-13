@@ -22,7 +22,7 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S1-09 | End-to-end smoke tests | Ananya | APPROVED | Done |
 | S1-10 | Booking date validation | Ananya | APPROVED | Done |
 | S2-01 | Backend skeleton | Vikram | APPROVED | Done |
-| S2-02 | Database foundation | Karthik | REJECTED | Super Admin gap being fixed |
-| S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
+| S2-02 | Database foundation | Karthik | APPROVED | Done |
+| S2-03 | Sign-in and tenant scope | Vikram | DEVELOPMENT |  |
 | S2-04 | Forward caller identity | Ananya | APPROVED | Done |
 | S2-05 | Token revocation | Ananya | APPROVED | Done |
