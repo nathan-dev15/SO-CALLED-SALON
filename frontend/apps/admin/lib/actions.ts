@@ -5,11 +5,12 @@ import {z} from 'zod';
 import {backend} from './backend';
 import {cookieName,validateToken} from './session';
 import {validEntry} from './entry';
-const input=z.object({email:z.email().max(254),password:z.string().min(1).max(256),otp:z.string().max(12).optional()});
+const input=z.object({email:z.email().max(254),password:z.string().min(1).max(256),otp:z.string().regex(/^\d{6}$/)});
 const tokenSchema=z.object({access_token:z.string().min(1).max(3800),expires_in:z.number().int().positive().max(86400)});
 export async function signIn(role:string,entry:string,_previous:string,form:FormData):Promise<string>{
  if(role!=='SUPER_ADMIN'||!validEntry(entry))return 'Sign in unavailable';
- const parsed=input.safeParse({email:form.get('email'),password:form.get('password'),otp:form.get('otp')||undefined});if(!parsed.success)return 'Check your credentials.';
+ if(!(form instanceof FormData))return 'Check your credentials.';
+ const parsed=input.safeParse({email:form.get('email'),password:form.get('password'),otp:form.get('otp')});if(!parsed.success)return 'Check your credentials.';
  let destination='';try{
  const response=await backend('LOGIN_ENDPOINT',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...parsed.data,role})});
  if(!response.ok)return 'Sign in failed.';
@@ -20,4 +21,4 @@ export async function signIn(role:string,entry:string,_previous:string,form:Form
  }catch{return 'Authentication service unavailable.';}
  redirect(destination);
 }
-export async function signOut(){const jar=await cookies();const token=jar.get(cookieName)?.value;jar.delete(cookieName);if(token){try{await backend('LOGOUT_ENDPOINT',{method:'POST',headers:{Authorization:`Bearer ${token}`}});}catch{/* Local session cleared; backend must expire tokens. */}}redirect('/');}
+export async function signOut(){const jar=await cookies();const token=jar.get(cookieName)?.value;jar.delete(cookieName);if(token){try{await backend('LOGOUT_ENDPOINT',{method:'POST',headers:{Authorization:`Bearer ${token}`}});}catch{/* Local session cleared; backend must expire tokens. */}}redirect('/signed-out');}
