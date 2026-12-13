@@ -26,3 +26,6 @@ Live status only. Descriptions and acceptance criteria are in [TASK_LIST.md](spr
 | S2-03 | Sign-in and tenant scope | Vikram | ASSIGNED | S2-02 |
 | S2-04 | Forward caller identity | Ananya | DEVELOPMENT |  |
 | S2-05 | Token revocation | Ananya | DEVELOPMENT |  |
+| QA-1 | Owner screens match the API | Meera | DEVELOPMENT | |
+| QA-2 | Keep typed values in customer forms | Ananya | DEVELOPMENT | |
+| QA-3 | Reject non-form arguments | Ananya | DEVELOPMENT | |
