@@ -9,6 +9,12 @@
 | D-005 | 2026-12-13 | Task lifecycle ASSIGNED to SUBMITTED_FOR_REVIEW; only the Team Lead approves | Product Owner |
 | D-006 | 2026-12-13 | If the backend cannot be recovered, a replacement needs Product Owner approval first | Product Owner |
 | D-007 | 2026-12-13 | Unit tests per task; QA once per completed sprint, not per task, to save tokens | Product Owner |
+| D-008 | 2026-12-13 | Sprint 1 and foundation approved, including Git and frontend code changes. No replacement backend approved | Product Owner |
+| D-009 | 2026-12-13 | Build a replacement backend. Design is approved before any backend code. Replaces the hold in D-008 | Product Owner |
+| D-010 | 2026-12-13 | Business rules in BUSINESS_RULES_PROPOSED.md approved as written | Product Owner |
+| D-011 | 2026-12-13 | main is production, uat pre-production, development integration and QA; a new branch every sprint | Product Owner |
+| D-012 | 2026-12-13 | Agents push only development and sprint or task branches, never uat or main | Product Owner |
+| D-013 | 2026-12-13 | API design, database design and the ten design answers approved; backend coding starts on sprint/02-backend | Product Owner |
 
 ## Differences from the architecture guide
 
