@@ -48,3 +48,4 @@ All six developers started on 2026-12-14 on Shanmuga's instruction. Sprint 2 QA 
 | FE3-03 | Owner and stylist screens, hide later-phase screens | Meera | DEVELOPMENT | Endpoints for end-to-end only |
 | FE3-01, FE3-02 | Invitation and reset pages, admin Salons screen | Ananya | DEVELOPMENT | Endpoints for end-to-end only |
 | FE3-05 | Exit journey | Ananya | ASSIGNED | All above |
+| S2-QA | Sprint 2 independent QA | Codex | REJECTED | [QA report](sprints/sprint-02/QA_REPORT.md) and [defects](sprints/sprint-02/BUG_REPORT.md) |
