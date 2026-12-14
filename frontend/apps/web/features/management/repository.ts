@@ -17,7 +17,10 @@ function parseData(mod:Module,slug:string,body:unknown){
   const data=dataSchema.parse(body);
   const list=slug==='calendar'||slug==='stylist-calendar'?data.events:slug==='dashboard'?data.metrics:data.rows;
   if(!list)throw new Error('Response list missing');
-  const values=z.object(Object.fromEntries((mod.columns??mod.fields).map(column=>[column.name,valueSchema(column)])));
+  const shape:Record<string,z.ZodType>=Object.fromEntries((mod.columns??mod.fields).map(column=>[column.name,valueSchema(column)]));
+  // The stylist buttons depend on it.
+  if(slug==='stylists')shape.status=z.enum(['invited','active','disabled']);
+  const values=z.object(shape);
   for(const {values:received} of data.rows??[])values.parse(received);
   return {...data,rows:data.rows??[],metrics:data.metrics??[],events:data.events??[]};
 }
@@ -37,7 +40,7 @@ const conflicts:Record<string,string>={
 function refusal(slug:string,status:number){
   if(status===409)return conflicts[slug]??'This conflicts with an existing record.';
   if(status===422)return slug==='stylists'
-    ?'The server did not accept these values. An email can be changed only before the invitation is accepted.'
+    ?'The server did not accept these values. To correct a stylist’s email, deactivate them and invite them at the new address.'
     :'The server did not accept these values. Check them and try again.';
   if(status===401)return 'Your session has ended. Sign in again.';
   if(status===403)return 'You do not have permission to save this.';
@@ -56,3 +59,37 @@ if(field.maxLength&&[...raw.trim()].length>field.maxLength)return `The ${field.n
 const {start,end}=values;if(typeof start==='string'&&typeof end==='string'&&end<=start)return 'End time must be after start time.';
 try{const response=await backend(mod.endpoint,{method:id?'PATCH':'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({id,values})});return response.ok?'Saved.':refusal(slug,response.status);}catch{return 'Service unavailable.';}}
 
+
+const stylistId = z.guid();
+
+// Only the stylist ID comes from the caller. Each action always requires owner write access.
+async function stylistAction(
+  id: string,
+  done: string,
+  conflict: string,
+  send: (endpoint: string, authorization: string) => Promise<Response>,
+) {
+  const {mod, token} = await authorize('TENANT_ADMIN', 'stylists', true);
+  if (!stylistId.safeParse(id).success) return 'Invalid request.';
+  try {
+    const response = await send(mod.endpoint, `Bearer ${token}`);
+    if (response.ok) return done;
+    return response.status === 409 ? conflict : refusal('', response.status);
+  } catch {
+    return 'Service unavailable.';
+  }
+}
+
+export async function deactivate(id: string) {
+  return stylistAction(id, 'Stylist deactivated.', 'This stylist could not be deactivated. Reload the page.', (endpoint, Authorization) =>
+    backend(endpoint, {
+      method: 'PATCH',
+      headers: {Authorization, 'Content-Type': 'application/json'},
+      body: JSON.stringify({id, values: {status: 'disabled'}}),
+    }));
+}
+
+export async function resendInvitation(id: string) {
+  return stylistAction(id, 'Invitation resend requested.', 'This stylist has already accepted the invitation or is deactivated. Reload the page.', (endpoint, Authorization) =>
+    backend(endpoint, {method: 'POST', headers: {Authorization}}, {}, `/${id}/invite`));
+}

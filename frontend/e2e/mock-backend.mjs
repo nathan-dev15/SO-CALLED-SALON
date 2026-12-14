@@ -59,6 +59,11 @@ const longName = 'Sri Lakshmi Narayana Traditional Beauty and Wellness Studio fo
 const longEmail = 'venkatanarasimharajuvaripeta.subramaniam@ivory-test-spa.example.test';
 const longAddress = '221-B, Second Floor, Opposite the Old Bus Terminus, Gandhipuram Cross Street, Coimbatore 641012';
 const listOf = (...values) => values.map((value, index) => ({id: `row-${index + 1}`, values: value}));
+const ownerStylistPath = '/api/v1/partner/stylists';
+const ownerStylistRows = [
+  {id: '19cbbb32-8f1a-4c9c-83fe-ded1c88f0011', values: {name: longName, email: longEmail, status: 'invited'}},
+  {id: '19cbbb32-8f1a-4c9c-83fe-ded1c88f0012', values: {name: 'Test Stylist', email: 'stylist@example.test', status: 'active'}},
+];
 const place = {name: longName, address: longAddress, phone: '+91 98765 43210'};
 const hours = listOf({day: 'Monday', start: '09:00', end: '18:30'}, {day: 'Wednesday', start: '10:00', end: '20:00'});
 const fullRows = {
@@ -66,7 +71,6 @@ const fullRows = {
   '/api/v1/partner/branches': listOf(place, {name: 'Adyar', address: '', phone: ''}),
   '/api/v1/partner/categories': listOf({name: 'Grooming', description: 'Beard, shave and grooming services for every day and for special occasions.'}),
   '/api/v1/partner/services': listOf({name: longName, price: 12500, duration_minutes: 150, category: 'Spa'}, {name: 'Haircut', price: 500, duration_minutes: 30, category: 'Hair'}),
-  '/api/v1/partner/stylists': listOf({name: longName, email: longEmail}, {name: 'Test Stylist', email: 'stylist@example.test'}),
   '/api/v1/partner/working-hours': hours,
   '/api/v1/partner/holidays': listOf({name: longName, date: '2027-01-14'}),
   '/api/v1/stylist/availability': hours,
@@ -89,6 +93,7 @@ const appointments = [{id: '0f8fad5b-d9cb-469f-a165-70867728950e', salon_id: 'e2
 const sessions = new Map();
 const full = new Set();
 const stuck = new Set();
+const stylistChanges = new Map();
 /** Every request received, so a test can prove that a refused action never reached the backend. */
 const received = [];
 
@@ -100,6 +105,24 @@ function session(role) {
     permissions: screens[role].flatMap((screen) => [`${prefix}.${screen}.read`, `${prefix}.${screen}.write`]),
     ...(role === 'SUPER_ADMIN' ? {mfa_verified: true} : {}),
   };
+}
+
+function ownerStylistResponse(method, path, body, token) {
+  const rows = stylistChanges.get(token) ?? (full.has(token) ? ownerStylistRows : []);
+  if (method === 'GET' && path === ownerStylistPath) return [200, {rows}];
+  if (method === 'PATCH' && path === ownerStylistPath && body?.values?.status === 'disabled') {
+    const stylist = rows.find(row => row.id === body.id);
+    if (!stylist) return [404, {}];
+    const disabled = {...stylist, values: {...stylist.values, status: 'disabled'}};
+    stylistChanges.set(token, rows.map(row => row === stylist ? disabled : row));
+    return [200, {rows: [disabled]}];
+  }
+  const [id, operation] = path.slice(ownerStylistPath.length + 1).split('/');
+  if (method === 'POST' && operation === 'invite') {
+    const stylist = rows.find(row => row.id === id);
+    if (!stylist) return [404, {}];
+    return stylist.values.status === 'invited' ? [202, {accepted: true}] : [409, {}];
+  }
 }
 
 function handle(method, path, body, token) {
@@ -143,6 +166,11 @@ function handle(method, path, body, token) {
     if (path.endsWith('/appointments')) return [200, full.has(token) ? appointments : []];
     if (path.endsWith('/profile')) return [200, {name: 'Test Customer', email: 'customer@example.test', phone: ''}];
     return [404, {}];
+  }
+
+  if (role === 'TENANT_ADMIN' && (path === ownerStylistPath || path.startsWith(`${ownerStylistPath}/`))) {
+    const response = ownerStylistResponse(method, path, body, token);
+    if (response) return response;
   }
 
   const area = {TENANT_ADMIN: '/api/v1/partner/', STYLIST: '/api/v1/stylist/', SUPER_ADMIN: '/api/v1/admin/'}[role];
