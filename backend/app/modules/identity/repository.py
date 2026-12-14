@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.identity import Credential, MfaFactor, PlatformAdmin, User, UserStatus
 from app.db.models.identity import Session as SessionRow
+from app.db.models.salon import Membership
 
 _now = func.clock_timestamp
 
@@ -191,6 +192,23 @@ def mark_email_verified(session: Session, user_id: UUID) -> None:
         .values(email_verified_at=_now())
         .execution_options(synchronize_session=False)
     )
+
+
+def activate_account(session: Session, user_id: UUID) -> None:
+    """An invited account becomes usable; a disabled one stays disabled."""
+    session.execute(
+        update(User)
+        .where(User.id == user_id, User.status == UserStatus.INVITED)
+        .values(status=UserStatus.ACTIVE)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def membership_tenant(session: Session, membership_id: UUID) -> UUID | None:
+    """`salon_auth` sees active memberships only."""
+    return session.execute(
+        select(Membership.tenant_id).where(Membership.id == membership_id)
+    ).scalar_one_or_none()
 
 
 def revoke_all_sessions(session: Session, user_id: UUID) -> None:

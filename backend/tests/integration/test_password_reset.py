@@ -1,29 +1,18 @@
-"""Forgot and reset over real roles. Skipped until `app.db.tokens` is in the branch.
+"""Forgot and reset over real roles.
 
 The worker sets a token's hash and expiry; the test does that step with the superuser.
 """
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.core.permissions import Role
 from app.core.security import hash_token
-from app.main import create_app
 
 from .conftest import PASSWORD, bearer, log_in
-
-tokens = pytest.importorskip("app.db.tokens")
 
 FORGOT = "/api/v1/auth/password/forgot"
 RESET = "/api/v1/auth/password/reset"
 NEW_PASSWORD = "a replacement passphrase"
-
-
-@pytest.fixture
-def client(settings, clock, su):
-    application = create_app(settings, clock=clock, tokens=tokens)
-    yield TestClient(application)
-    application.state.services.dispose()
 
 
 def _send(su, user_id, raw: str) -> None:

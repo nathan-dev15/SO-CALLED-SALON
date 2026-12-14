@@ -24,17 +24,10 @@ def invalid_link() -> AppError:
 
 
 class PasswordReset:
-    def __init__(
-        self, database: Database, limiter: RateLimiter, tokens: TokenStore | None
-    ) -> None:
+    def __init__(self, database: Database, limiter: RateLimiter, tokens: TokenStore) -> None:
         self._database = database
         self._limiter = limiter
         self._tokens = tokens
-
-    def _require_tokens(self) -> TokenStore:
-        if self._tokens is None:
-            raise AppError(503)
-        return self._tokens
 
     def request(self, email: str, caller: Caller) -> None:
         """Queue a link for an active account. `email` is already trimmed and lower-cased.
@@ -42,7 +35,6 @@ class PasswordReset:
         Nothing is queued for an unknown, invited, disabled, anonymised or Super Admin
         account, and nothing tells the caller which of these it was.
         """
-        tokens = self._require_tokens()
         checks = [(FORGOT_IP, caller.client_ip)] if caller.client_ip else []
         self._limiter.count([*checks, (FORGOT_EMAIL, email)])
 
@@ -53,7 +45,7 @@ class PasswordReset:
                 return
             if account.status != UserStatus.ACTIVE:
                 return
-            token_id = tokens.issue_token(
+            token_id = self._tokens.issue_token(
                 session, user_id=account.id, kind=TokenKind.PASSWORD_RESET
             )
             enqueue_email(
@@ -66,7 +58,6 @@ class PasswordReset:
 
     def reset(self, token: str, password: str, caller: Caller) -> None:
         """Set the password, verify the email and end every session, all or nothing."""
-        tokens = self._require_tokens()
         if caller.client_ip:
             self._limiter.count([(RESET_IP, caller.client_ip)])
         try:
@@ -79,7 +70,7 @@ class PasswordReset:
             raise invalid_link() from None
 
         with self._database.transaction(DbRole.AUTH) as session:
-            used = tokens.consume_token(
+            used = self._tokens.consume_token(
                 session, token_hash=digest, kind=TokenKind.PASSWORD_RESET
             )
             # Raising rolls back, so a refused link is not marked used.

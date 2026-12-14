@@ -8,6 +8,7 @@ from app.core.errors import AppError
 from app.core.paging import Page
 from app.core.rate_limit import INVITATIONS, RateLimiter
 from app.core.schemas import ModuleData, Row
+from app.db.models.salon import MembershipStatus
 from app.db.roles import DbRole
 from app.db.session import advisory_lock, switch_role
 from app.modules.identity import repository as accounts
@@ -15,7 +16,6 @@ from app.modules.identity.actor import Actor
 from app.modules.identity.invitations import Invitations
 from app.modules.salons import repository as branches
 from app.modules.staff import repository
-from app.modules.staff.emails import StaffEmails
 from app.modules.staff.schemas import NewStylist, ProfileChanges, StylistChanges
 
 # Request field -> column of `salon.stylists`.
@@ -23,11 +23,8 @@ _COLUMNS = {"name": "display_name", "specialty": "specialty", "bio": "bio"}
 
 
 class StylistService:
-    def __init__(
-        self, invitations: Invitations, emails: StaffEmails, limiter: RateLimiter
-    ) -> None:
+    def __init__(self, invitations: Invitations, limiter: RateLimiter) -> None:
         self._invitations = invitations
-        self._emails = emails
         self._limiter = limiter
 
     def list_stylists(self, actor: Actor, page: Page) -> ModuleData:
@@ -39,7 +36,10 @@ class StylistService:
         return ModuleData(rows=rows, next_cursor=page.next_cursor(found))
 
     def create(self, actor: Actor, new: NewStylist) -> ModuleData:
-        """Invites the person. An owner who adds themself is active at once, with no email."""
+        """Invites the person. An owner who adds themself is active at once, with no email.
+
+        A deactivated stylist is invited again on the same membership, with a new link.
+        """
         self._limiter.count([(INVITATIONS, str(actor.tenant_id))])
         with actor.db.transaction() as session:
             switch_role(session, DbRole.AUTH)
@@ -48,7 +48,6 @@ class StylistService:
             if own:
                 user_id = account.id
             else:
-                self._invitations.require_available()
                 user_id = self._invitations.account_for(
                     session, email=new.email, name=new.name
                 )
@@ -58,14 +57,29 @@ class StylistService:
 
             advisory_lock(session, "catalog", actor.tenant_id)
             branch_id = self._branch_id(session, actor, new.branch)
-            if repository.has_stylist_membership(session, actor.tenant_id, user_id):
-                raise AppError(409, message="This person is already one of your stylists")
-            membership_id = repository.add_invited_membership(session, actor.tenant_id, user_id)
-            self._emails.record(session, membership_id, new.email)
+            held = repository.stylist_membership(session, actor.tenant_id, user_id)
             values = {_COLUMNS[k]: v for k, v in new.given().items() if k in _COLUMNS}
-            stylist_id = repository.add_stylist(
-                session, actor.tenant_id, membership_id=membership_id, **values
-            )
+            stylist_id = None
+            if held is None:
+                membership_id = repository.add_invited_membership(
+                    session, actor.tenant_id, user_id, new.email
+                )
+            elif held.status == MembershipStatus.DISABLED:
+                membership_id = held.id
+                repository.invite_again(session, actor.tenant_id, membership_id)
+                stylist_id = repository.stylist_of_membership(
+                    session, actor.tenant_id, membership_id
+                )
+            else:
+                raise AppError(409, message="This person is already one of your stylists")
+            if stylist_id is None:
+                stylist_id = repository.add_stylist(
+                    session, actor.tenant_id, membership_id=membership_id, **values
+                )
+            else:
+                repository.update_stylist(
+                    session, actor.tenant_id, stylist_id, active=True, **values
+                )
             if branch_id:
                 repository.set_branch(session, actor.tenant_id, stylist_id, branch_id)
             if own:
@@ -79,7 +93,8 @@ class StylistService:
                     tenant_id=actor.tenant_id,
                 )
                 switch_role(session, actor.db.role)
-            actor.audit(session, "stylist.added", "stylist", stylist_id)
+            action = "stylist.added" if held is None else "stylist.invited_again"
+            actor.audit(session, action, "stylist", stylist_id)
             return self._one(session, actor, stylist_id)
 
     def update(self, actor: Actor, stylist_id: UUID, changes: StylistChanges) -> ModuleData:
@@ -90,7 +105,7 @@ class StylistService:
             if stored is None:
                 raise AppError(404)
             if "email" in given:
-                current = self._emails.find(session, [stored.membership_id])
+                current = repository.emails(session, [stored.membership_id])
                 if given["email"] != current.get(stored.membership_id, "").lower():
                     raise AppError(
                         422,
@@ -119,7 +134,7 @@ class StylistService:
 
     def _rows(self, session: Session, actor: Actor, found) -> list[Row]:
         names = repository.branch_names(session, actor.tenant_id, [s.id for s in found])
-        emails = self._emails.find(session, [s.membership_id for s in found])
+        emails = repository.emails(session, [s.membership_id for s in found])
         return [
             Row(
                 id=str(s.id),
@@ -141,7 +156,7 @@ class StylistService:
 
 
 def _profile(session: Session, actor: Actor) -> ModuleData:
-    own = repository.stylist(session, actor.tenant_id, actor.principal.stylist_id)
+    own = repository.profile(session, actor.tenant_id, actor.principal.stylist_id)
     if own is None:
         raise AppError(404)
     return ModuleData(

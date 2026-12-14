@@ -1,5 +1,7 @@
 """`/api/v1/admin/tenants` (design 7.6 and 8). Admin audience only, checked by the session."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Request
 
 from app.api.access import allow
@@ -10,6 +12,7 @@ from app.core.paging import Page, page
 from app.core.permissions import Role
 from app.core.schemas import Create, ModuleData, Update
 from app.modules.identity.actor import Actor
+from app.modules.identity.schemas import Accepted
 from app.modules.tenants import service
 from app.modules.tenants.schemas import Created, NewTenant, TenantChanges
 
@@ -39,6 +42,18 @@ def create_tenant(
     onboarding: service.Onboarding = Depends(get_onboarding),
 ) -> Created:
     return Created(id=str(onboarding.create_tenant(actor, body.values)))
+
+
+@router.post(
+    "/tenants/{tenant_id}/invite", status_code=202, dependencies=_admin("tenants.write")
+)
+def resend_invitation(
+    tenant_id: UUID,
+    actor: Actor = Depends(get_actor),
+    onboarding: service.Onboarding = Depends(get_onboarding),
+) -> Accepted:
+    onboarding.resend_invitation(actor, tenant_id)
+    return Accepted()
 
 
 @router.patch(

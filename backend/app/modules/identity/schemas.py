@@ -39,6 +39,10 @@ class ResetPasswordRequest(BaseModel):
     )
 
 
+class AcceptInvitationRequest(ResetPasswordRequest):
+    pass
+
+
 class Accepted(BaseModel):
     accepted: bool = True
 

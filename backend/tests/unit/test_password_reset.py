@@ -57,11 +57,11 @@ def world(monkeypatch):
     return state
 
 
-def make(app, *, tokens=None, limiter=None, wired=True):
+def make(app, *, tokens=None, limiter=None):
     database = Database()
     tokens = tokens or Tokens(SimpleNamespace(user_id=USER, membership_id=None))
     limiter = limiter or Limiter()
-    service = PasswordReset(database, limiter, tokens if wired else None)
+    service = PasswordReset(database, limiter, tokens)
     app.state.services = Services(app.state.settings, password_reset=service)
     return SimpleNamespace(
         client=TestClient(app), database=database, tokens=tokens, limiter=limiter
@@ -174,13 +174,3 @@ def test_a_bad_password_is_an_ordinary_422_and_does_not_touch_the_link(app, worl
     assert response.json()["error"]["code"] == "validation_error"
     assert password not in response.text
     assert under_test.tokens.consumed_with == []
-
-
-@pytest.mark.parametrize(
-    ("path", "body"),
-    [(FORGOT, {"email": "a@example.test"}), (RESET, {"token": "t", "password": PASSWORD})],
-)
-def test_until_token_storage_is_wired_both_routes_are_unavailable(app, world, path, body):
-    under_test = make(app, wired=False)
-    assert under_test.client.post(path, json=body).status_code == 503
-    assert under_test.database.opened == []

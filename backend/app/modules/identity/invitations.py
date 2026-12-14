@@ -1,31 +1,32 @@
-"""Accounts for invited people and the invitation email (design 4.4).
+"""Invitations: the account, the email and acceptance (design 4.4, EM-05).
 
-Used by salon onboarding and by the owner's Stylists screen. Accepting and resending are
-EM-05. All calls run in a `salon_auth` transaction of the caller.
+`Invitations` is used by salon onboarding and by the owner's Stylists screen, inside a
+`salon_auth` transaction of the caller. `InvitationAcceptance` is the public route.
 """
 
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.caller import Caller
 from app.core.errors import AppError
+from app.core.rate_limit import ACCEPT_IP, RateLimiter
+from app.core.security import hash_password, hash_token
+from app.db.audit import record_event
 from app.db.identity import is_platform_admin
 from app.db.models.identity import TokenKind
 from app.db.models.messaging import EmailKind
 from app.db.outbox import enqueue_email
+from app.db.roles import DbRole
+from app.db.session import Database
 from app.modules.identity import repository
+from app.modules.identity.password_reset import invalid_link
 from app.modules.identity.token_store import TokenStore
 
 
 class Invitations:
-    def __init__(self, tokens: TokenStore | None) -> None:
+    def __init__(self, tokens: TokenStore) -> None:
         self._tokens = tokens
-
-    def require_available(self) -> TokenStore:
-        """503 until token storage is wired, so that nobody is added without a link."""
-        if self._tokens is None:
-            raise AppError(503)
-        return self._tokens
 
     def account_for(self, session: Session, *, email: str, name: str) -> UUID | None:
         """The account with that email, created if there is none. An existing account keeps
@@ -40,7 +41,10 @@ class Invitations:
         self, session: Session, *, user_id: UUID, membership_id: UUID, tenant_id: UUID
     ) -> None:
         """Queue a new link; an earlier unused one stops working."""
-        token_id = self.require_available().issue_token(
+        # The database refuses a token for a Super Admin, so ask before issuing.
+        if is_platform_admin(session, user_id):
+            raise AppError(422, message="This email address cannot be invited")
+        token_id = self._tokens.issue_token(
             session, user_id=user_id, kind=TokenKind.INVITATION, membership_id=membership_id
         )
         enqueue_email(
@@ -51,3 +55,48 @@ class Invitations:
             tenant_id=tenant_id,
             token_id=token_id,
         )
+
+
+class InvitationAcceptance:
+    def __init__(self, database: Database, limiter: RateLimiter, tokens: TokenStore) -> None:
+        self._database = database
+        self._limiter = limiter
+        self._tokens = tokens
+
+    def accept(self, token: str, password: str, caller: Caller) -> None:
+        """Activate the membership, set the password, verify the email and end every
+        session, all or nothing. A refused link stays unused.
+        """
+        if caller.client_ip:
+            self._limiter.count([(ACCEPT_IP, caller.client_ip)])
+        try:
+            password_hash = hash_password(password)  # outside the transaction: Argon2 is slow
+        except UnicodeEncodeError:
+            raise AppError(422) from None
+        try:
+            digest = hash_token(token)
+        except UnicodeEncodeError:
+            raise invalid_link() from None
+
+        # SQLSTATE 23P01 (active at another business) rolls back and is answered 409.
+        with self._database.transaction(DbRole.AUTH) as session:
+            accepted = self._tokens.accept_invitation(session, token_hash=digest)
+            if accepted is None:
+                raise invalid_link()
+            user_id, membership_id = accepted
+            if is_platform_admin(session, user_id):
+                raise invalid_link()  # raising rolls the acceptance back
+            repository.replace_password(session, user_id, password_hash)
+            repository.mark_email_verified(session, user_id)
+            repository.activate_account(session, user_id)
+            repository.revoke_all_sessions(session, user_id)
+            record_event(
+                session,
+                action="auth.invitation_accepted",
+                entity_type="membership",
+                entity_id=membership_id,
+                tenant_id=repository.membership_tenant(session, membership_id),
+                actor_user_id=user_id,
+                request_id=caller.request_id,
+                source_ip=caller.source_ip,
+            )

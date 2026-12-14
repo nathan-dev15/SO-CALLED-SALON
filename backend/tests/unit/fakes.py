@@ -50,10 +50,11 @@ class Limiter:
 class Tokens:
     """In place of `app.db.tokens`."""
 
-    def __init__(self, consumed=None):
+    def __init__(self, consumed=None, accepted=None):
         self.issued: list[dict] = []
         self.consumed_with: list[dict] = []
         self.consumed = consumed
+        self.accepted = accepted  # a pair, None, or an exception to raise
 
     def issue_token(self, session, **arguments):
         token_id = uuid4()
@@ -63,6 +64,12 @@ class Tokens:
     def consume_token(self, session, **arguments):
         self.consumed_with.append(arguments)
         return self.consumed
+
+    def accept_invitation(self, session, *, token_hash):
+        self.consumed_with.append({"token_hash": token_hash, "db_role": session.role})
+        if isinstance(self.accepted, Exception):
+            raise self.accepted
+        return self.accepted
 
 
 class AuditedActor(Actor):

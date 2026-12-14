@@ -1,6 +1,6 @@
 """Catalogue and public endpoints over real roles, grants and row security (S3-BE-01).
 
-Not covered here: inviting and salon creation, which need migration 0005 and `app.db.tokens`.
+Invitations and salon creation are in `test_invitations.py`.
 """
 
 from uuid import uuid4
@@ -97,6 +97,8 @@ def test_the_owner_lists_stylists_and_the_stylist_edits_their_profile(client, tw
         headers=stylist,
     )
     assert changed.status_code == 200, changed.text
+    [profile] = client.get("/api/v1/stylist/profile", headers=stylist).json()["rows"]
+    assert profile["values"] == {"name": "Asha", "phone": "98"}
 
     [row] = client.get(f"{PARTNER}/stylists", headers=owner).json()["rows"]
     assert row["values"]["name"] == "Asha"

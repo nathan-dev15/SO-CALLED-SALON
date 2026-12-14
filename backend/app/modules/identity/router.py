@@ -1,4 +1,4 @@
-"""Sign-in, sign-out, session (design 7.1) and password reset (design 8)."""
+"""Sign-in, sign-out, session (design 7.1), password reset and invitations (design 8)."""
 
 from fastapi import APIRouter, Depends, Request, Response
 
@@ -7,9 +7,11 @@ from app.api.services import get_caller, get_identity, get_services
 from app.core.caller import Caller
 from app.core.errors import AppError
 from app.core.permissions import ROLE_PERMISSIONS, Role
+from app.modules.identity.invitations import InvitationAcceptance
 from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.principal import Principal
 from app.modules.identity.schemas import (
+    AcceptInvitationRequest,
     Accepted,
     ForgotPasswordRequest,
     LoginRequest,
@@ -70,6 +72,23 @@ def reset_password(
     resets: PasswordReset = Depends(get_password_reset),
 ) -> Response:
     resets.reset(body.token, body.password, caller)
+    return Response(status_code=204)
+
+
+def get_acceptance(request: Request) -> InvitationAcceptance:
+    services = get_services(request)
+    if services is None or services.acceptance is None:
+        raise AppError(503)
+    return services.acceptance
+
+
+@router.post("/auth/invitations/accept", status_code=204, dependencies=[Depends(public)])
+def accept_invitation(
+    body: AcceptInvitationRequest,
+    caller: Caller = Depends(get_caller),
+    acceptance: InvitationAcceptance = Depends(get_acceptance),
+) -> Response:
+    acceptance.accept(body.token, body.password, caller)
     return Response(status_code=204)
 
 
