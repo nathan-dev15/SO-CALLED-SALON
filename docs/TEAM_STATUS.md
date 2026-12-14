@@ -1,5 +1,7 @@
 # Team status
 
+On 2026-12-14, Arjun resumed the Sprint 3 trial in Codex. Meera and Ananya completed the two D-017 frontend workstreams from the existing Claude edits. A read-only backend review and the executed checks are in the [Sprint 3 handoff](sprints/sprint-03/CONTINUATION.md). Divya and Rahul are waiting for the completed sprint handover.
+
 Updated 2026-12-13. No teammate has been started yet; no developer work exists to report.
 
 | Member | State | Next task | Waiting for |

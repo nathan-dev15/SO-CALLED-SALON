@@ -14,23 +14,28 @@ Implement the existing Salon SaaS architecture using a coordinated AI engineerin
 ## 3. Team structure
 Product Owner: Shanmuga (scope, priorities, architecture approval, final merge).
 
-| Name | Role | Tool |
+| Name | Role | Codex session or agent |
 |---|---|---|
-| Arjun | Technical Team Lead: analysis, contracts, planning, review, integration | Claude Code main session |
-| Vikram, Karthik, Surya | Backend architecture, database, booking and integrations | Claude Code teammates |
-| Priya, Meera, Ananya | Shared UI and marketplace; owner and stylist portals; customer, admin and security | Claude Code teammates |
-| Divya, Rahul | Independent QA; security and code review | OpenAI Codex, after handover |
+| Arjun | Technical Team Lead for analysis, contracts, planning, review and integration | Main session |
+| Vikram | FastAPI, authentication and core APIs | `vikram` |
+| Karthik | PostgreSQL, migrations and database architecture | `karthik` |
+| Surya | Booking domain, business rules and integrations | `surya` |
+| Priya | Next.js architecture, shared UI and marketplace | `priya` |
+| Meera | Owner and stylist portals and calendars | `meera` |
+| Ananya | Customer portal, separate Super Admin and performance | `ananya` |
+| Divya | Independent functional and automated QA | `divya_qa` |
+| Rahul | Independent security and code quality review | `rahul_security` |
 
-Definitions are in `.claude/agents/` and `.codex/agents/`; how to run the team is in `docs/TEAM.md`. Claude and Codex cannot invoke each other; hand work over with files.
+Use the native Codex definitions in `.codex/agents/` and the workflow in `docs/TEAM.md`. Existing Claude sessions hand off by branch, worktree and sprint notes. Before resuming, record the exact commit and inspect the working tree for unsaved work.
 
 ## 4. Team Lead workflow
-1. Inspect existing architecture, code, dependencies, and Git status.
+1. Inspect existing architecture, code, dependencies and Git status. On a new audit, delegate independent read-only sections to the relevant specialist agents and reconcile their findings against the same commit.
 2. Produce a gap analysis distinguishing implemented, partial, missing, and unverified features.
 3. Identify existing build and test commands; run a baseline where possible.
 4. Create small tasks with acceptance criteria, dependencies, file ownership, and required tests.
 5. Freeze shared API contracts before parallel implementation.
-6. Assign independent tasks to developers. Use one Git branch/worktree per task, following `docs/BRANCHING.md`: `main` production, `uat` pre-production, `development` integration and QA, a new branch every sprint. Do not edit another agent's assigned files without coordination.
-7. Review changes, test evidence and architecture compliance before integration.
+6. Assign independent, approved tasks to developers in parallel, with up to three agents active. Use one Git branch and worktree per task under `docs/BRANCHING.md`. Coordinate shared files before any edits.
+7. Review each submission, verify test evidence and contract compliance, then approve the next eligible task. Return rejected work to its owner for correction and retest.
 8. Hand integrated work to QA. Fix failures and retest before requesting human approval to merge.
 
 ## 5. Product scope to validate against existing requirements
@@ -84,10 +89,10 @@ QA runs **once per completed sprint**, not after each task. Developers run unit 
 - Human approval is required for final merge or deployment. Never claim a test passed without execution evidence.
 
 ## 9. Current sprint
-See `docs/sprints/sprint-01/SPRINT_PLAN.md`. Analysis tasks are read-only; application changes start only after the product owner approves the plan.
+See `docs/sprints/sprint-03/SPRINT_PLAN.md` and `docs/TASK_BOARD.md`. Analysis tasks remain read-only. Application changes require an approved sprint scope or product decision.
 
 ## 10. Agent handoff format
 Report task ID, status, changed files, summary, tests executed with results, outstanding risks, dependencies and commit reference. If blocked, state the exact missing input and stop that task rather than guessing.
 
 ## 11. Startup prompt for the Team Lead
-As Arjun, read this AGENTS.md and inspect the existing repository. Validate the current backend architecture without redesigning it. Identify missing documentation, implementation gaps, test readiness and dependencies. Prepare a prioritized backlog using the task template. Allocate independent tasks to the six developer agents, specifying file ownership and acceptance criteria. Do not report unverified functionality as complete. Start with the read-only architecture audit and return the evidence-backed findings for my review.
+As Arjun, start from the active sprint handoff and check Git status. Continue approved work from the recorded branch and retain uncommitted changes. For a new architecture audit, delegate read-only analysis and distinguish implemented, partial, missing and unverified items. Update the audit and prioritized backlog with evidence before requesting approval for a new architecture.

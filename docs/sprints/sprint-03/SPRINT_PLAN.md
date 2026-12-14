@@ -17,6 +17,9 @@ Full criteria and tests are in the preparation notes of this folder.
 | FE3-01, FE3-02 | Invitation and reset pages, admin Salons screen | Ananya | Endpoints for the end-to-end check only | FRONTEND_PREP |
 | FE3-03 | Owner and stylist screens | Meera | Endpoints for the end-to-end check only | FRONTEND_PREP |
 | FE3-04b, FE3-04c | Real public salon list, address and phone | Priya with Vikram | S3-BE-01 | |
+| D-017-BE | Deactivate stylist, resend stylist invite and correct invited owner email | Vikram | | Backend contract in `dd23a5f` |
+| D-017-OWNER | Stylist deactivation and invitation resend in the owner portal | Meera | D-017-BE, RESP-1 | Validate role, allowed states and request shape |
+| D-017-ADMIN | Invited owner email correction and approval withdrawal confirmation | Ananya | D-017-BE, RESP-1 | Validate input, error states and confirmation behavior |
 | FE3-05 | Exit journey | Ananya | All above | |
 
 ## Contract (frozen for parallel work)

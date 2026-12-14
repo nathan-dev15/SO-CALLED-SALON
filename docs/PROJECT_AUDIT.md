@@ -1,5 +1,7 @@
 # SO-CALLED SALON: Project Audit
 
+The sections below record the Phase 0 snapshot. See the [Sprint 3 read-only reassessment](sprints/sprint-03/CONTINUATION.md#read-only-reassessment) for the replacement backend now present in the integration trial and the gaps still open.
+
 Audit date: 2026-12-13. No application source was changed.
 
 **Update, same day:** the frontend was moved under `frontend/` ([section 16](#16-restructuring-record-task-01)) and the backend search and gap analysis were added ([section 17](#17-backend-verification-and-gap-analysis)). Paths such as `apps/web` and `packages/ui` in sections 1 to 15 are now under `frontend/`.
