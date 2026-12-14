@@ -37,3 +37,33 @@ describe('public pages with one bad record', () => {
     expect(screen.getByRole('link', {name: 'Book appointment'})).toHaveAttribute('href', '/book/salon-1');
   });
 });
+
+describe('public salon contact details', () => {
+  const renderSalon = async (details: {address?: unknown; phone?: unknown}) => {
+    vi.stubEnv('MARKETPLACE_DEMO', 'false');
+    stubBackend({API_MARKETPLACE_PATH: {body: [{...salon, ...details}]}});
+    render(await SalonPage({params: Promise.resolve({id: salon.id})}));
+  };
+
+  it('shows the address and a callable phone number alongside the existing location', async () => {
+    await renderSalon({address: '1 Main Road', phone: '+91 (44) 1234-5678'});
+    expect(screen.getByText('Adyar, Chennai')).toBeInTheDocument();
+    expect(screen.getByText('Address')).toBeInTheDocument();
+    expect(screen.getByText('1 Main Road')).toBeInTheDocument();
+    expect(screen.getByText('Phone')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: '+91 (44) 1234-5678'})).toHaveAttribute('href', 'tel:+914412345678');
+  });
+
+  it.each([{}, {address: ' ', phone: '\t'}, {address: null, phone: 12345}])('hides unavailable contact details (%j)', async details => {
+    await renderSalon(details);
+    expect(screen.getByRole('heading', {name: salon.name})).toBeInTheDocument();
+    expect(screen.queryByText('Address')).not.toBeInTheDocument();
+    expect(screen.queryByText('Phone')).not.toBeInTheDocument();
+  });
+
+  it('displays phone text with extension information without creating a dial link', async () => {
+    await renderSalon({phone: '555-0100 ext. 2'});
+    expect(screen.getByText('555-0100 ext. 2')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: '555-0100 ext. 2'})).not.toBeInTheDocument();
+  });
+});

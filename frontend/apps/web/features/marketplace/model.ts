@@ -1,7 +1,18 @@
 import {z} from 'zod';
 export const categories=['Hair','Skin','Nails','Spa','Grooming'] as const;
 export const stylistSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]+$/),name:z.string(),specialty:z.string(),bio:z.string()});
-export const salonSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]+$/),name:z.string(),city:z.string(),area:z.string(),description:z.string(),rating:z.number().min(0).max(5).nullable(),services:z.array(z.object({id:z.string(),name:z.string(),category:z.enum(categories),price:z.number().nonnegative(),minutes:z.number().positive()})),stylists:z.array(stylistSchema)});
+export const salonSchema=z.object({
+  id:z.string().regex(/^[a-zA-Z0-9_-]+$/),
+  name:z.string(),
+  city:z.string(),
+  area:z.string(),
+  description:z.string(),
+  address:z.string().trim().optional().catch(undefined),
+  phone:z.string().trim().optional().catch(undefined),
+  rating:z.number().min(0).max(5).nullable(),
+  services:z.array(z.object({id:z.string(),name:z.string(),category:z.enum(categories),price:z.number().nonnegative(),minutes:z.number().positive()})),
+  stylists:z.array(stylistSchema),
+});
 export type Salon=z.infer<typeof salonSchema>;
 export type Filters={q:string;city:string;category:string;sort:string};
 /** "Area, City", leaving out whichever is empty. */
