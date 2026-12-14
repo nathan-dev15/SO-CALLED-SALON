@@ -21,7 +21,27 @@ test('the Super Admin creates a salon, then approves it and withdraws the approv
   await salon.getByRole('button', {name: 'Approve'}).click();
   await expect(salon.getByText('Salon approved.')).toBeVisible();
   await salon.getByRole('button', {name: 'Withdraw approval'}).click();
+  await salon.getByRole('button', {name: 'Cancel'}).click();
+  await expect(salon.getByText('Approved', {exact: true})).toBeVisible();
+  await salon.getByRole('button', {name: 'Withdraw approval'}).click();
+  await salon.getByRole('button', {name: 'Yes, withdraw'}).click();
   await expect(salon).toContainText('Waiting for approval');
+
+  await salon.getByText('Edit details').click();
+  const change = salon.getByRole('form', {name: `Change owner email for ${name}`});
+  const ownerEmail = change.getByLabel('Owner email');
+  await ownerEmail.fill('admin@example.test');
+  await change.getByRole('button', {name: 'Change email'}).click();
+  await expect(change.getByRole('status')).toHaveText('This email address cannot be used for a salon owner.');
+  await expect(ownerEmail).toHaveValue('admin@example.test');
+  await expect(salon.getByText(`Test Owner (${values['Owner email']})`, {exact: true})).toBeVisible();
+
+  const correctedEmail = `changed-${id}@example.test`;
+  await ownerEmail.fill(correctedEmail);
+  await change.getByRole('button', {name: 'Change email'}).click();
+  await expect(change.getByRole('status')).toHaveText('Owner email saved.');
+  await expect(salon.getByText(`Test Owner (${correctedEmail})`, {exact: true})).toBeVisible();
+  values['Owner email'] = correctedEmail;
 
   // The same owner email again: the values stay in the form.
   for (const [label, value] of Object.entries(values)) await add.getByLabel(label).fill(value);

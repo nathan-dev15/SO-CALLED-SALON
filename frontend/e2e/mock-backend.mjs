@@ -50,8 +50,14 @@ function tenantRoutes(method, path, body) {
   }
   const tenant = tenants.find((item) => item.id === body?.id);
   if (!tenant) return [404, {}];
+  const email = body.values.owner_email;
+  if (email && email !== tenant.values.owner_email) {
+    if (tenant.values.owner_status === 'active') return [409, {}];
+    if (roles[email] === 'SUPER_ADMIN') return [422, {}];
+    if (tenants.some((item) => item !== tenant && item.values.owner_email === email)) return [409, {}];
+  }
   Object.assign(tenant.values, body.values);
-  return [200, {}];
+  return [200, {rows: [tenant]}];
 }
 
 /** Long values, among them unbroken ones, as real salons and people can have. */

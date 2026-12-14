@@ -1,10 +1,10 @@
-import {render, screen, within} from '@testing-library/react';
+import {fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {createSalon, resendInvitation, setApproval, updateSalon} from './actions';
+import {changeOwnerEmail, createSalon, resendInvitation, setApproval, updateSalon} from './actions';
 import {Salons} from './salons';
 
-vi.mock('./actions', () => ({createSalon: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), resendInvitation: vi.fn()}));
+vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), createSalon: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), resendInvitation: vi.fn()}));
 
 const row = (id: string, name: string, status: string, ownerStatus: string) => ({
   id,
@@ -21,7 +21,7 @@ const fillAndCreate = async () => {
 };
 
 beforeEach(() => {
-  for (const action of [createSalon, updateSalon, setApproval, resendInvitation]) {
+  for (const action of [changeOwnerEmail, createSalon, updateSalon, setApproval, resendInvitation]) {
     vi.mocked(action as typeof setApproval).mockResolvedValue({ok: true, message: 'Done.'});
   }
 });
@@ -83,11 +83,58 @@ describe('salons screen', () => {
     expect(vi.mocked(updateSalon).mock.lastCall![0]).toBe('one');
   });
 
+  it('asks before withdrawing approval, and Cancel changes nothing', async () => {
+    render(<Salons rows={rows} canWrite />);
+    await userEvent.click(salon('Ivory Spa').getByRole('button', {name: 'Withdraw approval'}));
+    expect(salon('Ivory Spa').getByText(/The public will no longer see this salon/)).toBeInTheDocument();
+    expect(salon('Ivory Spa').getByRole('button', {name: 'Cancel'})).toHaveFocus();
+    expect(setApproval).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Enter}');
+    expect(salon('Ivory Spa').getByRole('button', {name: 'Withdraw approval'})).toHaveFocus();
+    expect(salon('Ivory Spa').queryByRole('button', {name: 'Yes, withdraw'})).not.toBeInTheDocument();
+    expect(setApproval).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reply on screen when the salon changes state', async () => {
+    vi.mocked(setApproval).mockResolvedValue({ok: true, message: 'Salon approved.'});
+    const {rerender} = render(<Salons rows={rows} canWrite />);
+    await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Approve'}));
+    await screen.findByText('Salon approved.');
+    rerender(<Salons rows={[row('one', 'Lime Studio', 'approved', 'invited'), rows[1]]} canWrite />);
+    expect(salon('Lime Studio').getByText('Salon approved.')).toBeInTheDocument();
+    expect(salon('Lime Studio').getByRole('button', {name: 'Withdraw approval'})).toBeInTheDocument();
+  });
+
+  it('offers to change the owner email only before the invitation is accepted', () => {
+    render(<Salons rows={rows} canWrite />);
+    expect(salon('Lime Studio').getByRole('form', {name: 'Change owner email for Lime Studio', hidden: true})).toBeInTheDocument();
+    expect(salon('Ivory Spa').queryByRole('form', {name: /Change owner email/, hidden: true})).not.toBeInTheDocument();
+  });
+
+  it('sends the new owner email, and keeps it when the change is refused', async () => {
+    const refusal = 'This email address cannot be used for a salon owner.';
+    vi.mocked(changeOwnerEmail).mockResolvedValue({ok: false, message: refusal});
+    render(<Salons rows={rows} canWrite />);
+    await userEvent.click(salon('Lime Studio').getByText('Edit details'));
+    const form = within(salon('Lime Studio').getByRole('form', {name: 'Change owner email for Lime Studio'}));
+    expect(form.getByText(/replaces the previous invitation/)).toBeInTheDocument();
+    expect(form.getByLabelText('Owner email')).toHaveValue('one@example.test');
+
+    fireEvent.change(form.getByLabelText('Owner email'), {target: {value: 'right@example.test'}});
+    await userEvent.click(form.getByRole('button', {name: 'Change email'}));
+    await screen.findByText(refusal);
+    expect(form.getByLabelText('Owner email')).toHaveValue('right@example.test');
+    const [id, , data] = vi.mocked(changeOwnerEmail).mock.lastCall!;
+    expect([id, Object.fromEntries(data)]).toEqual(['one', {owner_email: 'right@example.test'}]);
+  });
+
   it('approves, withdraws and resends the salon that was clicked', async () => {
     render(<Salons rows={rows} canWrite />);
     await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Approve'}));
     expect(vi.mocked(setApproval).mock.lastCall!.slice(0, 2)).toEqual(['one', true]);
     await userEvent.click(salon('Ivory Spa').getByRole('button', {name: 'Withdraw approval'}));
+    await userEvent.click(salon('Ivory Spa').getByRole('button', {name: 'Yes, withdraw'}));
     await vi.waitFor(() => expect(vi.mocked(setApproval).mock.lastCall!.slice(0, 2)).toEqual(['two', false]));
     await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Resend invitation'}));
     await vi.waitFor(() => expect(vi.mocked(resendInvitation).mock.lastCall![0]).toBe('one'));

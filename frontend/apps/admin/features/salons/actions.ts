@@ -15,6 +15,7 @@ const text = z.string().trim().min(1).max(200);
 const personOrSalonName = text.max(120);
 const createInput = z.object({name: personOrSalonName, owner_name: personOrSalonName, owner_email: z.email().max(254), city: text, area: text});
 const editInput = createInput.pick({name: true, city: true, area: true});
+const ownerEmailInput = z.object({owner_email: z.string().trim().toLowerCase().pipe(createInput.shape.owner_email)});
 const salonId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 const failed = (message: string): SalonResult => ({ok: false, message});
@@ -26,9 +27,9 @@ async function writerToken() {
   return token;
 }
 
-type Write = {method: 'POST' | 'PATCH'; body?: object; suffix?: string; saved: string; conflict: string};
+type Write = {method: 'POST' | 'PATCH'; body?: object; suffix?: string; saved: string; conflict: string; refused?: string};
 
-async function write(token: string, {method, body, suffix, saved, conflict}: Write): Promise<SalonResult> {
+async function write(token: string, {method, body, suffix, saved, conflict, refused = 'The backend refused these values. Check each field.'}: Write): Promise<SalonResult> {
   let status: number;
   try {
     const response = await backend(
@@ -47,7 +48,7 @@ async function write(token: string, {method, body, suffix, saved, conflict}: Wri
   }
   if (status === 404) return failed('This salon was not found. Reload the page.');
   if (status === 409) return failed(conflict);
-  if (status === 422) return failed('The backend refused these values. Check each field.');
+  if (status === 422) return failed(refused);
   if (status === 429) return failed('Too many requests. Wait a few minutes and try again.');
   return failed('Service unavailable. Try again.');
 }
@@ -78,6 +79,21 @@ export async function updateSalon(id: string, _previous: SalonResult, form: Form
     body: {id, values: values.data},
     saved: 'Saved.',
     conflict: 'Another salon already has these details.',
+  });
+}
+
+// Only while the owner has not accepted the invitation (D-017); the backend enforces that.
+export async function changeOwnerEmail(id: string, _previous: SalonResult, form: FormData): Promise<SalonResult> {
+  const token = await writerToken();
+  if (!salonId.safeParse(id).success || !(form instanceof FormData)) return failed('Invalid request.');
+  const values = ownerEmailInput.safeParse(Object.fromEntries(form));
+  if (!values.success) return invalidInput(values.error);
+  return write(token, {
+    method: 'PATCH',
+    body: {id, values: values.data},
+    saved: 'Owner email saved.',
+    conflict: 'The owner has already accepted, or this email address already owns or works at a business.',
+    refused: 'This email address cannot be used for a salon owner.',
   });
 }
 
