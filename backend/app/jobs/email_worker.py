@@ -1,0 +1,168 @@
+"""Sends the queued account emails: `python -m app.jobs.email_worker`.
+
+For each row: claim it and store the hash of a new link token (committed), send outside any
+transaction, then record the result. A worker that dies after sending sends again with a new
+token, so only the newest email's link works. Logs carry the row id, kind, attempt and result,
+never an address, token, link or body.
+
+Not connected to the database yet: see `build_outbox`.
+"""
+
+import logging
+import signal
+import sys
+import threading
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+
+from app.core.config import ConfigurationError
+from app.core.logging import configure_logging
+from app.core.security import hash_token, new_token
+from app.db.envfile import load_env
+from app.db.models.messaging import MAX_ATTEMPTS, EmailKind
+from app.integrations.mail import templates
+from app.integrations.mail.sender import EmailSender, OutgoingEmail, SendError
+from app.jobs.outbox import ClaimedEmail, Outbox, Outcome
+from app.jobs.settings import WorkerSettings, build_sender
+
+LINK_LIFETIMES: Mapping[str, timedelta] = {
+    EmailKind.INVITATION: timedelta(hours=72),
+    EmailKind.PASSWORD_RESET: timedelta(minutes=30),
+}
+# The wait after attempts 1 to 4. A failed fifth attempt is final.
+RETRY_DELAYS = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 60))
+# How long a claimed row is hidden from other workers: well above the time one send can take.
+LEASE = timedelta(minutes=5)
+POLL_SECONDS = 5.0
+NO_LONGER_WANTED = ("disabled", "anonymised")
+
+logger = logging.getLogger("app.jobs.email_worker")
+
+
+class EmailWorker:
+    def __init__(
+        self,
+        outbox: Outbox,
+        sender: EmailSender,
+        web_base_url: str,
+        *,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        token_factory: Callable[[], str] = new_token,
+    ) -> None:
+        self._outbox = outbox
+        self._sender = sender
+        self._web_base_url = web_base_url
+        self._clock = clock
+        self._token_factory = token_factory
+
+    def run_once(self) -> bool:
+        """Handle one due row. False when there is none."""
+        # Made before the claim so that the claim can store its hash. Unused if not needed.
+        token = self._token_factory()
+        email = self._outbox.claim(
+            token_hash=hash_token(token), lifetimes=LINK_LIFETIMES, lease=LEASE
+        )
+        if email is None:
+            return False
+        outcome, reason = self._deliver(email, token)
+        next_attempt_at = None
+        if outcome == "retry":
+            next_attempt_at = self._clock() + RETRY_DELAYS[email.attempt - 1]
+        logger.log(
+            logging.WARNING if outcome in ("retry", "failed") else logging.INFO,
+            "email %s kind=%s attempt=%d result=%s reason=%s",
+            email.email_id,
+            email.kind,
+            email.attempt,
+            outcome,
+            reason,
+        )
+        self._outbox.record(
+            email_id=email.email_id, outcome=outcome, next_attempt_at=next_attempt_at
+        )
+        return True
+
+    def run(self, stop: threading.Event, poll_seconds: float = POLL_SECONDS) -> None:
+        """Work until `stop` is set, waiting only when nothing is due or something failed."""
+        while not stop.is_set():
+            try:
+                worked = self.run_once()
+            except Exception as error:
+                # The type only: a database error message can carry values.
+                logger.error("email worker cycle failed: %s", type(error).__name__)
+                worked = False
+            if not worked:
+                stop.wait(poll_seconds)
+
+    def _deliver(self, email: ClaimedEmail, token: str) -> tuple[Outcome, str]:
+        if email.kind not in LINK_LIFETIMES:
+            return "failed", "unsupported_kind"
+        if email.token_used:
+            return "skipped", "token_used"
+        if email.recipient is None or email.recipient_status in NO_LONGER_WANTED:
+            return "skipped", "recipient_unavailable"
+        if email.attempt > MAX_ATTEMPTS:
+            return "failed", "attempts_exhausted"
+        try:
+            self._sender.send(self._render(email, email.recipient, token))
+        except SendError as error:
+            return self._after_error(email, error.reason, permanent=error.permanent)
+        except Exception as error:
+            return self._after_error(email, type(error).__name__, permanent=False)
+        return "sent", "accepted"
+
+    def _after_error(
+        self, email: ClaimedEmail, reason: str, *, permanent: bool
+    ) -> tuple[Outcome, str]:
+        final = permanent or email.attempt >= MAX_ATTEMPTS
+        return ("failed" if final else "retry"), reason
+
+    def _render(self, email: ClaimedEmail, recipient: str, token: str) -> OutgoingEmail:
+        valid_for = LINK_LIFETIMES[email.kind]
+        if email.kind == EmailKind.INVITATION:
+            return templates.invitation(
+                to=recipient,
+                name=email.recipient_name,
+                salon_name=email.salon_name,
+                url=templates.link(self._web_base_url, templates.INVITATION_PATH, token),
+                valid_for=valid_for,
+            )
+        return templates.password_reset(
+            to=recipient,
+            name=email.recipient_name,
+            url=templates.link(self._web_base_url, templates.PASSWORD_RESET_PATH, token),
+            valid_for=valid_for,
+        )
+
+
+def build_outbox(database_url: str) -> Outbox:
+    """Where the database implementation of `Outbox` is connected once S3-DB-03 is merged."""
+    raise ConfigurationError("The email outbox is not connected to the database yet (S3-DB-03)")
+
+
+def main(
+    env: Mapping[str, str] | None = None,
+    *,
+    outbox_factory: Callable[[str], Outbox] = build_outbox,
+    stop: threading.Event | None = None,
+) -> int:
+    try:
+        settings = WorkerSettings.from_env(load_env() if env is None else env)
+        configure_logging(settings.log_level)
+        outbox = outbox_factory(settings.worker_database_url)
+    except ConfigurationError as error:
+        print(f"email worker: {error}", file=sys.stderr)
+        return 2
+    worker = EmailWorker(outbox, build_sender(settings), settings.web_base_url)
+    if stop is None:
+        stop = threading.Event()
+        for signal_number in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(signal_number, lambda *_: stop.set())
+    logger.info("email worker started")
+    worker.run(stop)
+    logger.info("email worker stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
