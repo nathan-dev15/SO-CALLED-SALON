@@ -15,6 +15,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
+from app.modules.salons import public_router
 
 
 @asynccontextmanager
@@ -49,6 +50,7 @@ def create_app(
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
     app.include_router(identity_router.router)
+    app.include_router(public_router.router)
 
     assert_access_declared(app)  # default deny: refuse to start with an unguarded route
     return app

@@ -21,6 +21,7 @@ from app.core.permissions import Role
 PUBLIC_ROUTES = {
     ("GET", "/health/live"),
     ("GET", "/health/ready"),
+    ("GET", "/public/salons"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/logout"),  # 204 even for a token that is already invalid
 }

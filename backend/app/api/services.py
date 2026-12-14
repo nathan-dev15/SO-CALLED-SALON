@@ -16,6 +16,7 @@ from app.core.secretbox import SecretBox
 from app.db.session import Database, admin_database, api_database
 from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
 from app.modules.identity.service import AdminAccess, IdentityService
+from app.modules.salons.public import PublicListing
 
 CONNECT_TIMEOUT_SECONDS = "5"
 MIN_HMAC_KEY_LENGTH = 32
@@ -30,6 +31,7 @@ class Services:
     admin: Database | None = None
     limiter: RateLimiter | None = None
     identity: IdentityService | None = None
+    listing: PublicListing | None = None
 
     def dispose(self) -> None:
         for database in (self.api, self.admin):
@@ -82,7 +84,14 @@ def build_services(
         )
     directory = memberships or DatabaseMemberships()
     identity = IdentityService(api, limiter, directory, admin_access, clock)
-    return Services(settings, api=api, admin=admin, limiter=limiter, identity=identity)
+    return Services(
+        settings,
+        api=api,
+        admin=admin,
+        limiter=limiter,
+        identity=identity,
+        listing=PublicListing(api, limiter, clock),
+    )
 
 
 def get_services(request: Request) -> Services | None:

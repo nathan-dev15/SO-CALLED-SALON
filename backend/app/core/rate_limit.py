@@ -37,6 +37,9 @@ ADMIN_LOGIN_ACCOUNT = Limit("admin_login.account", 5, _QUARTER_HOUR)
 ACCOUNT_READS = Limit("account.read", 300, 60)
 ACCOUNT_WRITES = Limit("account.write", 60, 60)
 
+# Per client IP, so skipped when the caller passed no trusted address.
+PUBLIC_IP = Limit("public.ip", 120, 60)
+
 
 @dataclass(frozen=True)
 class Counted:
