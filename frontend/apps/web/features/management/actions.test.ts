@@ -244,3 +244,50 @@ describe('message for a refused save', () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
+
+describe('field length limits of the backend', () => {
+  const holiday = {name: 'Pongal', date: '2027-01-15'};
+  const stylist = {name: 'Asha', email: 'asha@example.com'};
+  const email = (length: number) => `${'a'.repeat(60)}@${'b'.repeat(length - 65)}.com`;
+
+  const limited = [
+    ['TENANT_ADMIN', 'salon', salon, 'name', 120],
+    ['TENANT_ADMIN', 'salon', salon, 'phone', 30],
+    ['TENANT_ADMIN', 'branches', salon, 'name', 120],
+    ['TENANT_ADMIN', 'branches', salon, 'phone', 30],
+    ['TENANT_ADMIN', 'services', service, 'name', 120],
+    ['TENANT_ADMIN', 'stylists', stylist, 'name', 120],
+    ['TENANT_ADMIN', 'holidays', holiday, 'name', 120],
+    ['STYLIST', 'profile', profile, 'name', 120],
+    ['STYLIST', 'profile', profile, 'phone', 30],
+  ] as const;
+
+  it.each(limited)('%s %s (case %#) refuses a value over the limit before the backend', async (role, slug, values, field, limit) => {
+    const writes = signInAs(role);
+    const form = formOf({...values, [field]: '1'.repeat(limit + 1)});
+    await expect(call(role, slug, '1', form)).resolves.toBe(`The ${field} can have at most ${limit} characters.`);
+    expect(writes()).toEqual([]);
+  });
+
+  it.each(limited)('%s %s (case %#) sends a value at the limit', async (role, slug, values, field, limit) => {
+    const writes = signInAs(role);
+    // The spaces around it are trimmed, so they do not count.
+    const form = formOf({...values, [field]: ` ${'1'.repeat(limit)} `});
+    await expect(call(role, slug, '1', form)).resolves.toBe('Saved.');
+    expect(writes()[0].body.values[field]).toHaveLength(limit);
+  });
+
+  it('counts an emoji as one character, as the backend does', async () => {
+    signInAs('TENANT_ADMIN');
+    const form = formOf({...service, name: '\u{1F487}'.repeat(120)});
+    await expect(call('TENANT_ADMIN', 'services', '1', form)).resolves.toBe('Saved.');
+  });
+
+  it.each([
+    [254, 'Saved.'],
+    [255, 'The email can have at most 254 characters.'],
+  ])('handles a stylist email of %i characters', async (length, message) => {
+    signInAs('TENANT_ADMIN');
+    await expect(call('TENANT_ADMIN', 'stylists', '1', formOf({...stylist, email: email(length)}))).resolves.toBe(message);
+  });
+});

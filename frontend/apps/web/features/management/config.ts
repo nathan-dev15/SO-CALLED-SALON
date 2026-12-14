@@ -15,7 +15,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "address",
@@ -23,7 +24,8 @@ export const modules = {
         },
         {
           "name": "phone",
-          "type": "text"
+          "type": "text",
+          "maxLength": 30
         }
       ],
       "editable": true,
@@ -37,7 +39,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "address",
@@ -45,7 +48,8 @@ export const modules = {
         },
         {
           "name": "phone",
-          "type": "text"
+          "type": "text",
+          "maxLength": 30
         }
       ],
       "editable": true,
@@ -76,7 +80,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "price",
@@ -102,11 +107,13 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "email",
-          "type": "email"
+          "type": "email",
+          "maxLength": 254
         }
       ],
       "editable": true,
@@ -141,7 +148,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "date",
@@ -246,11 +254,13 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "phone",
-          "type": "text"
+          "type": "text",
+          "maxLength": 30
         }
       ],
       "editable": true,
@@ -261,7 +271,8 @@ export const modules = {
     }
   }
 } as const;
-type Column={name:string;type:string;options?:readonly string[]};
+/** `maxLength` is the backend's limit, counted in characters after trimming. */
+type Column={name:string;type:string;options?:readonly string[];maxLength?:number};
 /** `columns` names the values a read-only screen must receive; editable screens use `fields`. */
 export type Module={label:string;fields:readonly Column[];columns?:readonly Column[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
 // Screens whose endpoints exist (Phase 3). The others are neither linked nor served until their phase.
