@@ -5,6 +5,9 @@ export const MOCK_URL = 'http://localhost:8100';
 export const PASSWORD = 'e2e-password-only';
 export const OTP = '123456';
 export const ADMIN_ENTRY = '0123456789abcdef'.repeat(4);
+/** A link token the mock backend accepts, and one it reports as expired. */
+export const LINK_TOKEN = 'T'.repeat(43);
+export const EXPIRED_LINK_TOKEN = 'E'.repeat(43);
 export const accounts = {
   customer: 'customer@example.test',
   owner: 'owner@example.test',

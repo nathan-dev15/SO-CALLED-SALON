@@ -27,6 +27,28 @@ const salons = [
   {id: 'e2e-spa', name: 'Ivory Test Spa', city: 'Thanjavur', area: 'Central', description: 'Second test salon.', rating: null, services: [{id: 'svc-spa', name: 'Massage', category: 'Spa', price: 1200, minutes: 60}], stylists: []},
 ];
 
+/** Salons seen by the Super Admin. Tests add their own, under unique names. */
+const tenants = [];
+
+function tenantRoutes(method, path, body) {
+  if (method === 'GET') return [200, {rows: tenants}];
+  if (method === 'POST' && path.endsWith('/invite')) {
+    const tenant = tenants.find((item) => path === `/api/v1/admin/tenants/${item.id}/invite`);
+    if (!tenant) return [404, {}];
+    return tenant.values.owner_status === 'active' ? [409, {}] : [202, {}];
+  }
+  if (method === 'POST') {
+    if (tenants.some((item) => item.values.owner_email === body.values.owner_email)) return [409, {}];
+    const tenant = {id: randomUUID(), values: {...body.values, status: 'pending', owner_status: 'invited'}};
+    tenants.push(tenant);
+    return [201, {id: tenant.id}];
+  }
+  const tenant = tenants.find((item) => item.id === body?.id);
+  if (!tenant) return [404, {}];
+  Object.assign(tenant.values, body.values);
+  return [200, {}];
+}
+
 const sessions = new Map();
 const stuck = new Set();
 /** Every request received, so a test can prove that a refused action never reached the backend. */
@@ -59,6 +81,12 @@ function handle(method, path, body, token) {
     return [200, {access_token: issued, expires_in: 3600}];
   }
 
+  if (path === '/api/v1/auth/password/forgot') return [202, {accepted: true}];
+  if (path === '/api/v1/auth/password/reset' || path === '/api/v1/auth/invitations/accept') {
+    // LINK_TOKEN in test-data.ts is the only good one.
+    return body?.token === 'T'.repeat(43) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
+  }
+
   const role = sessions.get(token);
   if (!role) return [401, {}];
   if (path === '/api/v1/session') return [200, session(role)];
@@ -77,6 +105,8 @@ function handle(method, path, body, token) {
     if (path.endsWith('/profile')) return [200, {name: 'Test Customer', email: 'customer@example.test', phone: ''}];
     return [404, {}];
   }
+
+  if (role === 'SUPER_ADMIN' && path.startsWith('/api/v1/admin/tenants')) return tenantRoutes(method, path, body);
 
   const area = {TENANT_ADMIN: '/api/v1/partner/', STYLIST: '/api/v1/stylist/', SUPER_ADMIN: '/api/v1/admin/'}[role];
   if (area && path.startsWith(area)) {
