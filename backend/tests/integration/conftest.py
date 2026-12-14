@@ -11,7 +11,9 @@ from dataclasses import dataclass
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
+from app.core import rate_limit
 from app.core.config import Environment, Settings
 from app.core.permissions import Role
 from app.core.security import hash_password
@@ -22,6 +24,8 @@ from tests.db.conftest import Data, _migrated
 
 PASSWORD = "correct horse battery"
 PASSWORD_HASH = hash_password(PASSWORD)
+# 7.5 minutes into a quarter-hour window and half way through a one-minute window.
+RATE_LIMIT_NOW = "TIMESTAMPTZ '2030-01-01 00:07:30+00'"
 
 
 @pytest.fixture(scope="session")
@@ -76,6 +80,21 @@ def memberships(su):
 @pytest.fixture
 def clock():
     return Clock()
+
+
+@pytest.fixture
+def frozen_rate_limit_clock(monkeypatch):
+    """Stops the clock that the rate-limit counters are grouped by.
+
+    The windows are fixed periods of the database clock, so a test that happened to run across
+    a boundary started counting from zero again. Only the time source in the statement is
+    replaced; the limits, the window lengths and the counting are the production ones.
+    """
+    statement = rate_limit._COUNT.text
+    assert "clock_timestamp()" in statement, "the statement no longer reads this clock"
+    monkeypatch.setattr(
+        rate_limit, "_COUNT", text(statement.replace("clock_timestamp()", RATE_LIMIT_NOW))
+    )
 
 
 @pytest.fixture
