@@ -51,6 +51,15 @@ def stylist(session: Session, tenant_id: UUID, stylist_id: UUID) -> Row | None:
     return session.execute(_stylists(tenant_id).where(Stylist.id == stylist_id)).first()
 
 
+def profile(session: Session, tenant_id: UUID, stylist_id: UUID) -> Row | None:
+    """For the stylist's own transaction: `salon_stylist` cannot read memberships."""
+    return session.execute(
+        select(Stylist.id, Stylist.display_name, Stylist.phone).where(
+            Stylist.tenant_id == tenant_id, Stylist.id == stylist_id
+        )
+    ).first()
+
+
 def branch_names(
     session: Session, tenant_id: UUID, stylist_ids: Sequence[UUID]
 ) -> dict[UUID, str]:

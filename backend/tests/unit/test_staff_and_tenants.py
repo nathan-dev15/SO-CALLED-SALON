@@ -100,6 +100,7 @@ def team(monkeypatch, accounts):
     monkeypatch.setattr(repository, "add_invited_membership", add_membership)
     monkeypatch.setattr(repository, "add_stylist", add_stylist)
     monkeypatch.setattr(repository, "stylist", get)
+    monkeypatch.setattr(repository, "profile", lambda s, t, i: stylists.get(i))
     monkeypatch.setattr(
         repository,
         "update_stylist",

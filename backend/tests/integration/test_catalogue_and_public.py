@@ -97,6 +97,8 @@ def test_the_owner_lists_stylists_and_the_stylist_edits_their_profile(client, tw
         headers=stylist,
     )
     assert changed.status_code == 200, changed.text
+    [profile] = client.get("/api/v1/stylist/profile", headers=stylist).json()["rows"]
+    assert profile["values"] == {"name": "Asha", "phone": "98"}
 
     [row] = client.get(f"{PARTNER}/stylists", headers=owner).json()["rows"]
     assert row["values"]["name"] == "Asha"

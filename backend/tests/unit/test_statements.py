@@ -72,6 +72,7 @@ TENANT_SCOPED = [
     lambda s: staff.stylists(s, T, **PAGE),
     lambda s: staff.stylist(s, T, I),
     lambda s: staff.branch_names(s, T, [I]),
+    lambda s: staff.profile(s, T, I),
     lambda s: staff.has_stylist_membership(s, T, I),
     lambda s: staff.add_invited_membership(s, T, I),
     lambda s: staff.activate_membership(s, T, I),

@@ -141,7 +141,7 @@ class StylistService:
 
 
 def _profile(session: Session, actor: Actor) -> ModuleData:
-    own = repository.stylist(session, actor.tenant_id, actor.principal.stylist_id)
+    own = repository.profile(session, actor.tenant_id, actor.principal.stylist_id)
     if own is None:
         raise AppError(404)
     return ModuleData(
