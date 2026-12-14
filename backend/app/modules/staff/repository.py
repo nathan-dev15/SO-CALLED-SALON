@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, delete, insert, select, update
+from sqlalchemy import Row, delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.identity import User
@@ -80,20 +80,31 @@ def branch_names(
     return {row.stylist_id: row.name for row in rows}
 
 
-def has_stylist_membership(session: Session, tenant_id: UUID, user_id: UUID) -> bool:
-    return (
-        session.execute(
-            select(Membership.id).where(
-                Membership.tenant_id == tenant_id,
-                Membership.user_id == user_id,
-                Membership.role == MembershipRole.STYLIST,
-            )
-        ).first()
-        is not None
-    )
+def stylist_membership(session: Session, tenant_id: UUID, user_id: UUID) -> Row | None:
+    """`id` and `status` of the person's stylist membership here, whatever its status."""
+    return session.execute(
+        select(Membership.id, Membership.status).where(
+            Membership.tenant_id == tenant_id,
+            Membership.user_id == user_id,
+            Membership.role == MembershipRole.STYLIST,
+        )
+    ).first()
 
 
-def add_invited_membership(session: Session, tenant_id: UUID, user_id: UUID) -> UUID:
+def stylist_of_membership(
+    session: Session, tenant_id: UUID, membership_id: UUID
+) -> UUID | None:
+    return session.execute(
+        select(Stylist.id).where(
+            Stylist.tenant_id == tenant_id, Stylist.membership_id == membership_id
+        )
+    ).scalar_one_or_none()
+
+
+def add_invited_membership(
+    session: Session, tenant_id: UUID, user_id: UUID, email: str
+) -> UUID:
+    """`email` is what the owner typed; the database lets it be written here only."""
     membership_id = uuid4()
     session.execute(
         insert(Membership.__table__)
@@ -103,10 +114,21 @@ def add_invited_membership(session: Session, tenant_id: UUID, user_id: UUID) -> 
             user_id=user_id,
             role=MembershipRole.STYLIST,
             status=MembershipStatus.INVITED,
+            invited_email=email,
         )
         .inline()
     )
     return membership_id
+
+
+def invite_again(session: Session, tenant_id: UUID, membership_id: UUID) -> None:
+    """A disabled membership goes back to `invited`, to be accepted with a new link."""
+    session.execute(
+        update(Membership)
+        .where(Membership.tenant_id == tenant_id, Membership.id == membership_id)
+        .values(status=MembershipStatus.INVITED)
+        .execution_options(synchronize_session=False)
+    )
 
 
 def activate_membership(session: Session, tenant_id: UUID, membership_id: UUID) -> None:
@@ -149,11 +171,16 @@ def set_branch(session: Session, tenant_id: UUID, stylist_id: UUID, branch_id: U
     )
 
 
-def account_emails(session: Session, membership_ids: Sequence[UUID]) -> dict[UUID, str]:
-    """The account email of each membership the owner may see it for."""
+def emails(session: Session, membership_ids: Sequence[UUID]) -> dict[UUID, str]:
+    """What the owner typed, else the account's address. An account is visible to the owner
+    only after acceptance, so the join must keep memberships without one.
+    """
     rows = session.execute(
-        select(Membership.id, User.email)
-        .join(User, User.id == Membership.user_id)
+        select(
+            Membership.id,
+            func.coalesce(Membership.invited_email, User.email).label("email"),
+        )
+        .outerjoin(User, User.id == Membership.user_id)
         .where(Membership.id.in_(membership_ids))
     ).all()
     return {row.id: row.email or "" for row in rows}

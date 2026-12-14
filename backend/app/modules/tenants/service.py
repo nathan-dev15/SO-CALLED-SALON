@@ -1,10 +1,12 @@
-"""Creating, listing and approving salons (design 8, F4). Resending an invitation is EM-05."""
+"""Creating, listing, approving and inviting salons (design 8, F4)."""
 
 from uuid import UUID
 
 from app.core.errors import AppError
 from app.core.paging import Page
+from app.core.rate_limit import INVITATIONS, RateLimiter
 from app.core.schemas import ModuleData, Row
+from app.db.models.salon import MembershipStatus
 from app.db.roles import DbRole
 from app.db.session import advisory_lock, switch_role
 from app.modules.identity.actor import Actor
@@ -69,12 +71,33 @@ def update_tenant(actor: Actor, tenant_id: UUID, changes: TenantChanges) -> Modu
 
 
 class Onboarding:
-    def __init__(self, invitations: Invitations) -> None:
+    def __init__(self, invitations: Invitations, limiter: RateLimiter) -> None:
         self._invitations = invitations
+        self._limiter = limiter
+
+    def resend_invitation(self, actor: Actor, tenant_id: UUID) -> None:
+        """A new owner link; the earlier one stops working. 409 once accepted."""
+        self._limiter.count([(INVITATIONS, str(tenant_id))])
+        with actor.db.transaction() as session:
+            advisory_lock(session, "catalog", tenant_id)
+            owner = repository.owner_membership(session, tenant_id)
+            if owner is None:
+                raise AppError(404)
+            if owner.accepted_at is not None or owner.status == MembershipStatus.ACTIVE:
+                raise AppError(409, message="The owner has already accepted the invitation")
+            if owner.status == MembershipStatus.DISABLED:
+                repository.invite_owner_again(session, owner.id)
+            switch_role(session, DbRole.AUTH)
+            self._invitations.send(
+                session, user_id=owner.user_id, membership_id=owner.id, tenant_id=tenant_id
+            )
+            switch_role(session, actor.db.role)
+            actor.audit(
+                session, "tenant.invitation_resent", "tenant", tenant_id, tenant_id=tenant_id
+            )
 
     def create_tenant(self, actor: Actor, new: NewTenant) -> UUID:
         """The business, its first branch, the invited owner and the invitation, or nothing."""
-        self._invitations.require_available()
         with actor.db.transaction() as session:
             switch_role(session, DbRole.AUTH)
             user_id = self._invitations.account_for(
@@ -91,7 +114,9 @@ class Onboarding:
             repository.add_primary_branch(
                 session, tenant_id, name=new.name, city=new.city, area=new.area
             )
-            membership_id = repository.add_owner_membership(session, tenant_id, user_id)
+            membership_id = repository.add_owner_membership(
+                session, tenant_id, user_id, new.owner_email
+            )
             switch_role(session, DbRole.AUTH)
             self._invitations.send(
                 session, user_id=user_id, membership_id=membership_id, tenant_id=tenant_id

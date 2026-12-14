@@ -17,11 +17,9 @@ from app.modules.availability import router as availability_router
 from app.modules.catalog import router as catalog_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
-from app.modules.identity.token_store import TokenStore
 from app.modules.salons import public_router
 from app.modules.salons import router as salons_router
 from app.modules.staff import router as staff_router
-from app.modules.staff.emails import StaffEmails
 from app.modules.tenants import router as tenants_router
 
 
@@ -36,8 +34,6 @@ def create_app(
     *,
     memberships: MembershipDirectory | None = None,
     clock: Callable[[], float] = time.time,
-    tokens: TokenStore | None = None,
-    staff_emails: StaffEmails | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     configure_logging(settings.log_level)
@@ -53,9 +49,7 @@ def create_app(
         lifespan=_lifespan,
     )
     app.state.settings = settings
-    app.state.services = build_services(
-        settings, memberships, clock, tokens=tokens, staff_emails=staff_emails
-    )
+    app.state.services = build_services(settings, memberships, clock)
 
     register_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)

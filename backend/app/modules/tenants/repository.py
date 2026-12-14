@@ -74,7 +74,7 @@ def add_primary_branch(session: Session, tenant_id: UUID, **values) -> None:
     )
 
 
-def add_owner_membership(session: Session, tenant_id: UUID, user_id: UUID) -> UUID:
+def add_owner_membership(session: Session, tenant_id: UUID, user_id: UUID, email: str) -> UUID:
     membership_id = uuid4()
     session.execute(
         insert(Membership.__table__)
@@ -84,10 +84,33 @@ def add_owner_membership(session: Session, tenant_id: UUID, user_id: UUID) -> UU
             user_id=user_id,
             role=MembershipRole.OWNER,
             status=MembershipStatus.INVITED,
+            invited_email=email,
         )
         .inline()
     )
     return membership_id
+
+
+def owner_membership(session: Session, tenant_id: UUID) -> Row | None:
+    """The owner that counts: one that is not disabled, else the newest."""
+    return session.execute(
+        select(Membership.id, Membership.user_id, Membership.status, Membership.accepted_at)
+        .where(Membership.tenant_id == tenant_id, Membership.role == MembershipRole.OWNER)
+        .order_by(
+            Membership.status == MembershipStatus.DISABLED, Membership.created_at.desc()
+        )
+        .limit(1)
+    ).first()
+
+
+def invite_owner_again(session: Session, membership_id: UUID) -> None:
+    """The database allows this for an owner who never accepted."""
+    session.execute(
+        update(Membership)
+        .where(Membership.id == membership_id)
+        .values(status=MembershipStatus.INVITED)
+        .execution_options(synchronize_session=False)
+    )
 
 
 def rename(session: Session, tenant_id: UUID, name: str) -> None:

@@ -1,6 +1,6 @@
 """Catalogue and public endpoints over real roles, grants and row security (S3-BE-01).
 
-Not covered here: inviting and salon creation, which need migration 0005 and `app.db.tokens`.
+Invitations and salon creation are in `test_invitations.py`.
 """
 
 from uuid import uuid4

@@ -46,6 +46,7 @@ _HOUR = 60 * 60
 FORGOT_IP = Limit("forgot.ip", 10, _HOUR)
 FORGOT_EMAIL = Limit("forgot.email", 3, _HOUR)
 RESET_IP = Limit("reset.ip", 10, _HOUR)
+ACCEPT_IP = Limit("accept.ip", 10, _HOUR)
 INVITATIONS = Limit("invitation.tenant", 20, _HOUR)
 
 

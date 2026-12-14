@@ -1,4 +1,4 @@
-"""Stylist invitations and salon onboarding, with a fake token store and repositories."""
+"""Stylist and owner invitations and salon onboarding, with fake tokens and repositories."""
 
 from types import SimpleNamespace as Found
 from uuid import uuid4
@@ -52,18 +52,6 @@ def accounts(monkeypatch):
     return state
 
 
-class Emails:
-    def __init__(self):
-        self.stored: dict = {}
-
-    def record(self, session, membership_id, email):
-        assert session.role is DbRole.TENANT
-        self.stored[membership_id] = email
-
-    def find(self, session, membership_ids):
-        return {m: self.stored[m] for m in membership_ids if m in self.stored}
-
-
 @pytest.fixture
 def team(monkeypatch, accounts):
     """An in-memory version of the stylist tables of one salon with one branch."""
@@ -74,11 +62,17 @@ def team(monkeypatch, accounts):
     branch_of: dict = {}
     repository = staff.repository
 
-    def add_membership(session, tenant_id, user_id):
+    def add_membership(session, tenant_id, user_id, email):
         assert session.role is DbRole.TENANT
         membership_id = uuid4()
-        memberships[membership_id] = Found(user_id=user_id, status="invited")
+        memberships[membership_id] = Found(user_id=user_id, status="invited", email=email)
         return membership_id
+
+    def held(session, tenant_id, user_id):
+        for membership_id, row in memberships.items():
+            if row.user_id == user_id:
+                return Found(id=membership_id, status=row.status)
+        return None
 
     def add_stylist(session, tenant_id, **values):
         stylist_id = uuid4()
@@ -92,10 +86,23 @@ def team(monkeypatch, accounts):
             return None
         return Found(**vars(row), status=memberships[row.membership_id].status)
 
+    monkeypatch.setattr(repository, "stylist_membership", held)
     monkeypatch.setattr(
         repository,
-        "has_stylist_membership",
-        lambda s, t, user: any(m.user_id == user for m in memberships.values()),
+        "stylist_of_membership",
+        lambda s, t, membership_id: next(
+            (i for i, row in stylists.items() if row.membership_id == membership_id), None
+        ),
+    )
+    monkeypatch.setattr(
+        repository,
+        "invite_again",
+        lambda s, t, membership_id: setattr(memberships[membership_id], "status", "invited"),
+    )
+    monkeypatch.setattr(
+        repository,
+        "emails",
+        lambda s, ids: {i: memberships[i].email for i in ids if i in memberships},
     )
     monkeypatch.setattr(repository, "add_invited_membership", add_membership)
     monkeypatch.setattr(repository, "add_stylist", add_stylist)
@@ -126,16 +133,15 @@ def team(monkeypatch, accounts):
         staff.branches, "branch_named", lambda s, t, name: primary if name == "Adyar" else None
     )
 
-    tokens, limiter, emails = Tokens(), Limiter(), Emails()
+    tokens, limiter = Tokens(), Limiter()
     return Found(
-        service=StylistService(Invitations(tokens), emails, limiter),
+        service=StylistService(Invitations(tokens), limiter),
         tokens=tokens,
         limiter=limiter,
         stylists=stylists,
         memberships=memberships,
         accounts=accounts,
         locks=locks,
-        emails=emails,
         primary=primary,
         branch_of=branch_of,
     )
@@ -182,31 +188,45 @@ def test_an_owner_who_adds_themself_is_active_at_once_without_a_link(team):
     team.accounts.by_email["asha@example.test"] = Account(
         owner.principal.user_id, "active", True, "hash"
     )
-    service = StylistService(Invitations(None), team.emails, team.limiter)  # no tokens
+    [row] = team.service.create(owner, ASHA).rows
 
-    [row] = service.create(owner, ASHA).rows
-
-    assert row.values["status"] == "active"
-    assert team.accounts.emails == []
+    assert (row.values["status"], row.values["email"]) == ("active", "asha@example.test")
+    assert team.tokens.issued == [] and team.accounts.emails == []
 
 
-@pytest.mark.parametrize(("admin", "tokens", "status"), [(True, True, 422), (False, False, 503)])
-def test_nobody_is_added_when_no_link_can_be_sent(team, admin, tokens, status):
-    if admin:
-        user_id = uuid4()
-        team.accounts.by_email["asha@example.test"] = Account(user_id, "active", True, "h")
-        team.accounts.admins.add(user_id)
-    service = StylistService(
-        Invitations(Tokens() if tokens else None), team.emails, team.limiter
-    )
+def test_a_super_admin_is_not_added_and_no_token_is_issued(team):
+    user_id = uuid4()
+    team.accounts.by_email["asha@example.test"] = Account(user_id, "active", True, "h")
+    team.accounts.admins.add(user_id)
     owner = actor()
 
     with pytest.raises(AppError) as refused:
-        service.create(owner, ASHA)
+        team.service.create(owner, ASHA)
 
-    assert refused.value.status_code == status
-    assert team.stylists == {} and team.memberships == {}
+    assert refused.value.status_code == 422
+    assert team.stylists == {} and team.memberships == {} and team.tokens.issued == []
     assert owner.db.rolled_back == 1
+
+
+def test_a_disabled_stylist_is_invited_again_on_the_same_membership(team):
+    owner = actor()
+    [first] = team.service.create(owner, ASHA).rows
+    [(membership_id, membership)] = team.memberships.items()
+    [stylist] = team.stylists.values()
+    membership.status, stylist.active = "disabled", False
+
+    [again] = team.service.create(
+        owner, NewStylist(name="Asha R", email="asha@example.test")
+    ).rows
+
+    assert again.id == first.id
+    assert (again.values["name"], again.values["status"]) == ("Asha R", "invited")
+    assert list(team.memberships) == [membership_id] and len(team.stylists) == 1
+    assert [t["membership_id"] for t in team.tokens.issued] == [membership_id] * 2
+    assert len(team.accounts.emails) == 2
+    assert team.accounts.emails[1]["tenant_id"] == owner.tenant_id
+    assert [e[0] for e in owner.events] == ["stylist.added", "stylist.invited_again"]
+    assert owner.db.committed == 2
 
 
 def test_the_same_person_twice_is_409_and_sends_one_email(team):
@@ -285,7 +305,9 @@ def test_a_stylist_edits_only_their_own_profile(team):
 @pytest.fixture
 def salons(monkeypatch, accounts):
     locks = switching(monkeypatch, tenants)
-    state = Found(tenants={}, branches={}, owners={}, accounts=accounts, locks=locks)
+    state = Found(
+        tenants={}, branches={}, owners={}, memberships={}, accounts=accounts, locks=locks
+    )
     repository = tenants.repository
 
     def add_tenant(session, *, name):
@@ -294,9 +316,12 @@ def salons(monkeypatch, accounts):
         state.tenants[tenant_id] = {"name": name, "approved_at": None}
         return tenant_id
 
-    def add_owner(session, tenant_id, user_id):
+    def add_owner(session, tenant_id, user_id, email):
         state.owners[tenant_id] = user_id
-        return uuid4()
+        state.memberships[tenant_id] = Found(
+            id=uuid4(), user_id=user_id, status="invited", accepted_at=None, email=email
+        )
+        return state.memberships[tenant_id].id
 
     def get(session, tenant_id):
         if tenant_id not in state.tenants:
@@ -322,6 +347,16 @@ def salons(monkeypatch, accounts):
         lambda s, t, **v: state.branches.update({t: v}),
     )
     monkeypatch.setattr(repository, "add_owner_membership", add_owner)
+    monkeypatch.setattr(
+        repository, "owner_membership", lambda s, t: state.memberships.get(t)
+    )
+    monkeypatch.setattr(
+        repository,
+        "invite_owner_again",
+        lambda s, i: next(m for m in state.memberships.values() if m.id == i).__setattr__(
+            "status", "invited"
+        ),
+    )
     monkeypatch.setattr(repository, "tenant", get)
     monkeypatch.setattr(
         repository, "rename", lambda s, t, name: state.tenants[t].update(name=name)
@@ -338,6 +373,10 @@ def salons(monkeypatch, accounts):
     return state
 
 
+def _onboarding(tokens=None, limiter=None):
+    return tenants.Onboarding(Invitations(tokens or Tokens()), limiter or Limiter())
+
+
 NEW = NewTenant(
     name="Studio", owner_name="Priya", owner_email="priya@example.test", city="Chennai"
 )
@@ -347,7 +386,7 @@ def test_creating_a_salon_invites_its_owner_in_one_transaction(salons):
     admin = actor(Role.SUPER_ADMIN)
     tokens = Tokens()
 
-    tenant_id = tenants.Onboarding(Invitations(tokens)).create_tenant(admin, NEW)
+    tenant_id = _onboarding(tokens).create_tenant(admin, NEW)
 
     assert salons.tenants[tenant_id] == {"name": "Studio", "approved_at": None}
     assert salons.branches[tenant_id] == {"name": "Studio", "city": "Chennai", "area": ""}
@@ -360,7 +399,7 @@ def test_creating_a_salon_invites_its_owner_in_one_transaction(salons):
 
 @pytest.mark.parametrize("case", ["already at a business", "super admin"])
 def test_an_email_that_cannot_own_a_new_salon_is_409(salons, case):
-    service = tenants.Onboarding(Invitations(Tokens()))
+    service = _onboarding()
     if case == "super admin":
         user_id = uuid4()
         salons.accounts.by_email["priya@example.test"] = Account(user_id, "active", True, "h")
@@ -376,17 +415,69 @@ def test_an_email_that_cannot_own_a_new_salon_is_409(salons, case):
     assert len(salons.tenants) == before
 
 
-def test_without_token_storage_no_salon_is_created(salons):
+def test_resending_replaces_the_owner_link(salons):
+    admin, tokens, limiter = actor(Role.SUPER_ADMIN), Tokens(), Limiter()
+    service = _onboarding(tokens, limiter)
+    tenant_id = service.create_tenant(admin, NEW)
+
+    service.resend_invitation(admin, tenant_id)
+
+    membership = salons.memberships[tenant_id]
+    assert [t["membership_id"] for t in tokens.issued] == [membership.id] * 2
+    assert [m["tenant_id"] for m in salons.accounts.emails] == [tenant_id] * 2
+    assert limiter.counted == [("invitation.tenant", str(tenant_id))]
+    assert admin.events[-1][:3] == ("tenant.invitation_resent", tenant_id, tenant_id)
+    assert admin.db.committed == 2
+
+
+def test_resending_to_a_disabled_owner_who_never_accepted_invites_them_again(salons):
+    admin = actor(Role.SUPER_ADMIN)
+    service = _onboarding()
+    tenant_id = service.create_tenant(admin, NEW)
+    salons.memberships[tenant_id].status = "disabled"
+
+    service.resend_invitation(admin, tenant_id)
+
+    assert salons.memberships[tenant_id].status == "invited"
+
+
+@pytest.mark.parametrize(
+    ("case", "status"),
+    [("unknown", 404), ("active", 409), ("accepted then disabled", 409), ("super admin", 422)],
+)
+def test_a_refused_resend_issues_no_token(salons, case, status):
+    admin, tokens = actor(Role.SUPER_ADMIN), Tokens()
+    service = _onboarding(tokens)
+    tenant_id = service.create_tenant(admin, NEW)
+    membership = salons.memberships[tenant_id]
+    if case == "active":
+        membership.status, membership.accepted_at = "active", "then"
+    elif case == "accepted then disabled":
+        membership.status, membership.accepted_at = "disabled", "then"
+    elif case == "super admin":
+        salons.accounts.admins.add(membership.user_id)
+
+    with pytest.raises(AppError) as refused:
+        service.resend_invitation(admin, uuid4() if case == "unknown" else tenant_id)
+
+    assert refused.value.status_code == status
+    assert len(tokens.issued) == 1
+    assert admin.db.rolled_back == 1
+
+
+def test_a_full_invitation_limit_stops_a_resend(salons):
     admin = actor(Role.SUPER_ADMIN)
     with pytest.raises(AppError) as refused:
-        tenants.Onboarding(Invitations(None)).create_tenant(admin, NEW)
-    assert refused.value.status_code == 503
-    assert admin.db.opened == [] and salons.tenants == {}
+        _onboarding(limiter=Limiter(refuse="invitation.tenant")).resend_invitation(
+            admin, uuid4()
+        )
+    assert refused.value.status_code == 429
+    assert admin.db.opened == []
 
 
 def test_approval_and_withdrawal_change_only_what_was_sent(salons):
     admin = actor(Role.SUPER_ADMIN)
-    tenant_id = tenants.Onboarding(Invitations(Tokens())).create_tenant(admin, NEW)
+    tenant_id = _onboarding().create_tenant(admin, NEW)
 
     [row] = tenants.update_tenant(admin, tenant_id, TenantChanges(status="approved")).rows
     assert row.values == {
@@ -438,7 +529,7 @@ def _client(app, who, **services):
 
 def test_the_admin_route_answers_201_with_the_new_id(app, salons, audit_log):
     admin = actor(Role.SUPER_ADMIN)
-    client = _client(app, admin, onboarding=tenants.Onboarding(Invitations(Tokens())))
+    client = _client(app, admin, onboarding=_onboarding())
     values = NEW.model_dump()
 
     response = client.post("/api/v1/admin/tenants", json={"values": values})
@@ -453,6 +544,10 @@ def test_the_admin_route_answers_201_with_the_new_id(app, salons, audit_log):
         "/api/v1/admin/tenants", json={"id": str(uuid4()), "values": {"status": "gone"}}
     )
     assert missing.status_code == 422
+    resent = client.post(f"/api/v1/admin/tenants/{tenant_id}/invite")
+    assert (resent.status_code, resent.json()) == (202, {"accepted": True})
+    assert client.post(f"/api/v1/admin/tenants/{uuid4()}/invite").status_code == 404
+    assert client.post("/api/v1/admin/tenants/nonsense/invite").status_code == 422
 
 
 def test_the_stylist_route_takes_the_two_fields_the_frontend_sends(app, team, audit_log):

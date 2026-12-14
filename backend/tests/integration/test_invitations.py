@@ -1,0 +1,247 @@
+"""Invitations over real roles, grants and row security (EM-05).
+
+The email worker sets a token's hash and expiry; the tests do that step with the superuser.
+"""
+
+import uuid
+from urllib.parse import parse_qs, urlsplit
+
+import pyotp
+import pytest
+
+from app import cli
+from app.core.permissions import Role
+from app.core.secretbox import SecretBox
+from app.core.security import hash_token
+
+from .conftest import PASSWORD, bearer, caller_headers, log_in, token_for
+
+ACCEPT = "/api/v1/auth/invitations/accept"
+TENANTS = "/api/v1/admin/tenants"
+PARTNER = "/api/v1/partner"
+CHOSEN = "a passphrase of their own"
+ADMIN_PASSWORD = "an operator password"
+
+
+def _email() -> str:
+    return f"{uuid.uuid4().hex}@example.test"
+
+
+@pytest.fixture
+def admin(client, settings, operator, clock, su):
+    """Headers of a signed-in Super Admin."""
+    email = _email()
+    uri = cli.create_super_admin(
+        operator,
+        SecretBox(settings.mfa_encryption_key),
+        email=email,
+        name="Platform Admin",
+        password=ADMIN_PASSWORD,
+    )
+    secret = parse_qs(urlsplit(uri).query)["secret"][0]
+    headers = caller_headers(settings, "admin")
+    token = token_for(
+        client,
+        email,
+        "SUPER_ADMIN",
+        password=ADMIN_PASSWORD,
+        otp=pyotp.TOTP(secret).at(int(clock())),
+        headers=headers,
+    )
+    return headers | bearer(token)
+
+
+def _send(su, email: str) -> str:
+    """What the worker does for the newest unused link of an address."""
+    raw = uuid.uuid4().hex
+    updated = su.execute(
+        "UPDATE identity.one_time_tokens SET token_hash = %s,"
+        " expires_at = clock_timestamp() + interval '72 hours'"
+        " WHERE used_at IS NULL AND user_id ="
+        " (SELECT id FROM identity.users WHERE email = %s)",
+        (hash_token(raw), email),
+    )
+    assert updated.rowcount == 1
+    return raw
+
+
+def _accept(client, raw: str, password: str = CHOSEN):
+    return client.post(ACCEPT, json={"token": raw, "password": password})
+
+
+def _create_salon(client, admin, email: str) -> str:
+    values = {"name": "Studio", "owner_name": "Priya", "owner_email": email, "city": "Chennai"}
+    response = client.post(TENANTS, json={"values": values}, headers=admin)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def _row(client, admin, tenant_id: str) -> dict:
+    rows = client.get(TENANTS, headers=admin).json()["rows"]
+    return next(r for r in rows if r["id"] == tenant_id)["values"]
+
+
+def _invite(client, owner: str, email: str, name: str = "Asha"):
+    return client.post(
+        f"{PARTNER}/stylists",
+        json={"values": {"name": name, "email": email}},
+        headers=bearer(owner),
+    )
+
+
+def _membership(su, tenant_id, email: str):
+    return su.execute(
+        "SELECT m.id, m.status, m.invited_email, m.accepted_at IS NOT NULL"
+        " FROM salon.memberships m JOIN identity.users u ON u.id = m.user_id"
+        " WHERE m.tenant_id = %s AND u.email = %s",
+        (tenant_id, email),
+    ).fetchone()
+
+
+def test_an_invited_owner_accepts_and_signs_in(client, su, admin):
+    email = _email()
+    tenant_id = _create_salon(client, admin, email)
+    assert _row(client, admin, tenant_id)["owner_status"] == "invited"
+    queued = su.execute(
+        "SELECT o.tenant_id::text FROM messaging.email_outbox o"
+        " JOIN identity.users u ON u.id = o.user_id WHERE u.email = %s",
+        (email,),
+    ).fetchall()
+    assert queued == [(tenant_id,)]
+    raw = _send(su, email)
+
+    response = _accept(client, raw)
+
+    assert response.status_code == 204, response.text
+    token_for(client, email, Role.TENANT_ADMIN, password=CHOSEN)
+    assert _row(client, admin, tenant_id)["owner_status"] == "active"
+    assert _membership(su, tenant_id, email)[1:] == ("active", email, True)
+    again = _accept(client, raw)
+    assert (again.status_code, again.json()["error"]["code"]) == (422, "invalid_link")
+    event = su.execute(
+        "SELECT tenant_id::text FROM audit.events WHERE action = 'auth.invitation_accepted'"
+        " AND entity_id = %s",
+        (_membership(su, tenant_id, email)[0],),
+    ).fetchone()
+    assert event == (tenant_id,)
+    resent = client.post(f"{TENANTS}/{tenant_id}/invite", headers=admin)
+    assert resent.status_code == 409
+
+
+def test_a_resent_invitation_ends_the_older_link(client, su, admin):
+    email = _email()
+    tenant_id = _create_salon(client, admin, email)
+    older = _send(su, email)
+
+    resent = client.post(f"{TENANTS}/{tenant_id}/invite", headers=admin)
+
+    assert resent.status_code == 202, resent.text
+    newer = _send(su, email)
+    assert _accept(client, older).status_code == 422
+    assert _accept(client, newer).status_code == 204
+    count = su.execute(
+        "SELECT count(*) FROM messaging.email_outbox WHERE tenant_id = %s", (tenant_id,)
+    ).fetchone()[0]
+    assert count == 1  # the replaced token's row went with it
+    unknown = client.post(f"{TENANTS}/{uuid.uuid4()}/invite", headers=admin)
+    assert unknown.status_code == 404
+
+
+def test_a_disabled_owner_who_never_accepted_can_be_invited_again(client, su, admin):
+    email = _email()
+    tenant_id = _create_salon(client, admin, email)
+    su.execute(
+        "UPDATE salon.memberships SET status = 'disabled' WHERE tenant_id = %s", (tenant_id,)
+    )
+
+    resent = client.post(f"{TENANTS}/{tenant_id}/invite", headers=admin)
+
+    assert resent.status_code == 202, resent.text
+    assert _accept(client, _send(su, email)).status_code == 204
+
+
+def test_a_stylist_is_invited_accepts_is_disabled_and_is_invited_again(
+    client, su, two_tenants
+):
+    first, _ = two_tenants
+    email = _email()
+
+    created = _invite(client, first.owner_token, email)
+
+    assert created.status_code == 201, created.text
+    [row] = created.json()["rows"]
+    # The account is hidden from the owner until acceptance, so this is what they typed.
+    assert (row["values"]["email"], row["values"]["status"]) == (email, "invited")
+    assert _invite(client, first.owner_token, email).status_code == 409
+    assert _accept(client, _send(su, email)).status_code == 204
+    token = token_for(client, email, Role.STYLIST, password=CHOSEN)
+    membership_id = _membership(su, first.id, email)[0]
+
+    su.execute("UPDATE salon.stylists SET active = false WHERE id = %s", (row["id"],))
+    assert _membership(su, first.id, email)[1] == "disabled"
+
+    again = _invite(client, first.owner_token, email, name="Asha R")
+
+    assert again.status_code == 201, again.text
+    [same] = again.json()["rows"]
+    assert same["id"] == row["id"]
+    assert (same["values"]["name"], same["values"]["status"]) == ("Asha R", "invited")
+    assert _membership(su, first.id, email)[:2] == (membership_id, "invited")
+    assert log_in(client, email, Role.STYLIST, password=CHOSEN).status_code == 401
+    assert _accept(client, _send(su, email), "one more long passphrase").status_code == 204
+    assert client.get("/api/v1/session", headers=bearer(token)).status_code == 401
+    token_for(client, email, Role.STYLIST, password="one more long passphrase")
+
+
+def test_active_at_another_business_is_409_and_the_link_stays_usable(client, su, two_tenants):
+    first, second = two_tenants
+    email = second.stylist.email
+    assert _invite(client, first.owner_token, email).status_code == 201
+    raw = _send(su, email)
+
+    response = _accept(client, raw)
+
+    assert response.status_code == 409, response.text
+    assert _membership(su, first.id, email)[1] == "invited"
+    token_for(client, email, Role.STYLIST, password=PASSWORD)  # nothing was changed
+    su.execute("UPDATE salon.stylists SET active = false WHERE id = %s", (second.stylist_id,))
+    assert _accept(client, raw).status_code == 204
+
+
+def test_a_super_admin_address_is_refused_without_a_token(client, su, admin, two_tenants):
+    first, _ = two_tenants
+    email = su.execute(
+        "SELECT u.email FROM identity.users u JOIN identity.platform_admins p"
+        " ON p.user_id = u.id ORDER BY u.created_at DESC LIMIT 1"
+    ).fetchone()[0]
+
+    assert _invite(client, first.owner_token, email).status_code == 422
+    values = {"name": "S", "owner_name": "P", "owner_email": email, "city": "C"}
+    refused = client.post(TENANTS, json={"values": values}, headers=admin)
+    assert refused.status_code == 409
+    count = su.execute(
+        "SELECT count(*) FROM identity.one_time_tokens t JOIN identity.users u"
+        " ON u.id = t.user_id WHERE u.email = %s",
+        (email,),
+    ).fetchone()[0]
+    assert count == 0
+
+
+def test_names_are_trimmed_and_a_duplicate_name_is_409(client, su, two_tenants):
+    first, _ = two_tenants
+    owner = bearer(first.owner_token)
+
+    for path, values in (
+        ("branches", {"city": "Chennai"}),
+        ("services", {"price": 100, "duration_minutes": 30, "category": "Hair"}),
+    ):
+        url = f"{PARTNER}/{path}"
+        made = client.post(url, json={"values": values | {"name": "  Main  "}}, headers=owner)
+        assert made.status_code == 201, made.text
+        assert made.json()["rows"][0]["values"]["name"] == "Main"
+        same = client.post(url, json={"values": values | {"name": "main "}}, headers=owner)
+        assert same.status_code == 409
+        # A deactivated row keeps its name: only the database's index sees this one.
+        su.execute(f"UPDATE salon.{path} SET active = false WHERE tenant_id = %s", (first.id,))
+        kept = client.post(url, json={"values": values | {"name": "MAIN"}}, headers=owner)
+        assert (kept.status_code, kept.json()["error"]["code"]) == (409, "conflict")
