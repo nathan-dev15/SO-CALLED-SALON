@@ -14,8 +14,15 @@ from app.core.errors import AppError
 from app.core.rate_limit import RateLimiter
 from app.core.secretbox import SecretBox
 from app.db.session import Database, admin_database, api_database
+from app.modules.identity.invitations import Invitations
 from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
+from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.service import AdminAccess, IdentityService
+from app.modules.identity.token_store import TokenStore
+from app.modules.salons.public import PublicListing
+from app.modules.staff.emails import AccountEmails, StaffEmails
+from app.modules.staff.service import StylistService
+from app.modules.tenants.service import Onboarding
 
 CONNECT_TIMEOUT_SECONDS = "5"
 MIN_HMAC_KEY_LENGTH = 32
@@ -30,6 +37,10 @@ class Services:
     admin: Database | None = None
     limiter: RateLimiter | None = None
     identity: IdentityService | None = None
+    listing: PublicListing | None = None
+    password_reset: PasswordReset | None = None
+    stylists: StylistService | None = None
+    onboarding: Onboarding | None = None
 
     def dispose(self) -> None:
         for database in (self.api, self.admin):
@@ -59,6 +70,9 @@ def build_services(
     settings: Settings,
     memberships: MembershipDirectory | None = None,
     clock: Callable[[], float] = time.time,
+    *,
+    tokens: TokenStore | None = None,
+    staff_emails: StaffEmails | None = None,
 ) -> Services:
     """Connects to nothing yet. A malformed key stops the start."""
     box = SecretBox(settings.mfa_encryption_key) if settings.mfa_encryption_key else None
@@ -82,7 +96,18 @@ def build_services(
         )
     directory = memberships or DatabaseMemberships()
     identity = IdentityService(api, limiter, directory, admin_access, clock)
-    return Services(settings, api=api, admin=admin, limiter=limiter, identity=identity)
+    invitations = Invitations(tokens)  # without tokens, inviting answers 503
+    return Services(
+        settings,
+        api=api,
+        admin=admin,
+        limiter=limiter,
+        identity=identity,
+        listing=PublicListing(api, limiter, clock),
+        password_reset=PasswordReset(api, limiter, tokens),
+        stylists=StylistService(invitations, staff_emails or AccountEmails(), limiter),
+        onboarding=Onboarding(invitations),
+    )
 
 
 def get_services(request: Request) -> Services | None:

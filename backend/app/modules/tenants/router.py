@@ -1,0 +1,50 @@
+"""`/api/v1/admin/tenants` (design 7.6 and 8). Admin audience only, checked by the session."""
+
+from fastapi import APIRouter, Depends, Request
+
+from app.api.access import allow
+from app.api.actor import get_actor
+from app.api.services import get_services
+from app.core.errors import AppError
+from app.core.paging import Page, page
+from app.core.permissions import Role
+from app.core.schemas import Create, ModuleData, Update
+from app.modules.identity.actor import Actor
+from app.modules.tenants import service
+from app.modules.tenants.schemas import Created, NewTenant, TenantChanges
+
+router = APIRouter(prefix="/api/v1/admin")
+
+
+def _admin(permission: str):
+    return [Depends(allow(Role.SUPER_ADMIN, permission=f"super_admin.{permission}"))]
+
+
+def get_onboarding(request: Request) -> service.Onboarding:
+    services = get_services(request)
+    if services is None or services.onboarding is None:
+        raise AppError(503)
+    return services.onboarding
+
+
+@router.get("/tenants", dependencies=_admin("tenants.read"), response_model_exclude_none=True)
+def tenants(actor: Actor = Depends(get_actor), paging: Page = Depends(page)) -> ModuleData:
+    return service.list_tenants(actor, paging)
+
+
+@router.post("/tenants", status_code=201, dependencies=_admin("tenants.write"))
+def create_tenant(
+    body: Create[NewTenant],
+    actor: Actor = Depends(get_actor),
+    onboarding: service.Onboarding = Depends(get_onboarding),
+) -> Created:
+    return Created(id=str(onboarding.create_tenant(actor, body.values)))
+
+
+@router.patch(
+    "/tenants", dependencies=_admin("tenants.write"), response_model_exclude_none=True
+)
+def update_tenant(
+    body: Update[TenantChanges], actor: Actor = Depends(get_actor)
+) -> ModuleData:
+    return service.update_tenant(actor, body.id, body.values)

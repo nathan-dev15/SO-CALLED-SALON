@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
 
@@ -24,6 +24,10 @@ _DEFAULTS: dict[int, tuple[str, str]] = {
     500: ("internal_error", "Internal error"),
     503: ("unavailable", "Service unavailable"),
 }
+
+
+# Constraint violations a caller can cause: a duplicate or an overlap, and a refused value.
+_SQLSTATE_STATUS = {"23505": 409, "23P01": 409, "23514": 422}
 
 
 class AppError(Exception):
@@ -91,10 +95,18 @@ async def _handle_database_unavailable(request: Request, error: Exception) -> JS
     return error_response(_request_id(request), 503)
 
 
+async def _handle_integrity_error(request: Request, error: IntegrityError) -> JSONResponse:
+    status = _SQLSTATE_STATUS.get(getattr(error.orig, "sqlstate", None), 500)
+    if status == 500:
+        logger.error("Constraint violation", exc_info=error)  # the message is not written
+    return error_response(_request_id(request), status)
+
+
 def register_error_handlers(app: FastAPI) -> None:
     # Unhandled exceptions are turned into a 500 by RequestContextMiddleware.
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(HTTPException, _handle_http_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
+    app.add_exception_handler(IntegrityError, _handle_integrity_error)
     app.add_exception_handler(OperationalError, _handle_database_unavailable)
     app.add_exception_handler(PoolTimeoutError, _handle_database_unavailable)
