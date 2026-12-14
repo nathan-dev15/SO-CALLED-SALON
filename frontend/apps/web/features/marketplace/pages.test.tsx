@@ -18,6 +18,7 @@ const salon = {
 describe('public pages with one bad record', () => {
   beforeEach(() => {
     vi.stubEnv('MARKETPLACE_DEMO', 'false');
+    vi.stubEnv('BOOKING_ENABLED', 'true');
     stubBackend({API_MARKETPLACE_PATH: {body: [{...salon, id: 'salon-2', name: 'Broken Salon', rating: 9}, salon]}});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
