@@ -114,14 +114,24 @@ def owner_membership_of(session: Session, tenant_id: UUID, user_id: UUID) -> UUI
     ).scalar_one_or_none()
 
 
-def disable_owner(session: Session, membership_id: UUID) -> None:
-    """The database allows this for an owner who never accepted."""
-    session.execute(
-        update(Membership)
-        .where(Membership.id == membership_id)
-        .values(status=MembershipStatus.DISABLED)
-        .execution_options(synchronize_session=False)
+def disable_owner(session: Session, membership_id: UUID) -> bool:
+    """Return whether the unaccepted owner's membership was disabled."""
+    changed = (
+        session.execute(
+            update(Membership)
+            .where(
+                Membership.id == membership_id,
+                Membership.role == MembershipRole.OWNER,
+                Membership.accepted_at.is_(None),
+                Membership.status.in_((MembershipStatus.INVITED, MembershipStatus.DISABLED)),
+            )
+            .values(status=MembershipStatus.DISABLED)
+            .returning(Membership.id)
+            .execution_options(synchronize_session=False)
+        )
+        .scalar_one_or_none()
     )
+    return changed is not None
 
 
 def invite_owner_again(session: Session, membership_id: UUID) -> None:
