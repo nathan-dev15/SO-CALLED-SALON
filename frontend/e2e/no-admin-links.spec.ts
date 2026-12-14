@@ -21,8 +21,8 @@ test('public pages have no administration links', async ({page}) => {
 
 const signedInPages = {
   customer: ['/account', '/account/appointments', '/account/profile', '/book/e2e-studio'],
-  owner: ['/partner/dashboard', '/partner/staff', '/partner/calendar'],
-  stylist: ['/stylist/dashboard', '/stylist/calendar', '/stylist/profile'],
+  owner: ['/partner/salon', '/partner/services', '/partner/stylists'],
+  stylist: ['/stylist/availability', '/stylist/profile'],
 };
 
 for (const role of Object.keys(signedInPages) as (keyof typeof signedInPages)[]) {
