@@ -1,11 +1,50 @@
 import 'server-only';
-import {cookies} from 'next/headers';import {notFound} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,validateToken} from '../../lib/session';import {moduleFor} from './config';
+import {cookies} from 'next/headers';import {notFound} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,validateToken} from '../../lib/session';import {moduleFor,type Module} from './config';
 const row=z.object({id:z.string().min(1),values:z.record(z.string(),z.union([z.string(),z.number(),z.boolean(),z.null()]))});
 const event=z.object({id:z.string(),title:z.string(),start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true}),stylist_id:z.string(),stylist_name:z.string(),status:z.string()});
-const dataSchema=z.object({rows:z.array(row).default([]),metrics:z.array(z.object({label:z.string(),value:z.union([z.string(),z.number()])})).default([]),events:z.array(event).default([]),next_cursor:z.string().nullable().optional()});
+const dataSchema=z.object({rows:z.array(row).optional(),metrics:z.array(z.object({label:z.string(),value:z.union([z.string(),z.number()])})).optional(),events:z.array(event).optional(),next_cursor:z.string().nullable().optional()});
+// The values a screen needs from each row (BACKEND_API_DESIGN.md 7.4, 7.5). Missing text is "", never null.
+function valueSchema({name,type}:{name:string;type:string}){
+  if(type==='number')return z.number();
+  if(type==='time')return z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+  if(type==='date')return z.iso.date();
+  // A service saved before categories were required has none; the form then asks for one.
+  if(name==='category')return z.string().nullable();
+  return z.string();
+}
+// A response without the list its screen shows is a failed load, not an empty one.
+function parseData(mod:Module,slug:string,body:unknown){
+  const data=dataSchema.parse(body);
+  const list=slug==='calendar'||slug==='stylist-calendar'?data.events:slug==='dashboard'?data.metrics:data.rows;
+  if(!list)throw new Error('Response list missing');
+  const values=z.object(Object.fromEntries((mod.columns??mod.fields).map(column=>[column.name,valueSchema(column)])));
+  for(const {values:received} of data.rows??[])values.parse(received);
+  return {...data,rows:data.rows??[],metrics:data.metrics??[],events:data.events??[]};
+}
 export async function authorize(role:string,slug:string,write=false){const mod=moduleFor(role,slug);const token=(await cookies()).get(cookieName)?.value;const session=token?await validateToken(token):null;if(!mod||!token||!session||session.role!==role||(role==='SUPER_ADMIN'&&!session.mfa_verified)||!session.permissions.includes(write?mod.writePermission:mod.permission)||(write&&!mod.editable))notFound();return {mod,token,session};}
-export async function readModule(role:string,slug:string,filters:Record<string,string>={}){const {mod,token}=await authorize(role,slug);try{const response=await backend(mod.endpoint,{method:'GET',headers:{Authorization:`Bearer ${token}`}},filters);if(!response.ok)return null;return dataSchema.parse(await response.json());}catch{return null;}}
+export async function readModule(role:string,slug:string,filters:Record<string,string>={}){const {mod,token}=await authorize(role,slug);try{const response=await backend(mod.endpoint,{method:'GET',headers:{Authorization:`Bearer ${token}`}},filters);if(!response.ok)return null;return parseData(mod,slug,await response.json());}catch{return null;}}
 const recordId=/^[A-Za-z0-9_-]{1,64}$/;
+const overlap='These hours overlap hours already saved for that day.';
+const conflicts:Record<string,string>={
+  branches:'A branch with this name already exists.',
+  services:'A service with this name already exists.',
+  stylists:'This email is already in use, so the stylist was not saved.',
+  holidays:'This holiday clashes with an existing holiday or with confirmed appointments on that date.',
+  'working-hours':overlap,
+  availability:overlap,
+};
+// The message is chosen here by status; the backend's own text is not shown.
+function refusal(slug:string,status:number){
+  if(status===409)return conflicts[slug]??'This conflicts with an existing record.';
+  if(status===422)return slug==='stylists'
+    ?'The server did not accept these values. An email can be changed only before the invitation is accepted.'
+    :'The server did not accept these values. Check them and try again.';
+  if(status===401)return 'Your session has ended. Sign in again.';
+  if(status===403)return 'You do not have permission to save this.';
+  if(status===404)return 'This record no longer exists. Reload the page.';
+  if(status===429)return 'Too many requests. Wait a moment and try again.';
+  return status>=500?'Service unavailable.':'Request rejected by backend.';
+}
 export async function saveModule(role:string,slug:string,id:string|undefined,form:FormData){const {mod,token}=await authorize(role,slug,true);
 // Server action arguments are whatever the caller sent, so the declared types are no guarantee.
 if(id!==undefined&&(typeof id!=='string'||!recordId.test(id)))return 'Invalid request.';
@@ -13,5 +52,5 @@ if(mod.singleton&&id===undefined)return 'This screen has one record. Edit it ins
 if(!(form instanceof FormData))return 'Invalid request.';
 const values:Record<string,string|number>={};for(const field of mod.fields){const raw=form.get(field.name);if(typeof raw!=='string'||!raw.trim()||raw.length>500)return 'Check all fields.';if(field.options&&!field.options.includes(raw))return 'Invalid choice.';if(field.type==='number'){const n=Number(raw);if(!Number.isFinite(n)||n<0||(field.name==='duration_minutes'&&(!Number.isInteger(n)||n===0)))return 'Invalid number.';values[field.name]=n;}else{if(field.type==='email'&&!z.email().safeParse(raw).success)return 'Invalid email.';if(field.type==='date'&&!z.iso.date().safeParse(raw).success)return 'Invalid date.';if(field.type==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(raw))return 'Invalid time.';values[field.name]=raw.trim();}}
 const {start,end}=values;if(typeof start==='string'&&typeof end==='string'&&end<=start)return 'End time must be after start time.';
-try{const response=await backend(mod.endpoint,{method:id?'PATCH':'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({id,values})});return response.ok?'Saved.':'Request rejected by backend.';}catch{return 'Service unavailable.';}}
+try{const response=await backend(mod.endpoint,{method:id?'PATCH':'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({id,values})});return response.ok?'Saved.':refusal(slug,response.status);}catch{return 'Service unavailable.';}}
 

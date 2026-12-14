@@ -46,8 +46,8 @@ export async function submitSignIn(page: Page, url: string, email: string, {pass
 
 export const roles = {
   customer: {login: '/login', home: '/account', email: accounts.customer},
-  owner: {login: '/partner/login', home: '/partner/dashboard', email: accounts.owner},
-  stylist: {login: '/stylist/login', home: '/stylist/dashboard', email: accounts.stylist},
+  owner: {login: '/partner/login', home: '/partner/salon', email: accounts.owner},
+  stylist: {login: '/stylist/login', home: '/stylist/availability', email: accounts.stylist},
 } as const;
 
 export async function signInAs(page: Page, role: keyof typeof roles) {

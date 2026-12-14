@@ -115,7 +115,7 @@ describe('server action: form argument', () => {
 
   it('does not revalidate when the backend refuses the save', async () => {
     signInAs('TENANT_ADMIN', 409);
-    await expect(call('TENANT_ADMIN', 'services', '1', formOf(service))).resolves.toBe('Request rejected by backend.');
+    await expect(call('TENANT_ADMIN', 'services', '1', formOf(service))).resolves.toBe('A service with this name already exists.');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
@@ -211,5 +211,36 @@ describe.each([
     const writes = signInAs(role);
     await expect(call(role, slug, '1', formOf(values))).resolves.toBe('Saved.');
     expect(writes()).toEqual([expect.objectContaining({method: 'PATCH'})]);
+  });
+});
+
+describe('message for a refused save', () => {
+  const stylist = {name: 'Asha', email: 'asha@example.com'};
+  const holiday = {name: 'Pongal', date: '2027-01-15'};
+  const overlap = 'These hours overlap hours already saved for that day.';
+  const invalid = 'The server did not accept these values. Check them and try again.';
+
+  it.each([
+    ['TENANT_ADMIN', 'salon', salon, 409, 'This conflicts with an existing record.'],
+    ['TENANT_ADMIN', 'branches', salon, 409, 'A branch with this name already exists.'],
+    ['TENANT_ADMIN', 'services', service, 409, 'A service with this name already exists.'],
+    ['TENANT_ADMIN', 'stylists', stylist, 409, 'This email is already in use, so the stylist was not saved.'],
+    ['TENANT_ADMIN', 'holidays', holiday, 409, 'This holiday clashes with an existing holiday or with confirmed appointments on that date.'],
+    ['TENANT_ADMIN', 'working-hours', hours, 409, overlap],
+    ['STYLIST', 'availability', hours, 409, overlap],
+    ['TENANT_ADMIN', 'services', service, 422, invalid],
+    ['STYLIST', 'availability', hours, 422, invalid],
+    ['TENANT_ADMIN', 'stylists', stylist, 422, 'The server did not accept these values. An email can be changed only before the invitation is accepted.'],
+    ['TENANT_ADMIN', 'services', service, 401, 'Your session has ended. Sign in again.'],
+    ['TENANT_ADMIN', 'services', service, 403, 'You do not have permission to save this.'],
+    ['TENANT_ADMIN', 'services', service, 404, 'This record no longer exists. Reload the page.'],
+    ['TENANT_ADMIN', 'services', service, 429, 'Too many requests. Wait a moment and try again.'],
+    ['TENANT_ADMIN', 'services', service, 400, 'Request rejected by backend.'],
+    ['TENANT_ADMIN', 'services', service, 500, 'Service unavailable.'],
+    ['TENANT_ADMIN', 'services', service, 503, 'Service unavailable.'],
+  ] as const)('%s %s: %o answered %i', async (role, slug, values, status, message) => {
+    signInAs(role, status);
+    await expect(call(role, slug, '1', formOf(values))).resolves.toBe(message);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

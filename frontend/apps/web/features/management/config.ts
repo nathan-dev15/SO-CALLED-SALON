@@ -57,6 +57,16 @@ export const modules = {
       "label": "Categories",
       "fields": [],
       "editable": false,
+      "columns": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ],
       "endpoint": "TENANT_ADMIN_CATEGORIES_PATH",
       "permission": "tenant_admin.categories.read",
       "writePermission": "tenant_admin.categories.write"
@@ -251,5 +261,12 @@ export const modules = {
     }
   }
 } as const;
-export type Module={label:string;fields:readonly {name:string;type:string;options?:readonly string[]}[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
-export function moduleFor(role:string,slug:string):Module|undefined {if(typeof role!=='string'||typeof slug!=='string'||!Object.hasOwn(modules,role))return undefined;const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return Object.hasOwn(group,slug)?group[slug]:undefined;}
+type Column={name:string;type:string;options?:readonly string[]};
+/** `columns` names the values a read-only screen must receive; editable screens use `fields`. */
+export type Module={label:string;fields:readonly Column[];columns?:readonly Column[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
+// Screens whose endpoints exist (Phase 3). The others are neither linked nor served until their phase.
+const released:Record<string,readonly string[]>={
+  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','holidays'],
+  STYLIST:['availability','profile'],
+};
+export function moduleFor(role:string,slug:string):Module|undefined {if(typeof role!=='string'||typeof slug!=='string'||!Object.hasOwn(modules,role)||!released[role]?.includes(slug))return undefined;const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return Object.hasOwn(group,slug)?group[slug]:undefined;}
