@@ -18,6 +18,7 @@ class TenantChanges(Input):
     city: Text = None
     area: Text = None
     status: Literal["approved", "pending"] = None
+    owner_email: Email = None  # until the owner accepts
 
 
 class Created(BaseModel):

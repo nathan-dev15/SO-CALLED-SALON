@@ -8,7 +8,15 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.orm import Session
 
-from app.db.models.identity import Credential, MfaFactor, PlatformAdmin, User, UserStatus
+from app.db.models.identity import (
+    Credential,
+    MfaFactor,
+    OneTimeToken,
+    PlatformAdmin,
+    TokenKind,
+    User,
+    UserStatus,
+)
 from app.db.models.identity import Session as SessionRow
 from app.db.models.salon import Membership
 
@@ -216,6 +224,28 @@ def revoke_all_sessions(session: Session, user_id: UUID) -> None:
         update(SessionRow)
         .where(SessionRow.user_id == user_id, SessionRow.revoked_at.is_(None))
         .values(revoked_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+
+
+def revoke_membership_sessions(session: Session, membership_id: UUID) -> None:
+    session.execute(
+        update(SessionRow)
+        .where(SessionRow.membership_id == membership_id, SessionRow.revoked_at.is_(None))
+        .values(revoked_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+
+
+def delete_unused_invitations(session: Session, membership_id: UUID) -> None:
+    """A queued email goes with its token (foreign key)."""
+    session.execute(
+        delete(OneTimeToken)
+        .where(
+            OneTimeToken.membership_id == membership_id,
+            OneTimeToken.kind == TokenKind.INVITATION,
+            OneTimeToken.used_at.is_(None),
+        )
         .execution_options(synchronize_session=False)
     )
 

@@ -120,7 +120,42 @@ class StylistService:
                 repository.set_branch(session, actor.tenant_id, stylist_id, branch_id)
             if values or "branch" in given:
                 actor.audit(session, "stylist.updated", "stylist", stylist_id)
+            if "status" in given and stored.active:
+                repository.update_stylist(session, actor.tenant_id, stylist_id, active=False)
+                self._deactivate(session, actor, stored.membership_id)
+                actor.audit(session, "stylist.deactivated", "stylist", stylist_id)
             return self._one(session, actor, stylist_id)
+
+    def resend_invitation(self, actor: Actor, stylist_id: UUID) -> None:
+        """A new link for a stylist who is still invited; the earlier one stops working."""
+        self._limiter.count([(INVITATIONS, str(actor.tenant_id))])
+        with actor.db.transaction() as session:
+            advisory_lock(session, "catalog", actor.tenant_id)
+            stored = repository.stylist(session, actor.tenant_id, stylist_id)
+            if stored is None:
+                raise AppError(404)
+            if not stored.active or stored.status != MembershipStatus.INVITED:
+                raise AppError(409, message="This stylist is not waiting for an invitation")
+            held = repository.membership(session, actor.tenant_id, stored.membership_id)
+            switch_role(session, DbRole.AUTH)
+            self._invitations.send(
+                session,
+                user_id=held.user_id,
+                membership_id=stored.membership_id,
+                tenant_id=actor.tenant_id,
+            )
+            switch_role(session, actor.db.role)
+            actor.audit(session, "stylist.invitation_resent", "stylist", stylist_id)
+
+    def _deactivate(self, session: Session, actor: Actor, membership_id: UUID) -> None:
+        """A trigger disables the stylist membership with the stylist. An owner keeps the
+        owner membership and its sessions.
+        """
+        held = repository.membership(session, actor.tenant_id, membership_id)
+        switch_role(session, DbRole.AUTH)
+        self._invitations.withdraw(session, user_id=held.user_id, membership_id=membership_id)
+        accounts.revoke_membership_sessions(session, membership_id)
+        switch_role(session, actor.db.role)
 
     def _branch_id(self, session: Session, actor: Actor, name: str | None) -> UUID | None:
         """None only for a business without any branch."""

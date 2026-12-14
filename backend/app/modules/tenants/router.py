@@ -60,6 +60,8 @@ def resend_invitation(
     "/tenants", dependencies=_admin("tenants.write"), response_model_exclude_none=True
 )
 def update_tenant(
-    body: Update[TenantChanges], actor: Actor = Depends(get_actor)
+    body: Update[TenantChanges],
+    actor: Actor = Depends(get_actor),
+    onboarding: service.Onboarding = Depends(get_onboarding),
 ) -> ModuleData:
-    return service.update_tenant(actor, body.id, body.values)
+    return onboarding.update_tenant(actor, body.id, body.values)

@@ -101,6 +101,14 @@ def stylist_of_membership(
     ).scalar_one_or_none()
 
 
+def membership(session: Session, tenant_id: UUID, membership_id: UUID) -> Row:
+    return session.execute(
+        select(Membership.user_id, Membership.status).where(
+            Membership.tenant_id == tenant_id, Membership.id == membership_id
+        )
+    ).first()
+
+
 def add_invited_membership(
     session: Session, tenant_id: UUID, user_id: UUID, email: str
 ) -> UUID:
