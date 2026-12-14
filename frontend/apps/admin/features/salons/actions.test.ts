@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
+import {changeOwnerEmail, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 const revalidatePath = vi.hoisted(() => vi.fn());
@@ -41,6 +41,7 @@ const every = {
   update: () => updateSalon('tenant-1', none, data()),
   approve: () => setApproval('tenant-1', true, none),
   resend: () => resendInvitation('tenant-1', none),
+  'change owner email': () => changeOwnerEmail('tenant-1', none, data({owner_email: 'new@example.test'})),
 };
 
 beforeEach(() => {
@@ -107,6 +108,33 @@ describe('salon writes', () => {
     const fetchMock = backendWith();
     await expect(setApproval('tenant-1', approve, none)).resolves.toEqual({ok: true, message});
     expect(writes(fetchMock)).toEqual([{method: 'PATCH', path: '/api/v1/admin/tenants', body: {id: 'tenant-1', values: {status}}}]);
+  });
+
+  it('changing the owner email sends only the normalized email', async () => {
+    const fetchMock = backendWith();
+    await expect(changeOwnerEmail('tenant-1', none, data({...details, owner_email: ' New@Example.TEST '}))).resolves.toEqual({ok: true, message: 'Owner email saved.'});
+    expect(writes(fetchMock)).toEqual([{method: 'PATCH', path: '/api/v1/admin/tenants', body: {id: 'tenant-1', values: {owner_email: 'new@example.test'}}}]);
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard', 'layout');
+  });
+
+  it.each([
+    [409, 'The owner has already accepted, or this email address already owns or works at a business.'],
+    [422, 'This email address cannot be used for a salon owner.'],
+  ])('explains status %i for an owner email', async (status, message) => {
+    backendWith(status);
+    await expect(every['change owner email']()).resolves.toEqual({ok: false, message});
+  });
+
+  it.each(['', 'nope', `${'a'.repeat(250)}@example.test`])('refuses the owner email "%s" before the backend', async (owner_email) => {
+    const fetchMock = backendWith();
+    await expect(changeOwnerEmail('tenant-1', none, data({owner_email}))).resolves.toEqual({ok: false, message: 'Enter a valid owner email.'});
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it('refuses a bad id for an owner email change', async () => {
+    const fetchMock = backendWith();
+    await expect(changeOwnerEmail('a/b', none, data({owner_email: 'new@example.test'}))).resolves.toMatchObject({message: 'Invalid request.'});
+    expect(writes(fetchMock)).toEqual([]);
   });
 
   it('resend posts to the salon with no body', async () => {
