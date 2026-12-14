@@ -49,6 +49,6 @@ All six developers started on 2026-12-14 on Shanmuga's instruction. Sprint 2 QA 
 | FE3-01, FE3-02 | Invitation and reset pages, admin Salons screen | Ananya | DEVELOPMENT | Endpoints for end-to-end only |
 | FE3-05 | Exit journey | Ananya | ASSIGNED | All above |
 | D-017-BE | Stylist deactivation and resend; invited-owner email correction | Vikram | SUBMITTED_FOR_REVIEW | `dd23a5f`; [verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
-| D-017-OWNER | Stylist deactivation and resend in the owner portal | Meera | SUBMITTED_FOR_REVIEW | [Verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
-| D-017-ADMIN | Invited-owner email correction and withdrawal confirmation | Ananya | SUBMITTED_FOR_REVIEW | [Verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
+| D-017-OWNER | Stylist deactivation and resend in the owner portal | Meera | APPROVED | `580eae7` in the trial; [verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
+| D-017-ADMIN | Invited-owner email correction and withdrawal confirmation | Ananya | APPROVED | `04095d6` in the trial; [verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
 | S2-QA | Sprint 2 independent QA | Codex | REJECTED | [QA report](sprints/sprint-02/QA_REPORT.md) and [defects](sprints/sprint-02/BUG_REPORT.md) |

@@ -26,6 +26,9 @@ Static review found a possible transient lock conflict if invitation acceptance 
 | Owner frontend | 225 focused Vitest tests passed. Web type checking and mock syntax checking passed. |
 | Admin frontend | 87 focused Vitest tests passed. Admin type checking, the browser spec type check and mock syntax checking passed. |
 | Codex team | All eight role definitions and the project concurrency setting parsed with Python's TOML parser. |
+| Combined trial at `0a29147` | `corepack pnpm test --pool threads --maxWorkers 2` passed 608 tests in 31 files. `corepack pnpm typecheck` and `corepack pnpm build` passed for both apps; the shared UI type check passed too. |
+
+The owner change was committed at `580eae7` and the admin change at `04095d6`. Arjun reviewed both and integrated them into `integration/S3-trial`. The trial is ready for the remaining integration review. Browser and real-database tests were outside these developer checks.
 
 ## Remaining Sprint 3 verification
 
