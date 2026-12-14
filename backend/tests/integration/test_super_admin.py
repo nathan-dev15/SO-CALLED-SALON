@@ -195,12 +195,13 @@ def test_removing_the_admin_acts_on_the_next_request(
     assert sign_in(admin.email, admin.code(1)).status_code == 401
 
 
+@pytest.mark.usefixtures("frozen_rate_limit_clock")
 def test_admin_sign_in_is_limited_to_five_failures(sign_in, admin):
     for _ in range(5):
         assert sign_in(admin.email, "000000", password="wrong password!").status_code == 401
     response = sign_in(admin.email, admin.code())
     assert response.status_code == 429
-    assert 0 < int(response.headers["Retry-After"]) <= 900
+    assert response.headers["Retry-After"] == "450"  # the rest of the frozen window
 
 
 def test_a_reset_replaces_password_and_secret_and_ends_sessions(
