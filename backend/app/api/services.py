@@ -16,6 +16,7 @@ from app.core.secretbox import SecretBox
 from app.db.session import Database, admin_database, api_database
 from app.modules.identity.invitations import Invitations
 from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
+from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.service import AdminAccess, IdentityService
 from app.modules.identity.token_store import TokenStore
 from app.modules.salons.public import PublicListing
@@ -37,6 +38,7 @@ class Services:
     limiter: RateLimiter | None = None
     identity: IdentityService | None = None
     listing: PublicListing | None = None
+    password_reset: PasswordReset | None = None
     stylists: StylistService | None = None
     onboarding: Onboarding | None = None
 
@@ -102,6 +104,7 @@ def build_services(
         limiter=limiter,
         identity=identity,
         listing=PublicListing(api, limiter, clock),
+        password_reset=PasswordReset(api, limiter, tokens),
         stylists=StylistService(invitations, staff_emails or AccountEmails(), limiter),
         onboarding=Onboarding(invitations),
     )
