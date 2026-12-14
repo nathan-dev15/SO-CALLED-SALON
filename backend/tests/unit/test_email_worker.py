@@ -10,7 +10,14 @@ import pytest
 from app.core.security import hash_token
 from app.integrations.mail.sender import SendError
 from app.jobs import email_worker
-from app.jobs.email_worker import LEASE, LINK_LIFETIMES, EmailWorker, main
+from app.jobs.db_outbox import DatabaseOutbox
+from app.jobs.email_worker import (
+    LEASE,
+    LINK_LIFETIMES,
+    EmailWorker,
+    build_outbox,
+    main,
+)
 from app.jobs.outbox import ClaimedEmail
 
 NOW = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
@@ -235,10 +242,16 @@ def test_main_refuses_to_start_with_a_missing_setting(capsys):
     assert "EMAIL_FROM" in capsys.readouterr().err
 
 
-def test_main_says_that_the_database_is_not_connected_yet(capsys, quiet_logging):
-    assert main(ENV) == 2
+def test_main_refuses_a_bad_database_url_without_repeating_it(capsys, quiet_logging):
+    assert main({**ENV, "WORKER_DATABASE_URL": "not a url db-secret"}) == 2
     error = capsys.readouterr().err
-    assert "S3-DB-03" in error and "db-secret" not in error
+    assert "WORKER_DATABASE_URL" in error and "db-secret" not in error
+
+
+def test_the_outbox_is_the_database_one_on_a_login_without_roles():
+    outbox = build_outbox(ENV["WORKER_DATABASE_URL"])  # makes no connection
+    assert isinstance(outbox, DatabaseOutbox)
+    assert not outbox._database.roles
 
 
 def test_main_runs_the_worker_until_stopped(quiet_logging):

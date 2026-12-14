@@ -1,7 +1,6 @@
-"""What the email worker needs from the database. The implementation is not written yet.
+"""What the email worker needs from the database.
 
-It will use `claim_due_email` and `record_email_result` from `app.db.outbox` (S3-DB-03)
-as `salon_worker`. Unit tests use a fake.
+`app.jobs.db_outbox` implements it with the helpers of `app.db.outbox`; unit tests use a fake.
 """
 
 from collections.abc import Mapping

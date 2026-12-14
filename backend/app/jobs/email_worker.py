@@ -4,8 +4,6 @@ For each row: claim it and store the hash of a new link token (committed), send 
 transaction, then record the result. A worker that dies after sending sends again with a new
 token, so only the newest email's link works. Logs carry the row id, kind, attempt and result,
 never an address, token, link or body.
-
-Not connected to the database yet: see `build_outbox`.
 """
 
 import logging
@@ -15,13 +13,18 @@ import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.exc import ArgumentError
+
 from app.core.config import ConfigurationError
 from app.core.logging import configure_logging
 from app.core.security import hash_token, new_token
 from app.db.envfile import load_env
 from app.db.models.messaging import MAX_ATTEMPTS, EmailKind
+from app.db.outbox import RETRY_DELAYS
+from app.db.session import Database
 from app.integrations.mail import templates
 from app.integrations.mail.sender import EmailSender, OutgoingEmail, SendError
+from app.jobs.db_outbox import DatabaseOutbox
 from app.jobs.outbox import ClaimedEmail, Outbox, Outcome
 from app.jobs.settings import WorkerSettings, build_sender
 
@@ -29,8 +32,6 @@ LINK_LIFETIMES: Mapping[str, timedelta] = {
     EmailKind.INVITATION: timedelta(hours=72),
     EmailKind.PASSWORD_RESET: timedelta(minutes=30),
 }
-# The wait after attempts 1 to 4. A failed fifth attempt is final.
-RETRY_DELAYS = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 60))
 # How long a claimed row is hidden from other workers: well above the time one send can take.
 LEASE = timedelta(minutes=5)
 POLL_SECONDS = 5.0
@@ -136,8 +137,12 @@ class EmailWorker:
 
 
 def build_outbox(database_url: str) -> Outbox:
-    """Where the database implementation of `Outbox` is connected once S3-DB-03 is merged."""
-    raise ConfigurationError("The email outbox is not connected to the database yet (S3-DB-03)")
+    """The outbox on the worker login. No connection is made until the first claim."""
+    try:
+        return DatabaseOutbox(Database(database_url))
+    except (ArgumentError, ValueError):
+        # `from None`: the parser's message repeats the URL, password included.
+        raise ConfigurationError("WORKER_DATABASE_URL is not a database URL") from None
 
 
 def main(
