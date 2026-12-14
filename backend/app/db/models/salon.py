@@ -142,6 +142,7 @@ class Branch(Base):
         ),
         Index("branches_location_gist", "location", postgresql_using="gist"),
         Index("branches_city_idx", text("lower(city)")),
+        Index("branches_tenant_id_name_key", "tenant_id", text("lower(name)"), unique=True),
         {"schema": "salon"},
     )
 
@@ -166,6 +167,7 @@ class Service(Base):
     __table_args__ = (
         _tenant_key("services"),
         Index("services_category_id_idx", "category_id"),
+        Index("services_tenant_id_name_key", "tenant_id", text("lower(name)"), unique=True),
         {"schema": "salon"},
     )
 
