@@ -1,0 +1,150 @@
+"""SQL for stylists. Callers open the transaction as the owner or as the stylist."""
+
+from collections.abc import Sequence
+from uuid import UUID, uuid4
+
+from sqlalchemy import Row, delete, insert, select, update
+from sqlalchemy.orm import Session
+
+from app.db.models.identity import User
+from app.db.models.salon import (
+    Branch,
+    Membership,
+    MembershipRole,
+    MembershipStatus,
+    Stylist,
+    StylistBranch,
+)
+
+
+def _stylists(tenant_id: UUID):
+    return (
+        select(
+            Stylist.id,
+            Stylist.membership_id,
+            Stylist.display_name,
+            Stylist.phone,
+            Stylist.specialty,
+            Stylist.bio,
+            Stylist.active,
+            Membership.status,
+        )
+        .join(
+            Membership,
+            (Membership.tenant_id == Stylist.tenant_id)
+            & (Membership.id == Stylist.membership_id),
+        )
+        .where(Stylist.tenant_id == tenant_id)
+    )
+
+
+def stylists(session: Session, tenant_id: UUID, *, limit: int, offset: int) -> Sequence[Row]:
+    return session.execute(
+        _stylists(tenant_id)
+        .order_by(Stylist.display_name, Stylist.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+
+
+def stylist(session: Session, tenant_id: UUID, stylist_id: UUID) -> Row | None:
+    return session.execute(_stylists(tenant_id).where(Stylist.id == stylist_id)).first()
+
+
+def branch_names(
+    session: Session, tenant_id: UUID, stylist_ids: Sequence[UUID]
+) -> dict[UUID, str]:
+    """One branch name per stylist, the primary branch first."""
+    rows = session.execute(
+        select(StylistBranch.stylist_id, Branch.name)
+        .join(
+            Branch,
+            (Branch.tenant_id == StylistBranch.tenant_id)
+            & (Branch.id == StylistBranch.branch_id),
+        )
+        .where(
+            StylistBranch.tenant_id == tenant_id,
+            StylistBranch.stylist_id.in_(stylist_ids),
+        )
+        .order_by(Branch.is_primary, Branch.name.desc())  # the last one wins
+    ).all()
+    return {row.stylist_id: row.name for row in rows}
+
+
+def has_stylist_membership(session: Session, tenant_id: UUID, user_id: UUID) -> bool:
+    return (
+        session.execute(
+            select(Membership.id).where(
+                Membership.tenant_id == tenant_id,
+                Membership.user_id == user_id,
+                Membership.role == MembershipRole.STYLIST,
+            )
+        ).first()
+        is not None
+    )
+
+
+def add_invited_membership(session: Session, tenant_id: UUID, user_id: UUID) -> UUID:
+    membership_id = uuid4()
+    session.execute(
+        insert(Membership.__table__)
+        .values(
+            id=membership_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            role=MembershipRole.STYLIST,
+            status=MembershipStatus.INVITED,
+        )
+        .inline()
+    )
+    return membership_id
+
+
+def activate_membership(session: Session, tenant_id: UUID, membership_id: UUID) -> None:
+    """The database lets an owner do this for their own account only."""
+    session.execute(
+        update(Membership)
+        .where(Membership.tenant_id == tenant_id, Membership.id == membership_id)
+        .values(status=MembershipStatus.ACTIVE)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def add_stylist(session: Session, tenant_id: UUID, **values) -> UUID:
+    stylist_id = uuid4()
+    session.execute(
+        insert(Stylist.__table__).values(id=stylist_id, tenant_id=tenant_id, **values).inline()
+    )
+    return stylist_id
+
+
+def update_stylist(session: Session, tenant_id: UUID, stylist_id: UUID, **values) -> None:
+    session.execute(
+        update(Stylist)
+        .where(Stylist.tenant_id == tenant_id, Stylist.id == stylist_id)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def set_branch(session: Session, tenant_id: UUID, stylist_id: UUID, branch_id: UUID) -> None:
+    session.execute(
+        delete(StylistBranch)
+        .where(StylistBranch.tenant_id == tenant_id, StylistBranch.stylist_id == stylist_id)
+        .execution_options(synchronize_session=False)
+    )
+    session.execute(
+        insert(StylistBranch.__table__)
+        .values(tenant_id=tenant_id, stylist_id=stylist_id, branch_id=branch_id)
+        .inline()
+    )
+
+
+def account_emails(session: Session, membership_ids: Sequence[UUID]) -> dict[UUID, str]:
+    """The account email of each membership the owner may see it for."""
+    rows = session.execute(
+        select(Membership.id, User.email)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.id.in_(membership_ids))
+    ).all()
+    return {row.id: row.email or "" for row in rows}
