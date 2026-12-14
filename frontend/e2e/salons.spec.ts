@@ -26,6 +26,6 @@ test('the Super Admin creates a salon, then approves it and withdraws the approv
   // The same owner email again: the values stay in the form.
   for (const [label, value] of Object.entries(values)) await add.getByLabel(label).fill(value);
   await add.getByRole('button', {name: 'Create salon'}).click();
-  await expect(add.getByRole('status')).toHaveText('This salon or owner email is already registered.');
+  await expect(add.getByRole('status')).toHaveText('This owner email is already registered.');
   await expect(add.getByLabel('Salon name')).toHaveValue(name);
 });

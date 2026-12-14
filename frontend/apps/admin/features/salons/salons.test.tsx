@@ -51,12 +51,17 @@ describe('salons screen', () => {
   });
 
   it('keeps the typed values when creating fails', async () => {
-    vi.mocked(createSalon).mockResolvedValue({ok: false, message: 'This salon or owner email is already registered.'});
+    vi.mocked(createSalon).mockResolvedValue({ok: false, message: 'This owner email is already registered.'});
     render(<Salons rows={[]} canWrite />);
     await fillAndCreate();
-    await screen.findByText('This salon or owner email is already registered.');
+    await screen.findByText('This owner email is already registered.');
     for (const [label, text] of Object.entries(typed)) expect(addForm().getByLabelText(label)).toHaveValue(text);
     expect(Object.fromEntries(vi.mocked(createSalon).mock.lastCall![1])).toMatchObject({name: 'New Salon', owner_email: 'new@example.test'});
+  });
+
+  it('limits the salon and owner names to 120 characters', () => {
+    render(<Salons rows={[]} canWrite />);
+    for (const label of ['Salon name', 'Owner name']) expect(addForm().getByLabelText(label)).toHaveAttribute('maxlength', '120');
   });
 
   it('clears the form once the salon is created', async () => {

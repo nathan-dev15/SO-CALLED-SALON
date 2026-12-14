@@ -11,7 +11,9 @@ import {authorize} from '../management/repository';
 export type SalonResult = {ok: boolean; message: string};
 
 const text = z.string().trim().min(1).max(200);
-const createInput = z.object({name: text, owner_name: text, owner_email: z.email().max(254), city: text, area: text});
+// The backend allows 1 to 120 characters for the salon and owner names.
+const personOrSalonName = text.max(120);
+const createInput = z.object({name: personOrSalonName, owner_name: personOrSalonName, owner_email: z.email().max(254), city: text, area: text});
 const editInput = createInput.pick({name: true, city: true, area: true});
 const salonId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -62,7 +64,7 @@ export async function createSalon(_previous: SalonResult, form: FormData): Promi
     method: 'POST',
     body: {values: values.data},
     saved: 'Salon created. The owner will receive an invitation by email.',
-    conflict: 'This salon or owner email is already registered.',
+    conflict: 'This owner email is already registered.',
   });
 }
 

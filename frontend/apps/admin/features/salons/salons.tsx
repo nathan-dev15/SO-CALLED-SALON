@@ -84,6 +84,9 @@ type FormProps = {
   resetOnSuccess?: boolean;
 };
 
+/** The same limits as the server action. */
+const maxLength = (name: string) => (name === 'owner_email' ? 254 : name === 'name' || name === 'owner_name' ? 120 : 200);
+
 function SalonForm({title, fields, action, submitLabel, row, resetOnSuccess}: FormProps) {
   const [result, submit, pending] = useActionState(action, initial);
   const form = useRef<HTMLFormElement>(null);
@@ -103,7 +106,7 @@ function SalonForm({title, fields, action, submitLabel, row, resetOnSuccess}: Fo
       {fields.map(([name, label, type]) => (
         <label key={name} className="grid gap-1 text-sm">
           {label}
-          <input name={name} type={type} required maxLength={type === 'email' ? 254 : 200} defaultValue={row ? value(row, name) : ''} className={input} />
+          <input name={name} type={type} required maxLength={maxLength(name)} defaultValue={row ? value(row, name) : ''} className={input} />
         </label>
       ))}
       <button disabled={pending} className={button}>{pending ? 'Saving…' : submitLabel}</button>

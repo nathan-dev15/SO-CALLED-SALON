@@ -116,7 +116,7 @@ describe('salon writes', () => {
   });
 
   it.each([
-    [every.create, 'This salon or owner email is already registered.'],
+    [every.create, 'This owner email is already registered.'],
     [every.resend, 'The owner has already accepted the invitation.'],
   ])('gives 409 its own message', async (call, message) => {
     backendWith(409);
@@ -126,10 +126,22 @@ describe('salon writes', () => {
   it.each([
     ['a missing field', {...details, city: ' '}, 'Check all fields.'],
     ['a bad owner email', {...details, owner_email: 'nope'}, 'Enter a valid owner email.'],
-    ['a name over 200 characters', {...details, name: 'n'.repeat(201)}, 'Check all fields.'],
+    ['a salon name over 120 characters', {...details, name: 'n'.repeat(121)}, 'Check all fields.'],
+    ['an owner name over 120 characters', {...details, owner_name: 'n'.repeat(121)}, 'Check all fields.'],
   ])('refuses %s before the backend', async (_label, values, message) => {
     const fetchMock = backendWith();
     await expect(createSalon(none, data(values))).resolves.toEqual({ok: false, message});
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it('accepts salon and owner names of 120 characters', async () => {
+    backendWith(201);
+    await expect(createSalon(none, data({...details, name: 'n'.repeat(120), owner_name: 'o'.repeat(120)}))).resolves.toMatchObject({ok: true});
+  });
+
+  it('refuses an edited name over 120 characters before the backend', async () => {
+    const fetchMock = backendWith();
+    await expect(updateSalon('tenant-1', none, data({...details, name: 'n'.repeat(121)}))).resolves.toEqual({ok: false, message: 'Check all fields.'});
     expect(writes(fetchMock)).toEqual([]);
   });
 
