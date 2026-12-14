@@ -371,11 +371,17 @@ def test_the_platform_role_reads_across_tenants_and_writes_only_onboarding(admin
     for statement in (
         "UPDATE salon.services SET price = 0",
         "UPDATE salon.stylists SET active = false",
-        "UPDATE salon.memberships SET status = 'disabled'",
+        "UPDATE salon.memberships SET role = 'owner'",
         "DELETE FROM salon.branches",
         "DELETE FROM salon.tenants",
     ):
         refused(admin, DbRole.PLATFORM, statement)
+    # Only unaccepted owner invitations are within its reach, and these salons have none.
+    assert run(
+        admin, DbRole.PLATFORM,
+        "UPDATE salon.memberships SET status = 'disabled' WHERE tenant_id IN (:a, :b)",
+        a=a.tenant, b=b.tenant,
+    ) == 0
 
 
 def test_the_worker_reads_the_context_salon_only(worker, salons):

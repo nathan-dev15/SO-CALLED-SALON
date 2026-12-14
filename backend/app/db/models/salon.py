@@ -95,7 +95,11 @@ class Tenant(Base):
 
 
 class Membership(Base):
-    """A person's role in a business. One active business per person."""
+    """A person's role in a business. One active business per person.
+
+    `accepted_at` is null until the invitation is accepted; until then the owner sees only
+    `invited_email` about the account. Activate with `app.db.tokens.accept_invitation`.
+    """
 
     __tablename__ = "memberships"
     __table_args__ = (
@@ -118,6 +122,8 @@ class Membership(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("identity.users.id"))
     role: Mapped[str]
     status: Mapped[str]
+    accepted_at: Mapped[datetime | None]
+    invited_email: Mapped[str | None]
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 
@@ -136,6 +142,7 @@ class Branch(Base):
         ),
         Index("branches_location_gist", "location", postgresql_using="gist"),
         Index("branches_city_idx", text("lower(city)")),
+        Index("branches_tenant_id_name_key", "tenant_id", text("lower(name)"), unique=True),
         {"schema": "salon"},
     )
 
@@ -160,6 +167,7 @@ class Service(Base):
     __table_args__ = (
         _tenant_key("services"),
         Index("services_category_id_idx", "category_id"),
+        Index("services_tenant_id_name_key", "tenant_id", text("lower(name)"), unique=True),
         {"schema": "salon"},
     )
 
