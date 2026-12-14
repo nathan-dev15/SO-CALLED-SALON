@@ -1,6 +1,6 @@
 # Risk register
 
-Updated 2026-12-13. L = likelihood, I = impact: H, M or L.
+Updated 2026-12-14. L means likelihood and I means impact. H, M and L mean high, medium and low.
 
 | ID | Risk | L | I | Mitigation | Owner |
 |---|---|---|---|---|---|
@@ -19,4 +19,4 @@ Updated 2026-12-13. L = likelihood, I = impact: H, M or L.
 | R13 | Whole salon catalogue fetched on every request | M | M | Server-side search and pagination (needs contract) | Priya, Vikram |
 | R14 | Two requirements documents, neither approved | H | M | Shanmuga chooses precedence | Shanmuga |
 | R15 | Agent teams are experimental and use much more quota | M | M | At most three teammates; small tasks to subagents | Arjun |
-| R16 | Concurrent invitation acceptance and D-017 changes may contend on locks in opposite order | Unverified | M | Verify the outcome for both operations in a disposable PostgreSQL test | Vikram, Karthik |
+| R16 | Invitation acceptance can overlap with stylist deactivation or owner email correction | Mitigation implemented | M | `56df5af` aligns the order of the database operations. Unit tests passed. PostgreSQL concurrency verification remains open. | Vikram, Karthik |

@@ -41,3 +41,23 @@ Owner may add themself as a stylist; no stylist email correction (deactivate and
 - Codex QA runs on `development` meanwhile. **No developer starts Docker Compose, dev servers or Playwright**, so ports 3000, 3001, 8000, 8100, 55432 and 55433 stay free. Unit tests, typecheck and build are allowed.
 - The database tests create `socalled_test`, so each backend developer needs their own server: Karthik native PostgreSQL (5432); Surya a `socalled-surya` container on 55434; Vikram a `socalled-vikram` container on 55435.
 - Only Karthik writes migrations.
+
+## Codex continuation
+
+Use `integration/S3-trial` as the review checkout. This continuation starts at `343cae3`, which includes the D-017 invitation update at `56df5af`. Keep the frozen contract above. [Handoff and evidence](CONTINUATION.md)
+
+### FE3-04c — Public salon contact details
+
+- Owner and scope — Priya, marketplace parsing and the public salon detail page on `feat/FE3-04c-public-contact`.
+- Dependency — FE3-04b already points the web app at the public catalogue. The backend supplies the contact fields.
+- Acceptance criteria — Show the published address and phone on the salon detail page when supplied. Keep legacy and sample catalogue entries usable when the fields are absent.
+- Required tests — Marketplace parsing and salon detail tests, then frontend type check and build on the combined trial.
+
+### FE3-05 — Invitation to public listing
+
+- Owner and scope — Ananya, a dedicated real-stack Playwright configuration and test on `feat/FE3-05-live-exit`.
+- Dependencies — Approved tenant and catalogue APIs, owner and admin screens, and a disposable local stack with a file sender and an MFA-enabled fixture admin.
+- Acceptance criteria — Admin creates a pending salon. The owner accepts the email invitation, updates the active primary branch, adds a categorized service and adds themselves as a stylist. Approval makes the salon publicly discoverable. Confirm the pending salon is absent before approval and allow for cache expiry afterward.
+- Required tests — Type check and collect the isolated test during development. Record the browser result against the real database, worker and apps at the integration gate.
+
+Arjun reviews the Sprint 3 submissions and records integration results. Shanmuga confirms the move to `development`. Divya and Rahul verify the integrated sprint from that branch. [Branch and QA rules](../../BRANCHING.md)
