@@ -24,6 +24,22 @@ test('filtering by city shows only the salons there', async ({page}) => {
   await expect(page.getByText('Lime Test Studio')).toHaveCount(0);
 });
 
+test('an unknown salon or stylist is a 404 page that leads back to discovery', async ({page}) => {
+  for (const path of ['/salons/no-such-salon', '/stylists/no-such-stylist']) {
+    expect((await page.goto(path))?.status(), path).toBe(404);
+    await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', {name: 'Discover'})).toBeVisible();
+  }
+  await page.getByRole('link', {name: 'Discover salons'}).click();
+  await expect(page).toHaveURL('/discover');
+});
+
+test('a stylist address without a salon still opens the stylist', async ({page}) => {
+  await page.goto('/stylists/sty-1');
+  await expect(page.getByRole('heading', {name: 'Test Stylist'})).toBeVisible();
+  await expect(page.getByRole('link', {name: '← Lime Test Studio'})).toBeVisible();
+});
+
 test('a visitor who wants to book is sent to customer sign-in', async ({page}) => {
   await page.goto('/salons/e2e-studio');
   await page.getByRole('link', {name: 'Book appointment'}).click();
