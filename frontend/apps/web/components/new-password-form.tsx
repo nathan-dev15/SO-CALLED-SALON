@@ -39,8 +39,8 @@ export function NewPasswordForm({kind}: {kind: 'reset' | 'invitation'}) {
     return (
       <div role="status" className="grid gap-3">
         <p>Your password is set. You can now sign in.</p>
-        <Link className="underline" href="/partner/login">Salon owner sign in</Link>
-        <Link className="underline" href="/stylist/login">Stylist sign in</Link>
+        <Link className="tap underline" href="/partner/login">Salon owner sign in</Link>
+        <Link className="tap underline" href="/stylist/login">Stylist sign in</Link>
       </div>
     );
   }
@@ -50,7 +50,7 @@ export function NewPasswordForm({kind}: {kind: 'reset' | 'invitation'}) {
       <div role="alert" className="grid gap-3">
         <p>This link is invalid or has expired. If you reloaded this page, open the link from your email again.</p>
         {kind === 'reset' ? (
-          <Link className="underline" href="/password/forgot">Request a new link</Link>
+          <Link className="tap underline" href="/password/forgot">Request a new link</Link>
         ) : (
           <p>Ask the person who invited you to send a new invitation.</p>
         )}

@@ -15,4 +15,9 @@ export const accounts = {
   admin: 'admin@example.test',
   /** A customer whose sign-out the mock backend refuses. */
   stuck: 'stuck@example.test',
+  /** Accounts whose lists are long and filled, for the layout tests. */
+  fullCustomer: 'full.customer@example.test',
+  fullOwner: 'full.owner@example.test',
+  fullStylist: 'full.stylist@example.test',
+  fullAdmin: 'full.admin@example.test',
 } as const;
