@@ -1,5 +1,7 @@
 """`/api/v1/partner/stylists` and `/api/v1/stylist/profile`."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Request
 
 from app.api.access import allow
@@ -10,6 +12,7 @@ from app.core.paging import Page, page
 from app.core.permissions import Role
 from app.core.schemas import Create, ModuleData, Update
 from app.modules.identity.actor import Actor
+from app.modules.identity.schemas import Accepted
 from app.modules.staff import service
 from app.modules.staff.schemas import NewStylist, ProfileChanges, StylistChanges
 
@@ -69,6 +72,20 @@ def update_stylist(
     team: service.StylistService = Depends(get_stylists),
 ) -> ModuleData:
     return team.update(actor, body.id, body.values)
+
+
+@router.post(
+    "/partner/stylists/{stylist_id}/invite",
+    status_code=202,
+    dependencies=_owner("stylists.write"),
+)
+def resend_invitation(
+    stylist_id: UUID,
+    actor: Actor = Depends(get_actor),
+    team: service.StylistService = Depends(get_stylists),
+) -> Accepted:
+    team.resend_invitation(actor, stylist_id)
+    return Accepted()
 
 
 @router.get(

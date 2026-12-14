@@ -103,6 +103,27 @@ def owner_membership(session: Session, tenant_id: UUID) -> Row | None:
     ).first()
 
 
+def owner_membership_of(session: Session, tenant_id: UUID, user_id: UUID) -> UUID | None:
+    """An earlier owner membership of this account here, disabled since."""
+    return session.execute(
+        select(Membership.id).where(
+            Membership.tenant_id == tenant_id,
+            Membership.user_id == user_id,
+            Membership.role == MembershipRole.OWNER,
+        )
+    ).scalar_one_or_none()
+
+
+def disable_owner(session: Session, membership_id: UUID) -> None:
+    """The database allows this for an owner who never accepted."""
+    session.execute(
+        update(Membership)
+        .where(Membership.id == membership_id)
+        .values(status=MembershipStatus.DISABLED)
+        .execution_options(synchronize_session=False)
+    )
+
+
 def invite_owner_again(session: Session, membership_id: UUID) -> None:
     """The database allows this for an owner who never accepted."""
     session.execute(

@@ -245,3 +245,98 @@ def test_names_are_trimmed_and_a_duplicate_name_is_409(client, su, two_tenants):
         su.execute(f"UPDATE salon.{path} SET active = false WHERE tenant_id = %s", (first.id,))
         kept = client.post(url, json={"values": values | {"name": "MAIN"}}, headers=owner)
         assert (kept.status_code, kept.json()["error"]["code"]) == (409, "conflict")
+
+
+def test_deactivating_a_stylist_ends_their_sessions_and_their_link(client, su, two_tenants):
+    first, _ = two_tenants
+    owner = bearer(first.owner_token)
+    off = {"id": str(first.stylist_id), "values": {"status": "disabled"}}
+
+    response = client.patch(f"{PARTNER}/stylists", json=off, headers=owner)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["rows"][0]["values"]["status"] == "disabled"
+    stylist = bearer(first.stylist_token)
+    assert client.get("/api/v1/session", headers=stylist).status_code == 401
+    assert log_in(client, first.stylist.email, Role.STYLIST).status_code == 401
+    assert client.get("/api/v1/session", headers=owner).status_code == 200
+
+    email = _email()
+    [row] = _invite(client, first.owner_token, email).json()["rows"]
+    raw = _send(su, email)
+    off["id"] = row["id"]
+    assert client.patch(f"{PARTNER}/stylists", json=off, headers=owner).status_code == 200
+    assert _accept(client, raw).status_code == 422
+    queued = su.execute(
+        "SELECT count(*) FROM messaging.email_outbox o JOIN identity.users u"
+        " ON u.id = o.user_id WHERE u.email = %s",
+        (email,),
+    ).fetchone()[0]
+    assert queued == 0
+
+
+def test_an_owner_who_is_also_a_stylist_keeps_owner_access(client, su, two_tenants):
+    first, _ = two_tenants
+    owner = bearer(first.owner_token)
+    [row] = _invite(client, first.owner_token, first.owner.email).json()["rows"]
+    as_stylist = bearer(token_for(client, first.owner.email, Role.STYLIST))
+    off = {"id": row["id"], "values": {"status": "disabled"}}
+
+    assert client.patch(f"{PARTNER}/stylists", json=off, headers=owner).status_code == 200
+
+    assert client.get("/api/v1/session", headers=as_stylist).status_code == 401
+    assert client.get("/api/v1/session", headers=owner).status_code == 200
+    token_for(client, first.owner.email, Role.TENANT_ADMIN)
+
+
+def test_a_stylist_invitation_can_be_resent_until_accepted(client, su, two_tenants):
+    first, second = two_tenants
+    owner = bearer(first.owner_token)
+    email = _email()
+    [row] = _invite(client, first.owner_token, email).json()["rows"]
+    older = _send(su, email)
+    url = f"{PARTNER}/stylists/{row['id']}/invite"
+    assert client.post(url, headers=bearer(second.owner_token)).status_code == 404
+
+    resent = client.post(url, headers=owner)
+
+    assert resent.status_code == 202, resent.text
+    newer = _send(su, email)
+    assert _accept(client, older).status_code == 422
+    assert _accept(client, newer).status_code == 204
+    assert client.post(url, headers=owner).status_code == 409
+
+
+def test_the_owner_email_can_be_changed_until_accepted(client, su, admin):
+    wrong, right = _email(), _email()
+    tenant_id = _create_salon(client, admin, wrong)
+    old_link = _send(su, wrong)
+
+    def move(email):
+        body = {"id": tenant_id, "values": {"owner_email": email}}
+        return client.patch(TENANTS, json=body, headers=admin)
+
+    response = move(right)
+
+    assert response.status_code == 200, response.text
+    [row] = response.json()["rows"]
+    assert (row["values"]["owner_email"], row["values"]["owner_status"]) == (right, "invited")
+    assert _accept(client, old_link).status_code == 422
+    assert _membership(su, tenant_id, wrong)[1] == "disabled"
+
+    # And back: the first membership is used again.
+    assert move(wrong).status_code == 200
+    assert move(right).status_code == 200
+    assert _accept(client, _send(su, right)).status_code == 204
+    token_for(client, right, Role.TENANT_ADMIN, password=CHOSEN)
+    assert move(_email()).status_code == 409
+    assert move(right).status_code == 200  # unchanged
+
+
+def test_an_owner_cannot_be_moved_to_someone_who_already_works(client, su, admin, two_tenants):
+    first, _ = two_tenants
+    tenant_id = _create_salon(client, admin, _email())
+
+    body = {"id": tenant_id, "values": {"owner_email": first.stylist.email}}
+
+    assert client.patch(TENANTS, json=body, headers=admin).status_code == 409

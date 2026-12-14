@@ -18,7 +18,8 @@ from app.db.models.identity import TokenKind
 from app.db.models.messaging import EmailKind
 from app.db.outbox import enqueue_email
 from app.db.roles import DbRole
-from app.db.session import Database
+from app.db.session import Database, advisory_lock
+from app.db.tokens import ACCOUNT_LOCK
 from app.modules.identity import repository
 from app.modules.identity.password_reset import invalid_link
 from app.modules.identity.token_store import TokenStore
@@ -55,6 +56,12 @@ class Invitations:
             tenant_id=tenant_id,
             token_id=token_id,
         )
+
+    def withdraw(self, session: Session, *, user_id: UUID, membership_id: UUID) -> None:
+        """The link stops working and an email not yet sent is dropped."""
+        # The order of the email worker and `issue_token`: the account first.
+        advisory_lock(session, ACCOUNT_LOCK, user_id)
+        repository.delete_unused_invitations(session, membership_id)
 
 
 class InvitationAcceptance:

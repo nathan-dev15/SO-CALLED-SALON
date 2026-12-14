@@ -2,6 +2,8 @@
 
 from uuid import UUID
 
+from sqlalchemy.orm import Session
+
 from app.core.errors import AppError
 from app.core.paging import Page
 from app.core.rate_limit import INVITATIONS, RateLimiter
@@ -36,38 +38,6 @@ def list_tenants(actor: Actor, page: Page) -> ModuleData:
     return ModuleData(
         rows=[_row(t) for t in found[: page.limit]], next_cursor=page.next_cursor(found)
     )
-
-
-def update_tenant(actor: Actor, tenant_id: UUID, changes: TenantChanges) -> ModuleData:
-    values = changes.given()
-    place = {name: values[name] for name in ("city", "area") if name in values}
-    with actor.db.transaction() as session:
-        advisory_lock(session, "catalog", tenant_id)
-        stored = repository.tenant(session, tenant_id)
-        if stored is None:
-            raise AppError(404)
-        if "name" in values:
-            repository.rename(session, tenant_id, values["name"])
-        if "status" in values:
-            repository.set_approved(session, tenant_id, values["status"] == "approved")
-        if place:
-            if repository.has_primary_branch(session, tenant_id):
-                repository.update_primary_branch(session, tenant_id, **place)
-            else:
-                repository.add_primary_branch(
-                    session, tenant_id, name=values.get("name", stored.name), **place
-                )
-        if values:
-            status = {"status": values["status"]} if "status" in values else None
-            actor.audit(
-                session,
-                "tenant.updated",
-                "tenant",
-                tenant_id,
-                tenant_id=tenant_id,
-                changes=status,
-            )
-        return ModuleData(rows=[_row(repository.tenant(session, tenant_id))])
 
 
 class Onboarding:
@@ -124,6 +94,80 @@ class Onboarding:
             switch_role(session, actor.db.role)
             actor.audit(session, "tenant.created", "tenant", tenant_id, tenant_id=tenant_id)
         return tenant_id
+
+    def update_tenant(
+        self, actor: Actor, tenant_id: UUID, changes: TenantChanges
+    ) -> ModuleData:
+        values = changes.given()
+        place = {name: values[name] for name in ("city", "area") if name in values}
+        with actor.db.transaction() as session:
+            advisory_lock(session, "catalog", tenant_id)
+            stored = repository.tenant(session, tenant_id)
+            if stored is None:
+                raise AppError(404)
+            if "name" in values:
+                repository.rename(session, tenant_id, values["name"])
+            if "status" in values:
+                repository.set_approved(session, tenant_id, values["status"] == "approved")
+            if place:
+                if repository.has_primary_branch(session, tenant_id):
+                    repository.update_primary_branch(session, tenant_id, **place)
+                else:
+                    repository.add_primary_branch(
+                        session, tenant_id, name=values.get("name", stored.name), **place
+                    )
+            if "owner_email" in values and values["owner_email"] != (
+                stored.owner_email or ""
+            ).lower():
+                self._change_owner(session, actor, stored, values["owner_email"])
+            if values:
+                status = {"status": values["status"]} if "status" in values else None
+                actor.audit(
+                    session,
+                    "tenant.updated",
+                    "tenant",
+                    tenant_id,
+                    tenant_id=tenant_id,
+                    changes=status,
+                )
+            return ModuleData(rows=[_row(repository.tenant(session, tenant_id))])
+
+    def _change_owner(self, session: Session, actor: Actor, stored, email: str) -> None:
+        """Before acceptance only. The old link stops working and a new one is sent."""
+        tenant_id = stored.id
+        old = repository.owner_membership(session, tenant_id)
+        if old is not None and (
+            old.accepted_at is not None or old.status == MembershipStatus.ACTIVE
+        ):
+            raise AppError(409, message="The owner has already accepted the invitation")
+        self._limiter.count([(INVITATIONS, str(tenant_id))])
+        switch_role(session, DbRole.AUTH)
+        user_id = self._invitations.account_for(
+            session, email=email, name=stored.owner_name or stored.name
+        )
+        if user_id is None:
+            raise AppError(422, message="This email address cannot be invited")
+        switch_role(session, actor.db.role)
+        advisory_lock(session, "owner", user_id)
+        if repository.works_at_a_business(session, user_id):
+            raise AppError(409, message="This email address already works at a business")
+        if old is not None:
+            repository.disable_owner(session, old.id)
+        membership_id = repository.owner_membership_of(session, tenant_id, user_id)
+        if membership_id is None:
+            membership_id = repository.add_owner_membership(session, tenant_id, user_id, email)
+        else:
+            repository.invite_owner_again(session, membership_id)
+        switch_role(session, DbRole.AUTH)
+        if old is not None:
+            self._invitations.withdraw(session, user_id=old.user_id, membership_id=old.id)
+        self._invitations.send(
+            session, user_id=user_id, membership_id=membership_id, tenant_id=tenant_id
+        )
+        switch_role(session, actor.db.role)
+        actor.audit(
+            session, "tenant.owner_changed", "tenant", tenant_id, tenant_id=tenant_id
+        )
 
 
 def _owner_taken() -> AppError:
