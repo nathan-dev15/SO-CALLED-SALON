@@ -25,7 +25,7 @@ export function Salons({rows, canWrite}: {rows: SalonRow[]; canWrite: boolean}) 
       {rows.length === 0 ? (
         <p>No salons yet.</p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           {rows.map((row) => <Salon key={row.id} row={row} canWrite={canWrite} />)}
         </div>
       )}

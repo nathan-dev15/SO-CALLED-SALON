@@ -1,3 +1,4 @@
 @import "tailwindcss";
+@import "../../../packages/ui/responsive.css";
 @source "../../../packages/ui";
 :root{color-scheme:light;background:#faf9f2;color:#20231f}body{margin:0;font-family:Arial,sans-serif}button,a{cursor:pointer}a{text-decoration:none}input{color:#20231f}
