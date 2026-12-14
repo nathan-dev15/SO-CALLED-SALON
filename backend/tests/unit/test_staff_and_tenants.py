@@ -316,12 +316,21 @@ def test_a_stylist_edits_only_their_own_profile(team):
     assert refused.value.status_code == 404
 
 
-def test_deactivating_disables_the_stylist_and_ends_their_sessions(team):
+@pytest.mark.parametrize("status", ["invited", "active"])
+def test_deactivating_disables_the_stylist_and_ends_their_sessions(team, monkeypatch, status):
     owner = actor()
     [row] = team.service.create(owner, ASHA).rows
     [(membership_id, membership)] = team.memberships.items()
-    membership.status = "active"
+    membership.status = status
     stylist_id = next(iter(team.stylists))
+    delete = invitations_module.repository.delete_unused_invitations
+
+    def withdraw(session, target):
+        assert session.role is DbRole.AUTH
+        assert membership.status == status
+        delete(session, target)
+
+    monkeypatch.setattr(invitations_module.repository, "delete_unused_invitations", withdraw)
 
     for _ in range(2):  # the second time changes nothing
         [updated] = team.service.update(
@@ -414,6 +423,14 @@ def salons(monkeypatch, accounts):
         tenant_id = next(t for t, m in state.history if m.id == membership_id)
         state.memberships[tenant_id] = by_id(membership_id)
 
+    def disable_owner(session, membership_id):
+        assert session.role is DbRole.PLATFORM
+        membership = by_id(membership_id)
+        if membership.accepted_at is not None or membership.status == "active":
+            return False
+        membership.status = "disabled"
+        return True
+
     def get(session, tenant_id):
         if tenant_id not in state.tenants:
             return None
@@ -435,9 +452,7 @@ def salons(monkeypatch, accounts):
         lambda s, u: any(m.user_id == u and m.status != "disabled" for _, m in state.history),
     )
     monkeypatch.setattr(repository, "owner_membership_of", held_by)
-    monkeypatch.setattr(
-        repository, "disable_owner", lambda s, i: setattr(by_id(i), "status", "disabled")
-    )
+    monkeypatch.setattr(repository, "disable_owner", disable_owner)
     monkeypatch.setattr(
         invitations_module.repository,
         "delete_unused_invitations",
@@ -606,11 +621,20 @@ def test_an_unknown_salon_is_404(salons):
     assert refused.value.status_code == 404
 
 
-def test_changing_the_owner_email_replaces_the_membership_and_the_link(salons):
+def test_changing_the_owner_email_replaces_the_membership_and_the_link(salons, monkeypatch):
     admin, tokens, limiter = actor(Role.SUPER_ADMIN), Tokens(), Limiter()
     service = _onboarding(tokens, limiter)
     tenant_id = service.create_tenant(admin, NEW)
     old = salons.memberships[tenant_id]
+    delete = invitations_module.repository.delete_unused_invitations
+
+    def withdraw(session, membership_id):
+        assert session.role is DbRole.AUTH
+        assert salons.memberships[tenant_id].id == membership_id
+        assert salons.memberships[tenant_id].status == "invited"
+        delete(session, membership_id)
+
+    monkeypatch.setattr(invitations_module.repository, "delete_unused_invitations", withdraw)
 
     [row] = service.update_tenant(
         admin, tenant_id, TenantChanges(owner_email="Right@Example.Test")
@@ -629,6 +653,31 @@ def test_changing_the_owner_email_replaces_the_membership_and_the_link(salons):
     service.update_tenant(admin, tenant_id, TenantChanges(owner_email="priya@example.test"))
     assert salons.memberships[tenant_id] is old and new.status == "disabled"
     assert len(salons.history) == 2
+
+
+def test_an_owner_accepting_during_email_correction_keeps_their_membership(salons, monkeypatch):
+    admin, tokens = actor(Role.SUPER_ADMIN), Tokens()
+    service = _onboarding(tokens)
+    tenant_id = service.create_tenant(admin, NEW)
+    old = salons.memberships[tenant_id]
+
+    def accepted_before_withdrawal(session, membership_id):
+        assert session.role is DbRole.AUTH
+        assert membership_id == old.id and old.status == "invited"
+        old.status, old.accepted_at = "active", "now"
+
+    monkeypatch.setattr(
+        invitations_module.repository, "delete_unused_invitations", accepted_before_withdrawal
+    )
+
+    with pytest.raises(AppError) as refused:
+        service.update_tenant(admin, tenant_id, TenantChanges(owner_email="other@example.test"))
+
+    assert refused.value.status_code == 409
+    assert salons.memberships[tenant_id] is old and old.status == "active"
+    assert len(salons.history) == len(tokens.issued) == 1
+    assert [e[0] for e in admin.events] == ["tenant.created"]
+    assert admin.db.rolled_back == 1
 
 
 def test_an_unchanged_owner_email_sends_nothing_even_after_acceptance(salons):

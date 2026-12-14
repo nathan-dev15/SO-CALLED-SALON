@@ -121,8 +121,7 @@ class StylistService:
             if values or "branch" in given:
                 actor.audit(session, "stylist.updated", "stylist", stylist_id)
             if "status" in given and stored.active:
-                repository.update_stylist(session, actor.tenant_id, stylist_id, active=False)
-                self._deactivate(session, actor, stored.membership_id)
+                self._deactivate(session, actor, stylist_id, stored.membership_id)
                 actor.audit(session, "stylist.deactivated", "stylist", stylist_id)
             return self._one(session, actor, stylist_id)
 
@@ -147,13 +146,20 @@ class StylistService:
             switch_role(session, actor.db.role)
             actor.audit(session, "stylist.invitation_resent", "stylist", stylist_id)
 
-    def _deactivate(self, session: Session, actor: Actor, membership_id: UUID) -> None:
+    def _deactivate(
+        self, session: Session, actor: Actor, stylist_id: UUID, membership_id: UUID
+    ) -> None:
         """A trigger disables the stylist membership with the stylist. An owner keeps the
         owner membership and its sessions.
         """
         held = repository.membership(session, actor.tenant_id, membership_id)
         switch_role(session, DbRole.AUTH)
+        # Acceptance locks the invitation before the membership. The trigger below
+        # changes the membership, so withdraw the link first.
         self._invitations.withdraw(session, user_id=held.user_id, membership_id=membership_id)
+        switch_role(session, actor.db.role)
+        repository.update_stylist(session, actor.tenant_id, stylist_id, active=False)
+        switch_role(session, DbRole.AUTH)
         accounts.revoke_membership_sessions(session, membership_id)
         switch_role(session, actor.db.role)
 

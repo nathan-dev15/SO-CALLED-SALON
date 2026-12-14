@@ -4,15 +4,20 @@ The email worker sets a token's hash and expiry; the tests do that step with the
 """
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from threading import Barrier
 from urllib.parse import parse_qs, urlsplit
 
 import pyotp
 import pytest
+from fastapi.testclient import TestClient
 
 from app import cli
 from app.core.permissions import Role
 from app.core.secretbox import SecretBox
 from app.core.security import hash_token
+from app.modules.tenants import repository as tenants
 
 from .conftest import PASSWORD, bearer, caller_headers, log_in, token_for
 
@@ -275,6 +280,39 @@ def test_deactivating_a_stylist_ends_their_sessions_and_their_link(client, su, t
     assert queued == 0
 
 
+def test_stylist_deactivation_and_invitation_acceptance_can_run_together(client, su, two_tenants):
+    first, _ = two_tenants
+    email = _email()
+    created = _invite(client, first.owner_token, email)
+    assert created.status_code == 201
+    [stylist] = created.json()["rows"]
+    link = _send(su, email)
+    ready = Barrier(2, timeout=10)
+
+    def accept():
+        ready.wait()
+        with closing(TestClient(client.app)) as invitation_client:
+            return _accept(invitation_client, link)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        acceptance = pool.submit(accept)
+        ready.wait()
+        response = client.patch(
+            f"{PARTNER}/stylists",
+            json={"id": stylist["id"], "values": {"status": "disabled"}},
+            headers=bearer(first.owner_token),
+        )
+        accepted = acceptance.result(timeout=15)
+
+    assert response.status_code == 200, response.text
+    assert accepted.status_code in (204, 422), accepted.text
+    if accepted.status_code == 422:
+        assert accepted.json()["error"]["code"] == "invalid_link"
+    assert _membership(su, first.id, email)[1] == "disabled"
+    assert _accept(client, link).status_code == 422
+    assert log_in(client, email, Role.STYLIST, password=CHOSEN).status_code == 401
+
+
 def test_an_owner_who_is_also_a_stylist_keeps_owner_access(client, su, two_tenants):
     first, _ = two_tenants
     owner = bearer(first.owner_token)
@@ -331,6 +369,37 @@ def test_the_owner_email_can_be_changed_until_accepted(client, su, admin):
     token_for(client, right, Role.TENANT_ADMIN, password=CHOSEN)
     assert move(_email()).status_code == 409
     assert move(right).status_code == 200  # unchanged
+
+
+def test_an_owner_who_accepts_during_email_correction_keeps_their_membership(
+    client, su, admin, monkeypatch
+):
+    original_email, replacement_email = _email(), _email()
+    tenant_id = _create_salon(client, admin, original_email)
+    link = _send(su, original_email)
+    read_owner = tenants.owner_membership
+    accepted = []
+
+    def read_before_acceptance(session, requested_tenant):
+        owner = read_owner(session, requested_tenant)
+        if str(requested_tenant) == tenant_id and not accepted:
+            # Complete acceptance after the correction has read the old membership.
+            with closing(TestClient(client.app)) as invitation_client:
+                accepted.append(_accept(invitation_client, link).status_code)
+        return owner
+
+    monkeypatch.setattr(tenants, "owner_membership", read_before_acceptance)
+    response = client.patch(
+        TENANTS,
+        json={"id": tenant_id, "values": {"owner_email": replacement_email}},
+        headers=admin,
+    )
+
+    assert accepted == [204]
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["message"] == "The owner has already accepted the invitation"
+    assert _membership(su, tenant_id, original_email)[1:] == ("active", original_email, True)
+    assert _membership(su, tenant_id, replacement_email) is None
 
 
 def test_an_owner_cannot_be_moved_to_someone_who_already_works(client, su, admin, two_tenants):

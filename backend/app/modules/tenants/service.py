@@ -152,15 +152,19 @@ class Onboarding:
         if repository.works_at_a_business(session, user_id):
             raise AppError(409, message="This email address already works at a business")
         if old is not None:
-            repository.disable_owner(session, old.id)
+            # Match acceptance's invitation-before-membership lock order. If
+            # acceptance finished while we waited, refuse the correction.
+            switch_role(session, DbRole.AUTH)
+            self._invitations.withdraw(session, user_id=old.user_id, membership_id=old.id)
+            switch_role(session, actor.db.role)
+            if not repository.disable_owner(session, old.id):
+                raise AppError(409, message="The owner has already accepted the invitation")
         membership_id = repository.owner_membership_of(session, tenant_id, user_id)
         if membership_id is None:
             membership_id = repository.add_owner_membership(session, tenant_id, user_id, email)
         else:
             repository.invite_owner_again(session, membership_id)
         switch_role(session, DbRole.AUTH)
-        if old is not None:
-            self._invitations.withdraw(session, user_id=old.user_id, membership_id=old.id)
         self._invitations.send(
             session, user_id=user_id, membership_id=membership_id, tenant_id=tenant_id
         )
