@@ -91,7 +91,7 @@ def make_worker(worker_database):
 
 @pytest.fixture
 def client(settings, clock, su):
-    application = create_app(settings, clock=clock, tokens=tokens)
+    application = create_app(settings, clock=clock)
     yield TestClient(application)
     application.state.services.dispose()
 
