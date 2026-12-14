@@ -230,7 +230,7 @@ describe('message for a refused save', () => {
     ['STYLIST', 'availability', hours, 409, overlap],
     ['TENANT_ADMIN', 'services', service, 422, invalid],
     ['STYLIST', 'availability', hours, 422, invalid],
-    ['TENANT_ADMIN', 'stylists', stylist, 422, 'The server did not accept these values. An email can be changed only before the invitation is accepted.'],
+    ['TENANT_ADMIN', 'stylists', stylist, 422, 'The server did not accept these values. To correct a stylist’s email, deactivate them and invite them at the new address.'],
     ['TENANT_ADMIN', 'services', service, 401, 'Your session has ended. Sign in again.'],
     ['TENANT_ADMIN', 'services', service, 403, 'You do not have permission to save this.'],
     ['TENANT_ADMIN', 'services', service, 404, 'This record no longer exists. Reload the page.'],
