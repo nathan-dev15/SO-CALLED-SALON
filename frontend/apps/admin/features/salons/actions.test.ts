@@ -1,0 +1,149 @@
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {stubBackend} from '../../../../test/stub-backend';
+import {createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
+
+const jar = vi.hoisted(() => ({get: vi.fn()}));
+const revalidatePath = vi.hoisted(() => vi.fn());
+vi.mock('next/headers', () => ({cookies: async () => jar}));
+vi.mock('next/cache', () => ({revalidatePath}));
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('NOT_FOUND');
+  },
+}));
+
+const none: SalonResult = {ok: false, message: ''};
+const details = {name: ' Lime Studio ', owner_name: 'Test Owner', owner_email: 'owner@example.test', city: 'Chennai', area: 'Adyar'};
+const data = (values: Record<string, string> = details) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(values)) form.set(name, value);
+  return form;
+};
+
+const admin = {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.tenants.read', 'super_admin.tenants.write']};
+const backendWith = (status = 200, session: object = admin) => {
+  const fetchMock = stubBackend({SESSION_ENDPOINT: {body: session}});
+  vi.stubEnv('SUPER_ADMIN_TENANTS_PATH', '/api/v1/admin/tenants');
+  const answerSession = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input) =>
+    new URL(String(input)).pathname === '/SESSION_ENDPOINT' ? answerSession(input) : Response.json({}, {status}),
+  );
+  return fetchMock;
+};
+/** The requests made after the session check. */
+const writes = (fetchMock: ReturnType<typeof backendWith>) =>
+  (fetchMock.mock.calls as unknown as [URL, RequestInit][])
+    .filter(([url]) => url.pathname !== '/SESSION_ENDPOINT')
+    .map(([url, init]) => ({method: init.method, path: url.pathname, body: init.body ? JSON.parse(String(init.body)) : undefined}));
+
+const every = {
+  create: () => createSalon(none, data()),
+  update: () => updateSalon('tenant-1', none, data()),
+  approve: () => setApproval('tenant-1', true, none),
+  resend: () => resendInvitation('tenant-1', none),
+};
+
+beforeEach(() => {
+  jar.get.mockReturnValue({value: 'test-token'});
+});
+
+describe.each(Object.entries(every))('%s salon: access', (_name, call) => {
+  it.each([
+    ['without the write permission', {...admin, permissions: ['super_admin.tenants.read']}],
+    ['without MFA', {...admin, mfa_verified: false}],
+    ['for another role', {...admin, role: 'TENANT_ADMIN'}],
+  ])('is refused %s', async (_label, session) => {
+    const fetchMock = backendWith(200, session);
+    await expect(call()).rejects.toThrow('NOT_FOUND');
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it('is refused without a session cookie', async () => {
+    jar.get.mockReturnValue(undefined);
+    const fetchMock = backendWith();
+    await expect(call()).rejects.toThrow('NOT_FOUND');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 409, 422, 429, 503])('reports status %i and does not reload the screen', async (status) => {
+    backendWith(status);
+    const result = await call();
+    expect(result.ok).toBe(false);
+    expect(result.message).not.toBe('');
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('reports a backend that cannot be reached', async () => {
+    const fetchMock = backendWith();
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input) => {
+      if (new URL(String(input)).pathname === '/SESSION_ENDPOINT') return answer(input);
+      throw new Error('offline');
+    });
+    await expect(call()).resolves.toEqual({ok: false, message: 'Service unavailable. Try again.'});
+  });
+});
+
+describe('salon writes', () => {
+  it('create sends the trimmed values', async () => {
+    const fetchMock = backendWith(201);
+    await expect(every.create()).resolves.toMatchObject({ok: true});
+    expect(writes(fetchMock)).toEqual([{method: 'POST', path: '/api/v1/admin/tenants', body: {values: {...details, name: 'Lime Studio'}}}]);
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard', 'layout');
+  });
+
+  it('edit sends only name, city and area', async () => {
+    const fetchMock = backendWith();
+    await expect(updateSalon('tenant-1', none, data({...details, status: 'approved'}))).resolves.toEqual({ok: true, message: 'Saved.'});
+    expect(writes(fetchMock)).toEqual([
+      {method: 'PATCH', path: '/api/v1/admin/tenants', body: {id: 'tenant-1', values: {name: 'Lime Studio', city: 'Chennai', area: 'Adyar'}}},
+    ]);
+  });
+
+  it.each([
+    [true, 'approved', 'Salon approved.'],
+    [false, 'pending', 'Approval withdrawn.'],
+  ])('approve=%s sends status %s', async (approve, status, message) => {
+    const fetchMock = backendWith();
+    await expect(setApproval('tenant-1', approve, none)).resolves.toEqual({ok: true, message});
+    expect(writes(fetchMock)).toEqual([{method: 'PATCH', path: '/api/v1/admin/tenants', body: {id: 'tenant-1', values: {status}}}]);
+  });
+
+  it('resend posts to the salon with no body', async () => {
+    const fetchMock = backendWith(202);
+    await expect(every.resend()).resolves.toMatchObject({ok: true});
+    expect(writes(fetchMock)).toEqual([{method: 'POST', path: '/api/v1/admin/tenants/tenant-1/invite', body: undefined}]);
+  });
+
+  it.each([
+    [every.create, 'This salon or owner email is already registered.'],
+    [every.resend, 'The owner has already accepted the invitation.'],
+  ])('gives 409 its own message', async (call, message) => {
+    backendWith(409);
+    await expect(call()).resolves.toEqual({ok: false, message});
+  });
+
+  it.each([
+    ['a missing field', {...details, city: ' '}, 'Check all fields.'],
+    ['a bad owner email', {...details, owner_email: 'nope'}, 'Enter a valid owner email.'],
+    ['a name over 200 characters', {...details, name: 'n'.repeat(201)}, 'Check all fields.'],
+  ])('refuses %s before the backend', async (_label, values, message) => {
+    const fetchMock = backendWith();
+    await expect(createSalon(none, data(values))).resolves.toEqual({ok: false, message});
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it.each(['', '../users', 'a/b', 'a'.repeat(65)])('refuses the id "%s"', async (id) => {
+    const fetchMock = backendWith();
+    for (const call of [() => updateSalon(id, none, data()), () => setApproval(id, true, none), () => resendInvitation(id, none)]) {
+      await expect(call()).resolves.toEqual({ok: false, message: 'Invalid request.'});
+    }
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it('refuses an approval flag that is not a boolean', async () => {
+    const fetchMock = backendWith();
+    await expect(setApproval('tenant-1', 'yes' as unknown as boolean, none)).resolves.toMatchObject({message: 'Invalid request.'});
+    expect(writes(fetchMock)).toEqual([]);
+  });
+});

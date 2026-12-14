@@ -1,0 +1,102 @@
+'use server';
+import {revalidatePath} from 'next/cache';
+import {notFound} from 'next/navigation';
+import {z} from 'zod';
+import {backend} from '../../lib/backend';
+import {moduleFor} from '../management/config';
+import {authorize} from '../management/repository';
+// Salon onboarding and approval (BACKEND_API_DESIGN.md 8). The generic editor cannot do this: create and edit
+// take different fields, and resending an invitation is a separate call.
+
+export type SalonResult = {ok: boolean; message: string};
+
+const text = z.string().trim().min(1).max(200);
+const createInput = z.object({name: text, owner_name: text, owner_email: z.email().max(254), city: text, area: text});
+const editInput = createInput.pick({name: true, city: true, area: true});
+const salonId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+const failed = (message: string): SalonResult => ({ok: false, message});
+
+// Every argument of an action comes from the browser, so each one checks the session and permission itself.
+async function writerToken() {
+  const {mod, token, session} = await authorize('SUPER_ADMIN', 'tenants');
+  if (!session.permissions.includes(mod.writePermission)) notFound();
+  return token;
+}
+
+type Write = {method: 'POST' | 'PATCH'; body?: object; suffix?: string; saved: string; conflict: string};
+
+async function write(token: string, {method, body, suffix, saved, conflict}: Write): Promise<SalonResult> {
+  let status: number;
+  try {
+    const response = await backend(
+      moduleFor('SUPER_ADMIN', 'tenants')!.endpoint,
+      {method, headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'}, body: body && JSON.stringify(body)},
+      {},
+      suffix,
+    );
+    if (response.ok) {
+      revalidatePath('/dashboard', 'layout');
+      return {ok: true, message: saved};
+    }
+    status = response.status;
+  } catch {
+    return failed('Service unavailable. Try again.');
+  }
+  if (status === 404) return failed('This salon was not found. Reload the page.');
+  if (status === 409) return failed(conflict);
+  if (status === 422) return failed('The backend refused these values. Check each field.');
+  if (status === 429) return failed('Too many requests. Wait a few minutes and try again.');
+  return failed('Service unavailable. Try again.');
+}
+
+const invalidInput = (error: z.ZodError) =>
+  failed(error.issues.some((issue) => issue.path[0] === 'owner_email') ? 'Enter a valid owner email.' : 'Check all fields.');
+
+export async function createSalon(_previous: SalonResult, form: FormData): Promise<SalonResult> {
+  const token = await writerToken();
+  if (!(form instanceof FormData)) return failed('Invalid request.');
+  const values = createInput.safeParse(Object.fromEntries(form));
+  if (!values.success) return invalidInput(values.error);
+  return write(token, {
+    method: 'POST',
+    body: {values: values.data},
+    saved: 'Salon created. The owner will receive an invitation by email.',
+    conflict: 'This salon or owner email is already registered.',
+  });
+}
+
+export async function updateSalon(id: string, _previous: SalonResult, form: FormData): Promise<SalonResult> {
+  const token = await writerToken();
+  if (!salonId.safeParse(id).success || !(form instanceof FormData)) return failed('Invalid request.');
+  const values = editInput.safeParse(Object.fromEntries(form));
+  if (!values.success) return invalidInput(values.error);
+  return write(token, {
+    method: 'PATCH',
+    body: {id, values: values.data},
+    saved: 'Saved.',
+    conflict: 'Another salon already has these details.',
+  });
+}
+
+export async function setApproval(id: string, approve: boolean, _previous: SalonResult): Promise<SalonResult> {
+  const token = await writerToken();
+  if (!salonId.safeParse(id).success || typeof approve !== 'boolean') return failed('Invalid request.');
+  return write(token, {
+    method: 'PATCH',
+    body: {id, values: {status: approve ? 'approved' : 'pending'}},
+    saved: approve ? 'Salon approved.' : 'Approval withdrawn.',
+    conflict: 'The salon changed in the meantime. Reload the page.',
+  });
+}
+
+export async function resendInvitation(id: string, _previous: SalonResult): Promise<SalonResult> {
+  const token = await writerToken();
+  if (!salonId.safeParse(id).success) return failed('Invalid request.');
+  return write(token, {
+    method: 'POST',
+    suffix: `/${id}/invite`,
+    saved: 'A new invitation is on its way to the owner.',
+    conflict: 'The owner has already accepted the invitation.',
+  });
+}

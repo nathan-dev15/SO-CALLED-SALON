@@ -71,3 +71,10 @@ describe('caller identity sent to the backend', () => {
     expect((await sent()).has('X-Client-IP')).toBe(false);
   });
 });
+
+describe('record addresses', () => {
+  it('appends the suffix to the configured path', async () => {
+    await backend('SESSION_ENDPOINT', {}, {}, '/abc/invite');
+    expect((fetchMock.mock.lastCall as unknown as [URL])[0].href).toBe('http://backend.test/SESSION_ENDPOINT/abc/invite');
+  });
+});
