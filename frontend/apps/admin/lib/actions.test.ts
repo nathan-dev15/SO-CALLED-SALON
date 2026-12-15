@@ -49,7 +49,7 @@ describe('admin sign-in one-time code', () => {
     await signIn('SUPER_ADMIN', entry, '', credentials('123456'));
     expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [URL, RequestInit])[1].body))).toMatchObject({otp: '123456', role: 'SUPER_ADMIN'});
     expect(jar.set).toHaveBeenCalledWith('salon_admin_session', 'test-token', expect.objectContaining({httpOnly: true, sameSite: 'strict'}));
-    expect(redirect).toHaveBeenCalledWith('/dashboard');
+    expect(redirect).toHaveBeenCalledWith('/dashboard/tenants');
   });
 
   it('refuses a session the backend did not mark as MFA verified', async () => {

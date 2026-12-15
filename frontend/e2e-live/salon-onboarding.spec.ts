@@ -64,7 +64,7 @@ async function adminSignIn(page: Page, origin: string) {
     if (!/^\d{6}$/.test(otp)) throw new Error('Expected a six-digit code.');
     await form.getByLabel('Authenticator code').fill(otp);
     await form.getByRole('button', {name: 'Sign in'}).click();
-    await page.waitForURL(`${origin}/dashboard`, {timeout: 30_000});
+    await page.waitForURL(`${origin}/dashboard/tenants`, {timeout: 30_000});
   } catch {
     throw new Error('Local Super Admin sign-in failed. Check the fixture entry, credentials and authenticator clock.');
   }
