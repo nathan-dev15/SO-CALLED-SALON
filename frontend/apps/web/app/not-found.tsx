@@ -2,7 +2,7 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import {Header, Footer} from '../features/marketplace/components';
 
-export const metadata: Metadata = {title: 'Page not found | SO-CALLED SALON'};
+export const metadata: Metadata = {title: {absolute: 'Page not found | SO-CALLED SALON'}};
 
 export default function NotFound() {
   return (
