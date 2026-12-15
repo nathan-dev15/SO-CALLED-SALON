@@ -6,7 +6,7 @@ Tested `development` at `f91b843948f0ae740d3f0eae379fa5aca8a992f9` on 2026-12-14
 
 | Field | Evidence |
 | --- | --- |
-| Status | Open |
+| Status | Verified fixed on development at `071e5ac`. See the QA report for the retest. |
 | Severity | Medium. The timed-out test fails the frontend QA gate. |
 | Module | Customer profile component tests |
 | Source | [profile-form.test.tsx line 40](../../../frontend/apps/web/features/booking/profile-form.test.tsx#L40) |
@@ -28,7 +28,7 @@ The profile case passed when the file was rerun with `--testTimeout 20000`.
 
 | Field | Evidence |
 | --- | --- |
-| Status | Open |
+| Status | Verified fixed on development at `071e5ac`. See the QA report for the retest. |
 | Severity | Medium. Intermittent assertion in a regression suite. |
 | Module | Registration component tests |
 | Source | [profile-form.test.tsx line 65](../../../frontend/apps/web/features/booking/profile-form.test.tsx#L65) |
@@ -43,7 +43,7 @@ An isolated retry of this case passed. Wait for the password field to clear in t
 
 | Field | Evidence |
 | --- | --- |
-| Status | Open |
+| Status | Verified fixed on development at `071e5ac`. See the QA report for the retest. |
 | Severity | Medium. A timing-dependent assertion fails the backend QA gate. |
 | Module | Account sign-in rate limiting |
 | Source | [test_rate_limits.py line 64](../../../backend/tests/integration/test_rate_limits.py#L64) |

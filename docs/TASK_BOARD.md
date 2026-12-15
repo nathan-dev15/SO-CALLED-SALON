@@ -37,6 +37,8 @@ Sprint 1 criteria are in [TASK_LIST.md](sprints/sprint-01/TASK_LIST.md). For cur
 
 Shanmuga approved the start of Sprint 3 on 2026-12-14. Codex continued work on `integration/S3-trial`. The three Sprint 2 QA fixes are present in the trial; the `development` checkout holds the updated Sprint 2 retest records.
 
+Final trial checks on 2026-12-15: frontend typecheck, build, 626 unit and 85 browser tests passed; backend 989 tests and Ruff passed. Rows below show review status; independent QA follows the merge into `development`.
+
 | ID | Task | Developer | Status | Waits for |
 |---|---|---|---|---|
 | S3-DB-01..03 (EM-01) | Migrations 0005, 0006, database helpers | Karthik | SUBMITTED_FOR_REVIEW | Online upgrade and schema check passed; database suite pending |
@@ -53,4 +55,4 @@ Shanmuga approved the start of Sprint 3 on 2026-12-14. Codex continued work on `
 | D-017-BE | Stylist deactivation and resend; invited-owner email correction | Vikram | SUBMITTED_FOR_REVIEW | `dd23a5f`, `56df5af`; unit tests passed, database verification pending |
 | D-017-OWNER | Stylist deactivation and resend in the owner portal | Meera | APPROVED | `580eae7` in the trial; [verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
 | D-017-ADMIN | Invited-owner email correction and withdrawal confirmation | Ananya | APPROVED | `04095d6` in the trial; [verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
-| S2-QA | Sprint 2 independent QA | Codex | REJECTED | [QA report](sprints/sprint-02/QA_REPORT.md) and [defects](sprints/sprint-02/BUG_REPORT.md) |
+| S2-QA | Sprint 2 independent QA | Codex | APPROVED | [QA report](sprints/sprint-02/QA_REPORT.md) and [defects](sprints/sprint-02/BUG_REPORT.md) |
