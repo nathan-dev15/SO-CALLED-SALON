@@ -11,3 +11,5 @@ playwright-report
 __pycache__
 .venv
 .pytest_cache
+backend/.mail/
+.tools/

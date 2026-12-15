@@ -83,9 +83,10 @@ def _add_member(connection: psycopg.Connection, account: Account) -> None:
         (tenant_id, account.salon),
     )
     connection.execute(
-        "INSERT INTO salon.memberships (id, tenant_id, user_id, role, status)"
-        " VALUES (%s, %s, %s, %s, 'active')"
-        " ON CONFLICT (id) DO UPDATE SET status = 'active'",
+        "INSERT INTO salon.memberships (id, tenant_id, user_id, role, status, accepted_at)"
+        " VALUES (%s, %s, %s, %s, 'active', now())"
+        " ON CONFLICT (id) DO UPDATE SET status = 'active',"
+        " accepted_at = COALESCE(salon.memberships.accepted_at, now())",
         (
             membership_id,
             tenant_id,

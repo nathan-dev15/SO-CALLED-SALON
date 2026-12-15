@@ -19,16 +19,12 @@ describe('web security headers', () => {
     expect(headers).toMatchObject({'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY'});
   });
 
-  it('restrict sources, framing and form targets in production', async () => {
-    const policy = (await headersIn('production')).headers['Content-Security-Policy'].split('; ');
-    expect(policy).toEqual(expect.arrayContaining(["default-src 'self'", "script-src 'self' 'unsafe-inline'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"]));
-    expect(policy.join()).not.toContain('unsafe-eval');
-    expect(policy.join()).not.toContain('http');
+  it('leave the Content-Security-Policy to proxy.ts, so a response carries only one', async () => {
+    const {headers} = await headersIn('production');
+    expect(headers['Content-Security-Policy']).toBeUndefined();
   });
 
-  it('leave HSTS out and allow eval in development, which React needs there', async () => {
-    const {headers} = await headersIn('development');
-    expect(headers['Strict-Transport-Security']).toBeUndefined();
-    expect(headers['Content-Security-Policy']).toContain("'unsafe-eval'");
+  it('leave HSTS out in development', async () => {
+    expect((await headersIn('development')).headers['Strict-Transport-Security']).toBeUndefined();
   });
 });

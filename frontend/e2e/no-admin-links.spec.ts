@@ -16,13 +16,13 @@ async function expectNoAdminLinks(page: Page, paths: string[]) {
 }
 
 test('public pages have no administration links', async ({page}) => {
-  await expectNoAdminLinks(page, ['/', '/discover', '/salons/e2e-studio', '/stylists/sty-1?salon=e2e-studio', '/login', '/register', '/partner/login', '/stylist/login']);
+  await expectNoAdminLinks(page, ['/', '/discover', '/salons/e2e-studio', '/stylists/sty-1?salon=e2e-studio', '/login', '/register', '/partner/login', '/stylist/login', '/password/forgot', '/password/reset', '/invitation/accept']);
 });
 
 const signedInPages = {
   customer: ['/account', '/account/appointments', '/account/profile', '/book/e2e-studio'],
-  owner: ['/partner/dashboard', '/partner/staff', '/partner/calendar'],
-  stylist: ['/stylist/dashboard', '/stylist/calendar', '/stylist/profile'],
+  owner: ['/partner/salon', '/partner/services', '/partner/stylists'],
+  stylist: ['/stylist/availability', '/stylist/profile'],
 };
 
 for (const role of Object.keys(signedInPages) as (keyof typeof signedInPages)[]) {

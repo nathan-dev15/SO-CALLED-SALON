@@ -173,11 +173,13 @@ class Data:
         status: str = "active",
         membership_id: uuid.UUID | None = None,
     ) -> uuid.UUID:
+        """An active membership counts as accepted."""
         membership_id = membership_id or uuid.uuid4()
         self.connection.execute(
-            "INSERT INTO salon.memberships (id, tenant_id, user_id, role, status)"
-            " VALUES (%s, %s, %s, %s, %s)",
-            (membership_id, self.tenant(tenant_id), user or self.user(), role, status),
+            "INSERT INTO salon.memberships (id, tenant_id, user_id, role, status, accepted_at)"
+            " VALUES (%s, %s, %s, %s, %s, CASE WHEN %s THEN now() END)",
+            (membership_id, self.tenant(tenant_id), user or self.user(), role, status,
+             status == "active"),
         )
         return membership_id
 
@@ -204,9 +206,11 @@ class Data:
         kind: str = "password_reset",
         token_hash: bytes | None = None,
         expires: str | None = None,
+        membership: uuid.UUID | None = None,
     ) -> uuid.UUID:
         """`expires` is an interval from now, such as '1 hour' or '-1 second'."""
-        membership = self.membership(user=user_id) if kind == "invitation" else None
+        if kind == "invitation" and membership is None:
+            membership = self.membership(user=user_id)
         return self.scalar(
             "INSERT INTO identity.one_time_tokens"
             " (user_id, kind, membership_id, token_hash, expires_at)"

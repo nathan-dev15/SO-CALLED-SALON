@@ -12,3 +12,8 @@ Dependencies were not installed or compiled in the generation environment. Run `
 
 ## Phase 4
 See PHASE4.md for booking routes, provisional contracts and integration limitations.
+
+## Quality tools
+- Python lint (Ruff, MIT): in `backend/`, `pip install -r requirements-dev.txt`, then `python -m ruff check .`
+- Secret scan (Gitleaks, MIT): `python scripts/gitleaks.py` scans the whole git history, redacted. It downloads the pinned release into the git-ignored `.tools/` folder and verifies its checksum.
+- Accessibility (axe-core, MPL-2.0): in `frontend/`, `pnpm exec playwright test accessibility.spec.ts`. It fails on serious or critical violations that are not in `e2e/accessibility-baseline.ts`.

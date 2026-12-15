@@ -37,6 +37,18 @@ ADMIN_LOGIN_ACCOUNT = Limit("admin_login.account", 5, _QUARTER_HOUR)
 ACCOUNT_READS = Limit("account.read", 300, 60)
 ACCOUNT_WRITES = Limit("account.write", 60, 60)
 
+# Per client IP, so skipped when the caller passed no trusted address.
+PUBLIC_IP = Limit("public.ip", 120, 60)
+
+_HOUR = 60 * 60
+
+# One-time links (design 9). Every call counts, whatever its outcome.
+FORGOT_IP = Limit("forgot.ip", 10, _HOUR)
+FORGOT_EMAIL = Limit("forgot.email", 3, _HOUR)
+RESET_IP = Limit("reset.ip", 10, _HOUR)
+ACCEPT_IP = Limit("accept.ip", 10, _HOUR)
+INVITATIONS = Limit("invitation.tenant", 20, _HOUR)
+
 
 @dataclass(frozen=True)
 class Counted:

@@ -1,10 +1,10 @@
 # Product backlog
 
-Updated 2026-12-13. P0 blocks real use, P1 is needed before launch, P2 follows. Details: [BUG_REPORT.md](BUG_REPORT.md), [PROJECT_AUDIT.md](PROJECT_AUDIT.md#14-prioritized-backlog), [REQUIREMENTS.md](REQUIREMENTS.md).
+Updated 2026-12-14. P0 blocks real use, P1 is needed before launch, P2 follows. Details are in the [bug report](BUG_REPORT.md), [audit](PROJECT_AUDIT.md#14-prioritized-backlog) and [requirements](REQUIREMENTS.md).
 
 | ID | Pri | Item | Source | Sprint | Blocked by |
 |---|---|---|---|---|---|
-| PB-01 | P0 | Recover or replace the backend | R1 | Foundation | Shanmuga |
+| PB-01 | P0 | Replace the missing backend | D-009, D-013 | Sprint 2 foundation delivered | |
 | PB-02 | P0 | Git, ignore rules, lockfile | SEC-10, SEC-18 | Foundation | |
 | PB-03 | P0 | Fix the build | SEC-01 | Foundation | |
 | PB-04 | P0 | Test foundation | SEC-11 | Foundation, 1 | |
@@ -29,3 +29,5 @@ Updated 2026-12-13. P0 blocks real use, P1 is needed before launch, P2 follows. 
 | PB-23 | P2 | Deployment of both apps and the API | ADM-1 | | PB-01 |
 | PB-24 | P1 | Nonce-based script policy for the public web app (rest of SEC-07) | S1-08 review | | |
 | PB-25 | P2 | Sign-in form likely clears the typed email after a failure (seen in code, not reproduced) | QA-2 review | | |
+| FE3-05 | P0 | Run the prepared browser journey for real onboarding and public listing | [Sprint 3 live check](sprints/sprint-03/LIVE_EXIT.md) | 3 | Disposable integration stack and local file worker |
+| D-017 concurrency | P1 | Verify the merged invitation update on PostgreSQL | `56df5af` and [R16](RISK_REGISTER.md) | 3 review | Disposable PostgreSQL |

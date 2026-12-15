@@ -1,7 +1,8 @@
 import {render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {moduleFor} from './config';
+import {moduleFor, modules} from './config';
 import {ManagementPage} from './page';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
@@ -14,7 +15,7 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-type Row = {id: string; values: Record<string, string>};
+type Row = {id: string; values: Record<string, string | number | null>};
 
 async function open(role: string, slug: string, rows: Row[]) {
   const mod = moduleFor(role, slug)!;
@@ -31,6 +32,8 @@ const choices = (label: string) =>
     .filter(option => !option.disabled)
     .map(option => option.value);
 
+const facial = {name: 'Facial', price: 900, duration_minutes: 45};
+
 beforeEach(() => {
   jar.get.mockReturnValue({value: 'test-token'});
 });
@@ -40,7 +43,7 @@ describe.each([
   ['STYLIST', 'profile'],
 ])('%s %s screen', (role, slug) => {
   it('offers only an edit form for the stored record', async () => {
-    await open(role, slug, [{id: '1', values: {name: 'Asha', phone: '9000000000'}}]);
+    await open(role, slug, [{id: '1', values: {name: 'Asha', address: '1 Main Road', phone: '9000000000'}}]);
     expect(screen.getByRole('heading', {name: 'Edit record'})).toBeInTheDocument();
     expect(screen.queryByRole('heading', {name: 'Add record'})).not.toBeInTheDocument();
   });
@@ -65,7 +68,7 @@ describe('list screens', () => {
   });
 
   it('keeps the stored category on the edit form of a service', async () => {
-    await open('TENANT_ADMIN', 'services', [{id: '1', values: {name: 'Facial', category: 'Skin'}}]);
+    await open('TENANT_ADMIN', 'services', [{id: '1', values: {...facial, category: 'Skin'}}]);
     const [add, edit] = screen.getAllByRole('combobox', {name: 'category'});
     expect(add).toHaveValue('');
     expect(edit).toHaveValue('Skin');
@@ -89,7 +92,7 @@ describe('list screens', () => {
 describe('staff screen', () => {
   const permissions = ['tenant_admin.staff.read', 'tenant_admin.staff.write', 'tenant_admin.services.read'];
   beforeEach(() => {
-    stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions}}, TENANT_ADMIN_SERVICES_PATH: {body: {}}});
+    stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions}}, TENANT_ADMIN_SERVICES_PATH: {body: {rows: []}}});
   });
 
   it('is not found, even with the staff permissions', async () => {
@@ -100,5 +103,109 @@ describe('staff screen', () => {
     render(await ManagementPage({role: 'TENANT_ADMIN', slug: 'services', query: {}}));
     expect(screen.getAllByRole('link', {name: 'Services'}).length).toBeGreaterThan(0);
     expect(screen.queryByRole('link', {name: /staff/i})).not.toBeInTheDocument();
+  });
+});
+
+describe('service category from the backend', () => {
+  it.each([null, ''])('asks for a choice when the stored category is %j', async category => {
+    await open('TENANT_ADMIN', 'services', [{id: '1', values: {...facial, category}}]);
+    const [, edit] = screen.getAllByRole('combobox', {name: 'category'});
+    expect(edit).toHaveValue('');
+    expect(edit).toBeRequired();
+  });
+});
+
+describe('empty list and failed load', () => {
+  const failed = 'Service unavailable or invalid response. No live data displayed.';
+
+  it('says there are no records for an empty list', async () => {
+    await open('TENANT_ADMIN', 'holidays', []);
+    expect(screen.getByText('No records found.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the backend fails', {body: {}, status: 503}],
+    ['the list is missing from the response', {body: {}}],
+    ['a row has the wrong shape', {body: {rows: [{id: '1', values: {...facial, price: '900', category: 'Skin'}}]}}],
+  ])('shows an error, not an empty list, when %s', async (_label, reply) => {
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: ['tenant_admin.services.read', 'tenant_admin.services.write']}},
+      TENANT_ADMIN_SERVICES_PATH: reply,
+    });
+    render(await ManagementPage({role: 'TENANT_ADMIN', slug: 'services', query: {}}));
+    expect(screen.getByRole('alert')).toHaveTextContent(failed);
+    expect(screen.queryByText('No records found.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
+  });
+});
+
+describe('a refused save keeps what was typed', () => {
+  async function openServices(writeStatus: number) {
+    const permissions = ['tenant_admin.services.read', 'tenant_admin.services.write'];
+    const fetchMock = stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions}}, TENANT_ADMIN_SERVICES_PATH: {body: {rows: []}}});
+    render(await ManagementPage({role: 'TENANT_ADMIN', slug: 'services', query: {}}));
+    // The list has loaded; from here the backend refuses the write.
+    fetchMock.mockImplementation(async input =>
+      new URL(String(input)).pathname === '/SESSION_ENDPOINT'
+        ? Response.json({role: 'TENANT_ADMIN', permissions})
+        : Response.json({error: {code: 'refused', message: 'backend text', request_id: 'r'}}, {status: writeStatus}),
+    );
+  }
+
+  it.each([
+    [409, 'A service with this name already exists.'],
+    [422, 'The server did not accept these values. Check them and try again.'],
+    [503, 'Service unavailable.'],
+  ])('after a %i', async (status, message) => {
+    await openServices(status);
+    await userEvent.type(screen.getByLabelText('name'), 'Haircut');
+    await userEvent.type(screen.getByLabelText('price'), '500');
+    await userEvent.type(screen.getByLabelText('duration minutes'), '30');
+    await userEvent.selectOptions(screen.getByRole('combobox', {name: 'category'}), 'Hair');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText('name')).toHaveValue('Haircut');
+    expect(screen.getByLabelText('price')).toHaveValue(500);
+    expect(screen.getByLabelText('duration minutes')).toHaveValue(30);
+    expect(screen.getByRole('combobox', {name: 'category'})).toHaveValue('Hair');
+    expect(screen.queryByText('backend text')).not.toBeInTheDocument();
+  });
+});
+
+describe('screens of later phases', () => {
+  it.each([
+    ['TENANT_ADMIN', 'dashboard'],
+    ['TENANT_ADMIN', 'appointments'],
+    ['TENANT_ADMIN', 'customers'],
+    ['TENANT_ADMIN', 'calendar'],
+    ['TENANT_ADMIN', 'stylist-calendar'],
+    ['TENANT_ADMIN', 'subscriptions'],
+    ['STYLIST', 'dashboard'],
+    ['STYLIST', 'appointments'],
+    ['STYLIST', 'calendar'],
+  ])('%s %s is not found and reads no data, even with the permission', async (role, slug) => {
+    const fetchMock = stubBackend({SESSION_ENDPOINT: {body: {role, permissions: [`${role.toLowerCase()}.${slug}.read`]}}});
+    await expect(ManagementPage({role, slug, query: {}})).rejects.toThrow('NOT_FOUND');
+    const paths = fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname);
+    expect(paths.filter(path => path !== '/SESSION_ENDPOINT')).toEqual([]);
+  });
+
+  it.each([
+    [
+      'TENANT_ADMIN',
+      'salon',
+      ['/partner/salon', '/partner/branches', '/partner/categories', '/partner/services', '/partner/stylists', '/partner/working-hours', '/partner/holidays'],
+    ],
+    ['STYLIST', 'availability', ['/stylist/availability', '/stylist/profile']],
+  ] as const)('the %s menu lists only the working screens', async (role, slug, links) => {
+    const permissions = Object.entries(modules[role]).map(([, mod]) => mod.permission);
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role, permissions}},
+      [moduleFor(role, slug)!.endpoint]: {body: {rows: []}},
+    });
+    render(await ManagementPage({role, slug, query: {}}));
+    expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(links);
   });
 });

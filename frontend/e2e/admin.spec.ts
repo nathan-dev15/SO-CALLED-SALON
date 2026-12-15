@@ -21,12 +21,19 @@ for (const role of ['customer', 'owner', 'stylist'] as const) {
     await submitSignIn(page, adminSignInUrl, accounts[role], {otp: OTP});
     await expect(page.getByRole('alert').filter({hasText: 'Sign in failed.'})).toBeVisible();
     expect(await context.cookies()).toEqual([]);
-    expect(await status(page, '/dashboard')).toBe(404);
+    expect(await status(page, '/dashboard/tenants')).toBe(404);
   });
 }
 
 test('a web session does not open administration', async ({page}) => {
   await signInAs(page, 'owner');
+  expect(await status(page, '/dashboard/tenants')).toBe(404);
+});
+
+test('the unreleased Overview is not linked or served', async ({page}) => {
+  await signInAsAdmin(page);
+  await expect(page.getByRole('link', {name: 'Salons & tenants'})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Overview'})).toHaveCount(0);
   expect(await status(page, '/dashboard')).toBe(404);
 });
 
@@ -44,5 +51,5 @@ test('the Super Admin signs in with a separate cookie, saves a plan and signs ou
   await expect(page).toHaveURL(`${ADMIN_URL}/signed-out`);
   await expect(page.getByRole('heading', {name: 'Signed out'})).toBeVisible();
   expect(await page.content()).not.toContain(ADMIN_ENTRY);
-  expect(await status(page, '/dashboard')).toBe(404);
+  expect(await status(page, '/dashboard/tenants')).toBe(404);
 });

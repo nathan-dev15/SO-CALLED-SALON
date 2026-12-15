@@ -5,10 +5,20 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.orm import Session
 
-from app.db.models.identity import Credential, MfaFactor, PlatformAdmin, User, UserStatus
+from app.db.models.identity import (
+    Credential,
+    MfaFactor,
+    OneTimeToken,
+    PlatformAdmin,
+    TokenKind,
+    User,
+    UserStatus,
+)
 from app.db.models.identity import Session as SessionRow
+from app.db.models.salon import Membership
 
 _now = func.clock_timestamp
 
@@ -151,6 +161,93 @@ def revoke_session(session: Session, token_hash: bytes) -> tuple[UUID, str] | No
         .execution_options(synchronize_session=False)
     ).first()
     return None if row is None else (row.user_id, row.role)
+
+
+# Invitations and password reset, as `salon_auth`.
+
+
+def add_invited_account(session: Session, *, email: str, name: str) -> UUID:
+    """No password and not verified, so it cannot sign in before a link is used."""
+    user_id = uuid4()
+    session.execute(
+        insert(User)
+        .values(id=user_id, email=email, name=name, status=UserStatus.INVITED)
+        .inline()
+    )
+    return user_id
+
+
+def find_user_status(session: Session, user_id: UUID) -> str | None:
+    return session.execute(select(User.status).where(User.id == user_id)).scalar_one_or_none()
+
+
+def replace_password(session: Session, user_id: UUID, password_hash: str) -> None:
+    """Also for an account that had no password yet."""
+    session.execute(
+        upsert(Credential.__table__)
+        .values(user_id=user_id, password_hash=password_hash)
+        .on_conflict_do_update(
+            index_elements=["user_id"], set_={"password_hash": password_hash}
+        )
+        .inline()
+    )
+
+
+def mark_email_verified(session: Session, user_id: UUID) -> None:
+    session.execute(
+        update(User)
+        .where(User.id == user_id, User.email_verified_at.is_(None))
+        .values(email_verified_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+
+
+def activate_account(session: Session, user_id: UUID) -> None:
+    """An invited account becomes usable; a disabled one stays disabled."""
+    session.execute(
+        update(User)
+        .where(User.id == user_id, User.status == UserStatus.INVITED)
+        .values(status=UserStatus.ACTIVE)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def membership_tenant(session: Session, membership_id: UUID) -> UUID | None:
+    """`salon_auth` sees active memberships only."""
+    return session.execute(
+        select(Membership.tenant_id).where(Membership.id == membership_id)
+    ).scalar_one_or_none()
+
+
+def revoke_all_sessions(session: Session, user_id: UUID) -> None:
+    session.execute(
+        update(SessionRow)
+        .where(SessionRow.user_id == user_id, SessionRow.revoked_at.is_(None))
+        .values(revoked_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+
+
+def revoke_membership_sessions(session: Session, membership_id: UUID) -> None:
+    session.execute(
+        update(SessionRow)
+        .where(SessionRow.membership_id == membership_id, SessionRow.revoked_at.is_(None))
+        .values(revoked_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+
+
+def delete_unused_invitations(session: Session, membership_id: UUID) -> None:
+    """A queued email goes with its token (foreign key)."""
+    session.execute(
+        delete(OneTimeToken)
+        .where(
+            OneTimeToken.membership_id == membership_id,
+            OneTimeToken.kind == TokenKind.INVITATION,
+            OneTimeToken.used_at.is_(None),
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 # Admin pool, as `salon_platform`.

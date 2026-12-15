@@ -32,6 +32,11 @@ describe('RecordsTable', () => {
     expect(screen.getByRole('columnheader', {name: 'duration minutes'})).toBeInTheDocument();
     expect(screen.getByRole('cell', {name: '30'})).toBeInTheDocument();
   });
+
+  it('labels each cell with its column, which narrow screens show beside the value', () => {
+    render(<RecordsTable rows={[{id: '1', values: {name: 'Cut', duration_minutes: 30}}]} />);
+    expect(screen.getAllByRole('cell').map((cell) => cell.dataset.label)).toEqual(['name', 'duration minutes']);
+  });
 });
 
 describe('RecordEditor saving', () => {

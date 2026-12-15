@@ -1,4 +1,5 @@
 import 'server-only';
+import {cache} from 'react';
 import {z} from 'zod';
 import {salonSchema,type Salon} from './model';
 import {backend} from '../../lib/backend';
@@ -19,4 +20,5 @@ function validSalons(body:unknown):Salon[]{
   if(records.length&&!salons.length)throw Error('No valid marketplace records');
   return salons;
 }
-export async function getMarketplace():Promise<{salons:Salon[];demo:boolean;error:boolean}>{if(process.env.MARKETPLACE_DEMO==='true'&&process.env.NODE_ENV!=='production')return {salons:sample,demo:true,error:false};try{const res=await backend('API_MARKETPLACE_PATH');if(!res.ok)throw Error('Marketplace unavailable');return {salons:validSalons(await res.json()),demo:false,error:false};}catch{return {salons:[],demo:false,error:true};}}
+// Cached for one server render, so a page's title and the page share one backend call.
+export const getMarketplace=cache(async():Promise<{salons:Salon[];demo:boolean;error:boolean}>=>{if(process.env.MARKETPLACE_DEMO==='true'&&process.env.NODE_ENV!=='production')return {salons:sample,demo:true,error:false};try{const res=await backend('API_MARKETPLACE_PATH');if(!res.ok)throw Error('Marketplace unavailable');return {salons:validSalons(await res.json()),demo:false,error:false};}catch{return {salons:[],demo:false,error:true};}});

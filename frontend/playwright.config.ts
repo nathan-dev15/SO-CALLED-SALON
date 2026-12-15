@@ -25,6 +25,7 @@ const app = (name: 'web' | 'admin', url: string, env: Record<string, string> = {
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/*.booking-off.spec.ts',
   forbidOnly: !!process.env.CI,
   // The dev server compiles each route on first use, so the first visit is slow.
   timeout: 90_000,
@@ -34,7 +35,8 @@ export default defineConfig({
   projects: [{name: 'chromium', use: {...devices['Desktop Chrome']}}],
   webServer: [
     {command: 'node e2e/mock-backend.mjs', url: `${MOCK_URL}/__health`, reuseExistingServer: false},
-    app('web', WEB_URL, {MARKETPLACE_DEMO: 'false'}),
+    // Customer booking is off by default; the flows here need it. playwright.booking-off.config.ts covers it off.
+    app('web', WEB_URL, {MARKETPLACE_DEMO: 'false', BOOKING_ENABLED: 'true'}),
     // The admin root is a 404 by design, so readiness is checked on robots.txt.
     app('admin', `${ADMIN_URL}/robots.txt`, {ADMIN_ENTRY_TOKEN: ADMIN_ENTRY}),
   ],
