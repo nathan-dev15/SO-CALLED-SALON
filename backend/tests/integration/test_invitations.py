@@ -3,10 +3,11 @@
 The email worker sets a token's hash and expiry; the tests do that step with the superuser.
 """
 
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from threading import Barrier
+from threading import Barrier, Event
 from urllib.parse import parse_qs, urlsplit
 
 import pyotp
@@ -17,6 +18,8 @@ from app import cli
 from app.core.permissions import Role
 from app.core.secretbox import SecretBox
 from app.core.security import hash_token
+from app.modules.identity import repository as identity
+from app.modules.staff import repository as staff
 from app.modules.tenants import repository as tenants
 
 from .conftest import PASSWORD, bearer, caller_headers, log_in, token_for
@@ -409,3 +412,166 @@ def test_an_owner_cannot_be_moved_to_someone_who_already_works(client, su, admin
     body = {"id": tenant_id, "values": {"owner_email": first.stylist.email}}
 
     assert client.patch(TENANTS, json=body, headers=admin).status_code == 409
+
+
+# Forced overlaps of acceptance with the two changes that withdraw a link. One request is
+# paused while it holds its row locks, and the other is started and seen to wait for them.
+# Acceptance is paused after it has locked the token and the membership, before it locks the
+# account and sessions. A change is paused after it has changed the membership: were the link
+# withdrawn after that, instead of before it, the two requests would deadlock.
+
+
+def _overlap(su, monkeypatch, pause_in, first, second):
+    """Both responses, `first` and then `second`.
+
+    `pause_in` is (module, function name, which calls of it to pause after).
+    """
+    module, name, matches = pause_in
+    held, release = Event(), Event()
+    original = getattr(module, name)
+
+    def pause(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if matches(kwargs):
+            held.set()
+            assert release.wait(20), "never released"
+        return result
+
+    monkeypatch.setattr(module, name, pause)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            one = pool.submit(first)
+            assert held.wait(10), "the first request never reached the pause"
+            other = pool.submit(second)
+            deadline = time.monotonic() + 10
+            while not su.execute(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                " AND cardinality(pg_blocking_pids(pid)) > 0"
+            ).fetchone()[0]:
+                assert not other.done(), f"did not wait: {other.result().text}"
+                assert time.monotonic() < deadline, "the second request never blocked"
+                time.sleep(0.02)
+        finally:
+            release.set()
+        return one.result(timeout=20), other.result(timeout=20)
+
+
+ACCEPTING = (identity, "replace_password", lambda given: True)
+DEACTIVATING = (staff, "update_stylist", lambda given: given.get("active") is False)
+CORRECTING = (tenants, "disable_owner", lambda given: True)
+
+
+def _account(su, email: str):
+    """Account status, and whether it has a password."""
+    return su.execute(
+        "SELECT u.status, c.user_id IS NOT NULL FROM identity.users u"
+        " LEFT JOIN identity.credentials c ON c.user_id = u.id WHERE u.email = %s",
+        (email,),
+    ).fetchone()
+
+
+def _invited_stylist(client, su, tenant):
+    """(email, link, a call that deactivates them and renames them at once)."""
+    email = _email()
+    created = _invite(client, tenant.owner_token, email)
+    assert created.status_code == 201, created.text
+    [row] = created.json()["rows"]
+
+    def deactivate():
+        return client.patch(
+            f"{PARTNER}/stylists",
+            json={"id": row["id"], "values": {"name": "Renamed", "status": "disabled"}},
+            headers=bearer(tenant.owner_token),
+        )
+
+    return email, _send(su, email), deactivate
+
+
+def _assert_deactivated(client, su, tenant, email: str, link: str) -> None:
+    assert _membership(su, tenant.id, email)[1] == "disabled"
+    active = su.execute(
+        "SELECT s.active FROM salon.stylists s WHERE s.membership_id = %s",
+        (_membership(su, tenant.id, email)[0],),
+    ).fetchone()[0]
+    assert active is False
+    again = _accept(client, link)
+    assert (again.status_code, again.json()["error"]["code"]) == (422, "invalid_link")
+    assert log_in(client, email, Role.STYLIST, password=CHOSEN).status_code == 401
+
+
+def test_deactivation_waits_for_an_acceptance_in_progress(
+    client, su, two_tenants, monkeypatch
+):
+    first, _ = two_tenants
+    email, link, deactivate = _invited_stylist(client, su, first)
+
+    accepted, deactivated = _overlap(
+        su, monkeypatch, ACCEPTING, lambda: _accept(client, link), deactivate
+    )
+
+    assert accepted.status_code == 204, accepted.text
+    assert deactivated.status_code == 200, deactivated.text
+    assert deactivated.json()["rows"][0]["values"]["status"] == "disabled"
+    assert _membership(su, first.id, email)[3] is True  # accepted, then deactivated
+    _assert_deactivated(client, su, first, email, link)
+
+
+def test_acceptance_waits_for_a_deactivation_in_progress(client, su, two_tenants, monkeypatch):
+    first, _ = two_tenants
+    email, link, deactivate = _invited_stylist(client, su, first)
+
+    deactivated, accepted = _overlap(
+        su, monkeypatch, DEACTIVATING, deactivate, lambda: _accept(client, link)
+    )
+
+    assert deactivated.status_code == 200, deactivated.text
+    assert (accepted.status_code, accepted.json()["error"]["code"]) == (422, "invalid_link")
+    assert _membership(su, first.id, email)[3] is False
+    assert _account(su, email) == ("invited", False)
+    _assert_deactivated(client, su, first, email, link)
+
+
+def _owner_correction(client, su, admin):
+    """(tenant, old email, new email, old link, a call that corrects it and more)."""
+    old, new = _email(), _email()
+    tenant_id = _create_salon(client, admin, old)
+    values = {"owner_email": new, "name": "Renamed", "status": "approved", "city": "Madurai"}
+
+    def correct():
+        body = {"id": tenant_id, "values": values}
+        return client.patch(TENANTS, json=body, headers=admin)
+
+    return tenant_id, old, new, _send(su, old), correct
+
+
+def test_an_email_correction_loses_to_an_acceptance_in_progress(client, su, admin, monkeypatch):
+    tenant_id, old, new, link, correct = _owner_correction(client, su, admin)
+
+    accepted, corrected = _overlap(
+        su, monkeypatch, ACCEPTING, lambda: _accept(client, link), correct
+    )
+
+    assert accepted.status_code == 204, accepted.text
+    assert corrected.status_code == 409, corrected.text
+    assert _membership(su, tenant_id, old)[1:] == ("active", old, True)
+    assert _membership(su, tenant_id, new) is None and _account(su, new) is None
+    row = _row(client, admin, tenant_id)  # nothing else of the refused request was kept
+    assert (row["owner_email"], row["name"], row["status"]) == (old, "Studio", "pending")
+    token_for(client, old, Role.TENANT_ADMIN, password=CHOSEN)
+
+
+def test_an_acceptance_loses_to_an_email_correction_in_progress(client, su, admin, monkeypatch):
+    tenant_id, old, new, link, correct = _owner_correction(client, su, admin)
+
+    corrected, accepted = _overlap(
+        su, monkeypatch, CORRECTING, correct, lambda: _accept(client, link)
+    )
+
+    assert corrected.status_code == 200, corrected.text
+    assert (accepted.status_code, accepted.json()["error"]["code"]) == (422, "invalid_link")
+    assert _membership(su, tenant_id, old)[1:] == ("disabled", old, False)
+    assert _account(su, old) == ("invited", False)
+    assert _membership(su, tenant_id, new)[1:] == ("invited", new, False)
+    assert _accept(client, link).status_code == 422
+    assert _accept(client, _send(su, new)).status_code == 204
+    token_for(client, new, Role.TENANT_ADMIN, password=CHOSEN)
