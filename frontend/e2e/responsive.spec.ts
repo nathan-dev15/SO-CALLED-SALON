@@ -92,7 +92,7 @@ const framed = (name: string, path: string, items: string[], primary: ((page: Pa
 const customerMenu = ['Dashboard', 'My appointments', 'Profile', 'Discover salons'];
 const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays'];
 const stylistMenu = ['Availability', 'My profile'];
-const adminMenu = ['Overview', 'Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Reports', 'Platform settings'];
+const adminMenu = ['Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Reports', 'Platform settings'];
 const save = [button('Save')];
 
 const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens: Screen[]}[] = [
@@ -139,10 +139,9 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
     role: 'admin',
     signIn: async (page) => {
       await submitSignIn(page, adminSignInUrl, accounts.fullAdmin, {otp: OTP});
-      await expect(page).toHaveURL(`${ADMIN_URL}/dashboard`);
+      await expect(page).toHaveURL(`${ADMIN_URL}/dashboard/tenants`);
     },
     screens: [
-      framed('admin-overview', `${ADMIN_URL}/dashboard`, adminMenu),
       framed('admin-salons', `${ADMIN_URL}/dashboard/tenants`, adminMenu, [button('Create salon'), button('Approve'), button('Resend invitation')]),
       framed('admin-salons-edit', `${ADMIN_URL}/dashboard/tenants`, adminMenu, save, async (page) => {
         await hydrated(page);

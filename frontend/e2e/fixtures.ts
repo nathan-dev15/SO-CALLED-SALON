@@ -60,7 +60,7 @@ export const adminSignInUrl = `${ADMIN_URL}/${ADMIN_ENTRY}`;
 
 export async function signInAsAdmin(page: Page) {
   await submitSignIn(page, adminSignInUrl, accounts.admin, {otp: OTP});
-  await expect(page).toHaveURL(`${ADMIN_URL}/dashboard`);
+  await expect(page).toHaveURL(`${ADMIN_URL}/dashboard/tenants`);
 }
 
 type Received = {method: string; path: string; body?: Record<string, unknown>};

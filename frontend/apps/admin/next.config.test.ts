@@ -7,6 +7,12 @@ const headersIn = async (mode: 'production' | 'development') => {
   return Object.fromEntries(rule.headers.map((h) => [h.key, h.value]));
 };
 
+describe('admin development logging', () => {
+  it('prints neither request lines nor server function arguments, which hold the private entry token', () => {
+    expect(config.logging).toEqual({incomingRequests: false, serverFunctions: false});
+  });
+});
+
 describe('admin security headers', () => {
   it('send HSTS, a Permissions-Policy and the existing headers in production', async () => {
     const headers = await headersIn('production');

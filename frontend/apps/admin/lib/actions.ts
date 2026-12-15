@@ -22,7 +22,7 @@ export async function signIn(role:string,entry:string,_previous:string,form:Form
  const result=tokenSchema.safeParse(await response.json());if(!result.success)return 'Sign in unavailable.';
  const session=await validateToken(result.data.access_token);if(!session||session.role!==role||session.mfa_verified!==true)return 'Sign in failed.';
  jar.set(cookieName,result.data.access_token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',path:'/',maxAge:Math.min(result.data.expires_in,3600)});
- destination='/dashboard';
+ destination='/dashboard/tenants';
  }catch{return 'Authentication service unavailable.';}
  redirect(destination);
 }
