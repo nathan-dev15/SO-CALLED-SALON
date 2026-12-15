@@ -49,17 +49,14 @@ const signedIn: {role: string; url: string; email: string; home: string; otp?: s
     role: 'admin',
     url: adminSignInUrl,
     email: accounts.fullAdmin,
-    home: `${ADMIN_URL}/dashboard`,
+    home: `${ADMIN_URL}/dashboard/tenants`,
     otp: OTP,
-    screens: {
-      'admin-overview': `${ADMIN_URL}/dashboard`,
-      ...Object.fromEntries(
-        ['tenants', 'users', 'plans', 'subscriptions', 'categories', 'audit', 'reports', 'settings'].map((name) => [
-          `admin-${name}`,
-          `${ADMIN_URL}/dashboard/${name}`,
-        ]),
-      ),
-    },
+    screens: Object.fromEntries(
+      ['tenants', 'users', 'plans', 'subscriptions', 'categories', 'audit', 'reports', 'settings'].map((name) => [
+        `admin-${name}`,
+        `${ADMIN_URL}/dashboard/${name}`,
+      ]),
+    ),
   },
 ];
 

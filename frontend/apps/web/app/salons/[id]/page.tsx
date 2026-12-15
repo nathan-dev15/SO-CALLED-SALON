@@ -5,6 +5,12 @@ import {Header,Footer,DataNotice,Unavailable} from '../../../features/marketplac
 import {bookingEnabled} from '../../../features/marketplace/flags';
 import {formatLocation} from '../../../features/marketplace/model';
 
+// An unknown salon, or no data, keeps the default title.
+export async function generateMetadata({params}:{params:Promise<{id:string}>}) {
+  const {id}=await params;
+  const salon=(await getMarketplace()).salons.find(item=>item.id===id);
+  return salon?{title:salon.name}:{};
+}
 export default async function Page({params}:{params:Promise<{id:string}>}) {
   const {id}=await params;
   const data=await getMarketplace();

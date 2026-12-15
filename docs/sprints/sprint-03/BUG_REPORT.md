@@ -4,7 +4,7 @@ Observed during the integration trial on 2026-12-15.
 
 ## S3-QA-01 - Admin accessibility test expects the retired landing page
 
-- **Status** Open
+- **Status** Fixed on `fix/S3-page-titles` (2026-12-15). The test lands on `/dashboard/tenants`, the retired Overview is out of the screen list and the baseline, and all five accessibility cases passed in `corepack pnpm test:e2e` with an empty baseline.
 - **Severity** Medium. The admin axe scans are skipped after the incorrect navigation expectation fails.
 - **Module** [Admin accessibility browser test](../../../frontend/e2e/accessibility.spec.ts#L52)
 - **Reproduce** Run `corepack pnpm exec playwright test accessibility.spec.ts` from `frontend/` on `de9a302`.

@@ -13,6 +13,8 @@ test('public pages offer no booking, sign-up or customer sign-in', async ({page}
 test('booking, sign-up and customer sign-in addresses are not found', async ({page}) => {
   for (const path of ['/login', '/register', '/book/e2e-studio']) {
     expect((await page.goto(path))?.status(), path).toBe(404);
+    // The title does not say what is hidden.
+    expect(['SO-CALLED SALON', 'Page not found | SO-CALLED SALON'], path).toContain(await page.title());
   }
 });
 
