@@ -14,7 +14,8 @@ Observed during the integration trial on 2026-12-15.
 
 ## S3-QA-02 - Ruff exits with 16 errors under the documented configuration
 
-- **Status** Open
+- **Status** Fixed on `fix/S3-ruff`, awaiting QA retest
+- **Fix** `python -m ruff check .` passes with Ruff 0.17.7. The findings are corrected in the code, except B008 on frozen `Scope()` defaults, excluded in three database test files in `backend/ruff.toml`.
 - **Severity** Medium. The documented backend lint check fails.
 - **Module** [Backend Ruff configuration](../../../backend/ruff.toml)
 - **Reproduce** Run `python -m ruff check .` from `backend/` with Ruff 0.17.7.

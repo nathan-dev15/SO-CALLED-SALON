@@ -7,6 +7,12 @@ extend-exclude = ["migrations/versions"]
 [lint]
 select = ["E", "W", "F", "I", "B", "UP"]
 
+[lint.per-file-ignores]
+# `Scope` is a frozen value, so one shared default is safe in these test helpers.
+"tests/db/test_invitations.py" = ["B008"]
+"tests/db/test_isolation.py" = ["B008"]
+"tests/db/test_salon_isolation.py" = ["B008"]
+
 [lint.flake8-bugbear]
 # FastAPI declares dependencies and parameters as argument defaults.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Cookie", "fastapi.Path", "fastapi.Body"]
