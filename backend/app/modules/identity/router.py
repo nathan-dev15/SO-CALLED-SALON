@@ -11,8 +11,8 @@ from app.modules.identity.invitations import InvitationAcceptance
 from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.principal import Principal
 from app.modules.identity.schemas import (
-    AcceptInvitationRequest,
     Accepted,
+    AcceptInvitationRequest,
     ForgotPasswordRequest,
     LoginRequest,
     ResetPasswordRequest,
