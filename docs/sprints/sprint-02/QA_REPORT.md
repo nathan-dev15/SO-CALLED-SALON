@@ -1,6 +1,6 @@
 # Sprint 2 independent QA
 
-**Gate result — FAIL.** The full backend suite failed its account rate-limit assertion across a wall-clock boundary. The customer profile component test exceeded Vitest’s default timeout in both the full run and an isolated retry. A separate registration assertion failed once and passed when rerun on its own. See [BUG_REPORT.md](BUG_REPORT.md).
+**Original gate result — FAIL.** The full backend suite failed its account rate-limit assertion across a wall-clock boundary. The customer profile component test exceeded Vitest’s default timeout in both the full run and an isolated retry. A separate registration assertion failed once and passed when rerun on its own. See [BUG_REPORT.md](BUG_REPORT.md).
 
 Tested `development` at `f91b843948f0ae740d3f0eae379fa5aca8a992f9` on 2026-12-14 against the [Sprint 2 handover](QA_HANDOVER.md). The checkout was clean before QA. The database suite and the live browser runs used separate, loopback-only PostgreSQL instances. The browser regression suite used the repository’s mock backend.
 
@@ -35,3 +35,14 @@ Tested `development` at `f91b843948f0ae740d3f0eae379fa5aca8a992f9` on 2026-12-14
 The handover’s existing finding about the admin development request log was reproduced. The test checked for presence of the synthetic entry value and recorded only the result. The protected dashboard returned HTTP 404 while signed out.
 
 Booking, registration, password reset and live management data are outside this handover. The mock-backed suite covers relevant frontend regressions for those screens. A full device and accessibility audit and deployment validation were outside this QA run.
+
+## Targeted retest on 2026-12-14
+
+**Result PASS.** All three Sprint 2 findings passed their targeted retests. Development at `071e5ac` contains both fixes. Its `frontend/` and `backend/` trees match the corresponding tested commits.
+
+| Finding | Fix commit | Command and result |
+| --- | --- | --- |
+| S2-QA-01 and S2-QA-02 | `f90cd47` | `corepack pnpm test apps/web/features/booking/profile-form.test.tsx --maxWorkers 1` passed all 6 cases at the default test timeout. An earlier run timed out starting the fork worker before executing tests. Three runs with `--pool threads` passed all 6 cases each at the same test timeout. |
+| S2-QA-03 | `afa5989` | `python -m pytest -q tests/integration/test_rate_limits.py tests/integration/test_super_admin.py::test_admin_sign_in_is_limited_to_five_failures` passed all 13 cases against disposable PostgreSQL 16.9 and PostGIS 3.5.2. The existing Starlette test-client deprecation warning remained. |
+
+The full sprint run remains recorded above. These targeted checks covered all files changed by the fixes.
