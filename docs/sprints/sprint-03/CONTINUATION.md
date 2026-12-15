@@ -2,6 +2,10 @@
 
 2026-12-14. Arjun resumed from `integration/S3-trial` at `13a28eb`. The backend for D-017 was in `dd23a5f`. The owner and admin frontend branches each had uncommitted Claude work on top of RESP-1 at `dbe64f6`. Codex preserved those edits and assigned the two tasks to separate worktrees.
 
+## Integration checks on 2026-12-15
+
+FE3-05 and three existing invitation concurrency cases passed on `4958dd0`. See the [integration QA report](QA_REPORT.md) for the commands and results. Independent QA on `development` awaits integration approval and handover.
+
 ## Read-only reassessment
 
 The original Sprint 1 plan and Phase 0 project audit cover the checkout before backend recovery. D-009 and D-013 approved a replacement and its design. The Sprint 3 trial has a FastAPI application, six PostgreSQL/PostGIS migrations and separate Next.js web and admin apps.
