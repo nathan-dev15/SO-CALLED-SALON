@@ -51,3 +51,16 @@ The Compose images and PostgreSQL 16 are therefore not verified by this run.
 
 1. Super Admin sign-in lands on `/dashboard`, whose endpoint is a later phase: the API answers 404 and the page reads "Service unavailable or invalid response".
 2. In development only, the admin server log prints the private entry token, in request lines and in the arguments of the `signIn` server action (Next.js 16 logs these by default). The invitation token, admin password and MFA URI were not found in any process log.
+
+## Trial follow-up on 2026-12-15
+
+**Result FAIL for the targeted trial checks.** Backend invitation tests and the redacted history scan passed. The admin accessibility test and Ruff failed. Independent Sprint 3 QA awaits integration into `development`.
+
+| Check | Tested commit | Executed result |
+| --- | --- | --- |
+| Invitation integration | `c6f7acc` | `python -m pytest -v --tb=short --show-capture=no tests/integration/test_invitations.py` passed all 18 cases in 22.99 seconds on disposable PostgreSQL 16.9 with PostGIS 3.5.2. All four new overlap scenarios passed. The existing Starlette test-client warning appeared. |
+| Gitleaks | `de9a302` | `scripts/gitleaks.py` with the existing pinned Gitleaks 8.30.1 binary scanned 183 commits with zero findings. |
+| Backend lint | `074c26b` / `de9a302` | Ruff 0.17.7 ran `ruff check --no-cache .` and exited 1 with 16 errors. The admin merge left the backend tree identical. |
+| Admin and accessibility browser checks | `de9a302` | `corepack pnpm exec playwright test accessibility.spec.ts admin.spec.ts --workers 2 --reporter=list` reported 12 passed and 1 failed in 1.9 minutes. All eight admin cases and four accessibility groups passed. The admin axe group expected the old landing URL and stopped before scanning. |
+
+See [BUG_REPORT.md](BUG_REPORT.md) for the two open findings.
