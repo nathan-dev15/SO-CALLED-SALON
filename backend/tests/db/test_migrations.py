@@ -215,7 +215,7 @@ ALL_ROLES = (*GROUPS, "worker", "operator", "api", "admin_api", "migrator")
 def test_table_privileges_match_the_contract(su, table):
     for role in ALL_ROLES:
         granted = ""
-        for letter, privilege in zip("SIUD", ("SELECT", "INSERT", "UPDATE", "DELETE")):
+        for letter, privilege in zip("SIUD", ("SELECT", "INSERT", "UPDATE", "DELETE"), strict=True):
             function = "has_table_privilege" if letter == "D" else "has_any_column_privilege"
             if su.execute(
                 f"SELECT {function}(%s, %s, %s)", (f"salon_{role}", table, privilege)

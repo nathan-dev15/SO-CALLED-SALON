@@ -58,6 +58,9 @@ def test_one_membership_per_role_and_one_owner(data, su, salon):
 
 def test_two_businesses_cannot_activate_one_person_at_once(api, data):
     """Parallel activations of the same person: exactly one commits."""
+    info = data.connection.info
+    connect = dict(host=info.host, port=info.port, user=info.user, password=info.password,
+                   dbname=info.dbname)
     for _ in range(10):
         person = data.user()
         invitations = [
@@ -77,9 +80,6 @@ def test_two_businesses_cannot_activate_one_person_at_once(api, data):
                     return False
                 return True
 
-        info = data.connection.info
-        connect = dict(host=info.host, port=info.port, user=info.user, password=info.password,
-                       dbname=info.dbname)
         assert sorted(parallel(2, activate)) == [False, True]
 
 

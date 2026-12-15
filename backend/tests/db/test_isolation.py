@@ -145,7 +145,7 @@ def test_a_tenant_writes_audit_events_only_for_itself(api, admin, data):
     with api.transaction(DbRole.TENANT, scope) as session:
         write(session)
     for wrong in (dict(tenant=tenant_b), dict(tenant=None), dict(actor=uuid4())):
-        refused_call(api, DbRole.TENANT, scope, lambda s: write(s, **wrong))
+        refused_call(api, DbRole.TENANT, scope, lambda s, wrong=wrong: write(s, **wrong))
     refused_call(api, DbRole.TENANT, Scope(), write)  # no context
     refused(api, DbRole.TENANT, "SELECT 1 FROM audit.events", scope)
     with admin.transaction(DbRole.PLATFORM) as session:
@@ -171,7 +171,7 @@ def test_a_customer_cannot_write_an_audit_event_as_someone_else(api, data):
         write(session, tenant_id=None)
     for wrong in (dict(actor_user_id=uuid4()), dict(actor_role="SUPER_ADMIN"),
                   dict(tenant_id=uuid4())):
-        refused_call(api, DbRole.CUSTOMER, scope, lambda s: write(s, **wrong))
+        refused_call(api, DbRole.CUSTOMER, scope, lambda s, wrong=wrong: write(s, **wrong))
 
 
 def test_a_customer_queues_mail_only_for_themself_in_the_context_tenant(api, data):

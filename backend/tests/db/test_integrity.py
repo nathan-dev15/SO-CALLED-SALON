@@ -194,7 +194,7 @@ def test_parallel_use_of_a_token_succeeds_exactly_once(api, data):
         token_hash = hash_token(new_token())
         data.token(data.user(), token_hash=token_hash, expires="1 hour")
 
-        def consume(index, barrier):
+        def consume(index, barrier, token_hash=token_hash):
             with api.transaction(DbRole.AUTH) as session:
                 barrier.wait()
                 return session.execute(CONSUME, {"hash": token_hash}).rowcount

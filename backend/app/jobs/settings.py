@@ -118,7 +118,7 @@ def _check_web_base_url(url: str, environment: Environment) -> None:
             and not any(char.isspace() for char in url)
             and url.isprintable()
         )
-        parts.port  # raises for a port that is not a number
+        _ = parts.port  # reading it raises for a port that is not a number
     except ValueError:
         valid = False
     if not valid:

@@ -179,7 +179,7 @@ def test_a_staff_session_without_its_scope_is_refused(principal):
 
 def test_super_admin_is_allowed_only_on_admin_and_session_routes(app):
     admin_only = allow(Role.SUPER_ADMIN)  # for the type
-    for method, path, declared in access_rules(app):
+    for _method, path, declared in access_rules(app):
         rule = next(iter(declared))
         if isinstance(rule, type(admin_only)) and Role.SUPER_ADMIN in rule.roles:
             assert path == "/api/v1/session" or path.startswith("/api/v1/admin/"), path

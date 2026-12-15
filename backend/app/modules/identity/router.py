@@ -92,8 +92,11 @@ def accept_invitation(
     return Response(status_code=204)
 
 
+_any_role = allow(*Role)
+
+
 @router.get("/session", response_model_exclude_none=True)
-def session(principal: Principal = Depends(allow(*Role))) -> SessionInfo:
+def session(principal: Principal = Depends(_any_role)) -> SessionInfo:
     return SessionInfo(
         role=principal.role,
         permissions=sorted(ROLE_PERMISSIONS[principal.role]),
