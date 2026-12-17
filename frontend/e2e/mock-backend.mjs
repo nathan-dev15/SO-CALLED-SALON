@@ -150,6 +150,11 @@ function handle(method, path, body, token) {
   }
 
   if (path === '/api/v1/auth/password/forgot') return [202, {accepted: true}];
+  if (path === '/api/v1/auth/email/verify') {
+    // LINK_TOKEN in test-data.ts is the only good one.
+    return body?.token === 'T'.repeat(43) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
+  }
+  if (path === '/api/v1/auth/email/resend') return body?.email === 'limited@example.test' ? [429, {error: {code: 'rate_limited'}}] : [202, {accepted: true}];
   if (path === '/api/v1/auth/password/reset' || path === '/api/v1/auth/invitations/accept') {
     // LINK_TOKEN in test-data.ts is the only good one.
     return body?.token === 'T'.repeat(43) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
@@ -169,6 +174,8 @@ function handle(method, path, body, token) {
     if (path.endsWith('/availability')) return [200, [{id: 'slot-1', start: `${body.date}T10:00:00+05:30`, end: `${body.date}T10:30:00+05:30`}]];
     if (path.endsWith('/holds')) return [200, {id: 'hold-1', expires_at: new Date(Date.now() + 120_000).toISOString(), total: 500, currency: 'INR'}];
     if (path.endsWith('/release')) return [200, {released: true}];
+    // The 2-hour cancellation cutoff has passed.
+    if (path.endsWith('/cancel')) return [422, {error: {code: 'cancel_window_closed', message: 'Too late.'}}];
     if (path.endsWith('/appointments')) return [200, full.has(token) ? appointments : []];
     if (path.endsWith('/profile')) return [200, {name: 'Test Customer', email: 'customer@example.test', phone: ''}];
     return [404, {}];

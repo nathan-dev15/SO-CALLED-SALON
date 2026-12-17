@@ -18,6 +18,8 @@ const publicScreens: Screens = {
   'owner-login': '/partner/login',
   'stylist-login': '/stylist/login',
   'password-forgot': '/password/forgot',
+  'verify-email-bad-link': '/verify-email',
+  'verify-email-resend': '/verify-email/resend',
   'admin-sign-in': adminSignInUrl,
 };
 

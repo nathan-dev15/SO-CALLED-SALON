@@ -48,6 +48,12 @@ const askForReset = async (page: Page) => {
   await expect(page.getByText('If an account exists for that address')).toBeVisible();
 };
 
+const verify = async (page: Page) => {
+  await hydrated(page);
+  await page.getByRole('button', {name: 'Verify email'}).click();
+  await expect(page.getByText('Your email address is verified.')).toBeVisible();
+};
+
 const setPassword = async (page: Page) => {
   await page.getByLabel('New password').fill(PASSWORD);
   await page.getByLabel('Repeat password').fill(PASSWORD);
@@ -67,6 +73,10 @@ const publicScreens: Screen[] = [
   {name: 'register', path: '/register', reach: all(button('Register'), link(/Sign in/))},
   {name: 'owner-login', path: '/partner/login', reach: all(button('Sign in'), link('Forgot password?'), link('Home'))},
   {name: 'stylist-login', path: '/stylist/login', reach: all(button('Sign in'), link('Forgot password?'), link('Home'))},
+  {name: 'verify-email', path: `/verify-email#token=${LINK_TOKEN}`, reach: all(button('Verify email'), link('Home'))},
+  {name: 'verify-email-bad-link', path: '/verify-email', reach: all(link('Send a new verification email'), link('Home'))},
+  {name: 'verify-email-done', path: `/verify-email#token=${LINK_TOKEN}`, prepare: verify, reach: all(link('Sign in'))},
+  {name: 'verify-resend', path: '/verify-email/resend', reach: all(button('Send verification email'), link('Home'))},
   {name: 'password-forgot', path: '/password/forgot', reach: all(button('Send reset link'), link('Home'))},
   {name: 'password-reset', path: `/password/reset#token=${LINK_TOKEN}`, reach: all(button('Set password'), link('Home'))},
   {name: 'password-forgot-sent', path: '/password/forgot', prepare: askForReset, reach: all(link('Home'))},
