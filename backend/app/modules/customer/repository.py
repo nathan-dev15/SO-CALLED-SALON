@@ -11,6 +11,13 @@ from app.db.models.identity import Credential, OneTimeToken, TokenKind, User, Us
 from app.db.models.messaging import EmailKind, EmailOutbox
 from app.db.outbox import enqueue_email
 
+
+@dataclass(frozen=True)
+class VerificationTokenRow:
+    id: UUID
+    user_id: UUID
+    expired: bool
+
 _now = func.clock_timestamp
 
 
@@ -130,4 +137,55 @@ def enqueue_account_exists_email(session: Session, *, user_id: UUID) -> None:
         kind=EmailKind.ACCOUNT_EXISTS,
         event_id=uuid4(),
         user_id=user_id,
+    )
+
+
+def find_verification_token(
+    session: Session, *, token_hash: bytes
+) -> VerificationTokenRow | None:
+    """Look up an email_verification token by its hash.
+
+    Returns the row with `expired=True` when already used or past its expiry.
+    Returns None when the hash is unknown.
+    """
+    row = session.execute(
+        select(
+            OneTimeToken.id,
+            OneTimeToken.user_id,
+            (
+                OneTimeToken.used_at.isnot(None)
+                | (OneTimeToken.expires_at < _now())
+            ).label("expired"),
+        ).where(
+            OneTimeToken.token_hash == token_hash,
+            OneTimeToken.kind == TokenKind.EMAIL_VERIFICATION,
+        )
+    ).first()
+    if row is None:
+        return None
+    return VerificationTokenRow(id=row.id, user_id=row.user_id, expired=bool(row.expired))
+
+
+def consume_token(session: Session, *, token_id: UUID) -> bool:
+    """Atomically mark a token used. Returns True only if this call set it (not a race loser)."""
+    result = session.execute(
+        update(OneTimeToken)
+        .where(OneTimeToken.id == token_id, OneTimeToken.used_at.is_(None))
+        .values(used_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
+def mark_user_verified(session: Session, *, user_id: UUID) -> None:
+    """Set status=active and email_verified_at on the user row."""
+    session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(
+            status=UserStatus.ACTIVE,
+            email_verified_at=_now(),
+            updated_at=_now(),
+        )
+        .execution_options(synchronize_session=False)
     )

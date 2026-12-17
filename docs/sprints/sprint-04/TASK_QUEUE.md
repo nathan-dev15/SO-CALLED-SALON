@@ -33,7 +33,7 @@ Out of scope: application code, hold/appointment logic.
 
 ### S4-01 — Customer registration endpoint
 Owner: Vikram  
-Status: **Open**  
+Status: **In review** — `feat/S4-01-customer-registration` pushed, 18 unit tests passing; integration test on real Postgres not run (no `TEST_DATABASE_URL` in this environment), awaiting Arjun's review and Karthik/QA to run the Postgres-backed suite.  
 Dependencies: migrations 0001-0004 (done); identity module (done)  
 Owned files/modules: `backend/app/modules/customer/`, new module  
 Objective: Implement `POST /api/v1/customer/register` (design 7.2). Always responds `{accepted: true}` after queueing a verification email. Rate-limited. A known email gets the email but no error. An unverified email replaces the old token and password. No session is issued.  
@@ -53,7 +53,7 @@ Out of scope: email sending (outbox only), email verification flow (S4-02), logi
 
 ### S4-02 — Email verification endpoint
 Owner: Vikram  
-Status: **Open**  
+Status: **In review** — `feat/S4-02-email-verification` pushed, 26 unit tests passing; the parallel-verify race test is covered at the service layer against a stubbed `consume_token`, not against real Postgres (no `TEST_DATABASE_URL` here) — Karthik/QA should add `tests/integration/test_customer_verification.py` to confirm the DB-level atomic consume holds under real concurrency.  
 Dependencies: S4-01  
 Owned files/modules: `backend/app/modules/customer/` (extends S4-01)  
 Objective: Implement `POST /api/v1/auth/email/verify` and `POST /api/v1/auth/email/resend` (design 8). Verify: consumes the token, marks account active, verifies email. Resend: always `{accepted: true}`, re-queues the token.  

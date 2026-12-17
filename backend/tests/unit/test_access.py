@@ -24,6 +24,8 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/logout"),  # 204 even for a token that is already invalid
     ("POST", "/api/v1/customer/register"),  # always 202; never reveals account existence
+    ("POST", "/api/v1/auth/email/verify"),   # 204 on success, 422 on bad/expired token
+    ("POST", "/api/v1/auth/email/resend"),   # always 202; never reveals account existence
 }
 
 
