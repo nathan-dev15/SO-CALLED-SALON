@@ -1,9 +1,12 @@
 import type {Page} from '@playwright/test';
-import {backendRequests, expect, hydrated, submitSignIn, test} from './fixtures';
+import {backendRequests, expect, hydrated, signInAs, submitSignIn, test} from './fixtures';
 import {accounts} from './test-data';
 
 /** A date `days` ahead in India time, the way the screens count "today". */
 const ahead = (days: number) => new Date(Date.now() + 5.5 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
+
+/** The error message rendered by DayOffManager. Excludes the Next.js route announcer which also carries role="alert". */
+const errorAlert = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 
 async function add(page: Page, date: string, note = '') {
   await page.getByLabel('Date').fill(date);
@@ -13,7 +16,7 @@ async function add(page: Page, date: string, note = '') {
 
 test.describe('stylist day off', () => {
   test.beforeEach(async ({page}) => {
-    await submitSignIn(page, '/stylist/login', accounts.stylist);
+    await signInAs(page, 'stylist');
     await page.goto('/stylist/day-off');
     await hydrated(page);
   });
@@ -38,7 +41,7 @@ test.describe('stylist day off', () => {
   test('explains when the day has upcoming bookings and keeps the date', async ({page}) => {
     const date = ahead(13);
     await add(page, date, 'Has bookings');
-    await expect(page.getByRole('alert')).toContainText('This day has 2 upcoming bookings, so it cannot be a day off. Ask the salon owner to cancel or move them');
+    await expect(errorAlert(page)).toContainText('This day has 2 upcoming bookings, so it cannot be a day off. Ask the salon owner to cancel or move them');
     await expect(page.getByLabel('Date')).toHaveValue(date);
     await expect(page.getByText('No days off scheduled.')).toBeVisible();
   });
@@ -48,7 +51,7 @@ test.describe('stylist day off', () => {
     await add(page, date);
     await expect(page.getByText('Day off added.')).toBeVisible();
     await add(page, date);
-    await expect(page.getByRole('alert')).toHaveText('A day off is already saved for this date.');
+    await expect(errorAlert(page)).toHaveText('A day off is already saved for this date.');
   });
 
   test('a past date never reaches the backend', async ({page}) => {
@@ -56,7 +59,7 @@ test.describe('stylist day off', () => {
     // The browser limits the picker, but the server action checks again.
     await page.getByLabel('Date').evaluate((input: HTMLInputElement) => input.removeAttribute('min'));
     await add(page, ahead(-3));
-    await expect(page.getByRole('alert')).toHaveText('Choose today or a later date.');
+    await expect(errorAlert(page)).toHaveText('Choose today or a later date.');
     expect((await backendRequests(page)).filter((r) => r.method === 'POST')).toHaveLength(
       (await backendRequests(page)).slice(0, before).filter((r) => r.method === 'POST').length,
     );
@@ -66,6 +69,7 @@ test.describe('stylist day off', () => {
 test.describe('owner view of stylist day off', () => {
   test.beforeEach(async ({page}) => {
     await submitSignIn(page, '/partner/login', accounts.fullOwner);
+    await expect(page).toHaveURL('/partner/salon');
     await page.goto('/partner/stylist-day-off');
     await hydrated(page);
   });
@@ -87,6 +91,6 @@ test.describe('owner view of stylist day off', () => {
 
   test('tells the owner to cancel or move the bookings', async ({page}) => {
     await add(page, ahead(16), 'Has bookings');
-    await expect(page.getByRole('alert')).toContainText('Cancel or move them first');
+    await expect(errorAlert(page)).toContainText('Cancel or move them first');
   });
 });
