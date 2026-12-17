@@ -1,0 +1,78 @@
+"""Importing this package registers every table on `Base.metadata`."""
+
+from app.db.models.audit import AuditEvent
+from app.db.models.booking import (
+    Appointment,
+    AppointmentItem,
+    AppointmentStatus,
+    Hold,
+    HoldItem,
+    HoldStatus,
+    StylistClaim,
+)
+from app.db.models.catalogue import Category, Plan
+from app.db.models.identity import (
+    Credential,
+    MfaFactor,
+    OneTimeToken,
+    PlatformAdmin,
+    RateLimit,
+    Session,
+    TokenKind,
+    User,
+    UserStatus,
+)
+from app.db.models.messaging import EmailKind, EmailOutbox, EmailStatus
+from app.db.models.salon import (
+    Branch,
+    Closure,
+    Membership,
+    MembershipRole,
+    MembershipStatus,
+    Service,
+    Stylist,
+    StylistBranch,
+    StylistDayOff,
+    StylistHours,
+    SubscriptionStatus,
+    Tenant,
+    WorkingHours,
+)
+
+__all__ = [
+    "Appointment",
+    "AppointmentItem",
+    "AppointmentStatus",
+    "Hold",
+    "HoldItem",
+    "HoldStatus",
+    "StylistClaim",
+    "AuditEvent",
+    "Branch",
+    "Category",
+    "Closure",
+    "Credential",
+    "EmailKind",
+    "EmailOutbox",
+    "EmailStatus",
+    "Membership",
+    "MembershipRole",
+    "MembershipStatus",
+    "MfaFactor",
+    "OneTimeToken",
+    "Plan",
+    "PlatformAdmin",
+    "RateLimit",
+    "Service",
+    "Session",
+    "Stylist",
+    "StylistBranch",
+    "StylistDayOff",
+    "StylistHours",
+    "SubscriptionStatus",
+    "Tenant",
+    "TokenKind",
+    "User",
+    "UserStatus",
+    "WorkingHours",
+]

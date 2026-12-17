@@ -1,3 +1,5 @@
+import {categories} from '../marketplace/model';
+const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export const modules = {
   "TENANT_ADMIN": {
     "dashboard": {
@@ -13,7 +15,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "address",
@@ -21,10 +24,12 @@ export const modules = {
         },
         {
           "name": "phone",
-          "type": "text"
+          "type": "text",
+          "maxLength": 30
         }
       ],
       "editable": true,
+      "singleton": true,
       "endpoint": "TENANT_ADMIN_SALON_PATH",
       "permission": "tenant_admin.salon.read",
       "writePermission": "tenant_admin.salon.write"
@@ -34,7 +39,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "address",
@@ -42,7 +48,8 @@ export const modules = {
         },
         {
           "name": "phone",
-          "type": "text"
+          "type": "text",
+          "maxLength": 30
         }
       ],
       "editable": true,
@@ -52,7 +59,9 @@ export const modules = {
     },
     "categories": {
       "label": "Categories",
-      "fields": [
+      "fields": [],
+      "editable": false,
+      "columns": [
         {
           "name": "name",
           "type": "text"
@@ -62,7 +71,6 @@ export const modules = {
           "type": "text"
         }
       ],
-      "editable": true,
       "endpoint": "TENANT_ADMIN_CATEGORIES_PATH",
       "permission": "tenant_admin.categories.read",
       "writePermission": "tenant_admin.categories.write"
@@ -72,7 +80,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "price",
@@ -81,6 +90,11 @@ export const modules = {
         {
           "name": "duration_minutes",
           "type": "number"
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "options": categories
         }
       ],
       "editable": true,
@@ -93,11 +107,13 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "email",
-          "type": "email"
+          "type": "email",
+          "maxLength": 254
         }
       ],
       "editable": true,
@@ -105,33 +121,13 @@ export const modules = {
       "permission": "tenant_admin.stylists.read",
       "writePermission": "tenant_admin.stylists.write"
     },
-    "staff": {
-      "label": "Staff & permissions",
-      "fields": [
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "email",
-          "type": "email"
-        },
-        {
-          "name": "role",
-          "type": "text"
-        }
-      ],
-      "editable": true,
-      "endpoint": "TENANT_ADMIN_STAFF_PATH",
-      "permission": "tenant_admin.staff.read",
-      "writePermission": "tenant_admin.staff.write"
-    },
     "working-hours": {
       "label": "Working hours",
       "fields": [
         {
           "name": "day",
-          "type": "text"
+          "type": "text",
+          "options": weekdays
         },
         {
           "name": "start",
@@ -152,7 +148,8 @@ export const modules = {
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "date",
@@ -163,6 +160,14 @@ export const modules = {
       "endpoint": "TENANT_ADMIN_HOLIDAYS_PATH",
       "permission": "tenant_admin.holidays.read",
       "writePermission": "tenant_admin.holidays.write"
+    },
+    "stylist-day-off": {
+      "label": "Stylist day off",
+      "fields": [],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_STYLISTS_PATH",
+      "permission": "tenant_admin.stylist-day-off.read",
+      "writePermission": "tenant_admin.stylist-day-off.write"
     },
     "customers": {
       "label": "Customers",
@@ -235,7 +240,8 @@ export const modules = {
       "fields": [
         {
           "name": "day",
-          "type": "text"
+          "type": "text",
+          "options": weekdays
         },
         {
           "name": "start",
@@ -251,24 +257,43 @@ export const modules = {
       "permission": "stylist.availability.read",
       "writePermission": "stylist.availability.write"
     },
+    "day-off": {
+      "label": "Day off",
+      "fields": [],
+      "editable": true,
+      "endpoint": "STYLIST_DAY_OFF_PATH",
+      "permission": "stylist.day-off.read",
+      "writePermission": "stylist.day-off.write"
+    },
     "profile": {
       "label": "My profile",
       "fields": [
         {
           "name": "name",
-          "type": "text"
+          "type": "text",
+          "maxLength": 120
         },
         {
           "name": "phone",
-          "type": "text"
+          "type": "text",
+          "maxLength": 30
         }
       ],
       "editable": true,
+      "singleton": true,
       "endpoint": "STYLIST_PROFILE_PATH",
       "permission": "stylist.profile.read",
       "writePermission": "stylist.profile.write"
     }
   }
 } as const;
-export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;endpoint:string;permission:string;writePermission:string};
-export function moduleFor(role:string,slug:string):Module|undefined {const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}
+/** `maxLength` is the backend's limit, counted in characters after trimming. */
+type Column={name:string;type:string;options?:readonly string[];maxLength?:number};
+/** `columns` names the values a read-only screen must receive; editable screens use `fields`. */
+export type Module={label:string;fields:readonly Column[];columns?:readonly Column[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
+// Screens whose endpoints exist (Phase 3). The others are neither linked nor served until their phase.
+const released:Record<string,readonly string[]>={
+  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','holidays','stylist-day-off'],
+  STYLIST:['availability','day-off','profile'],
+};
+export function moduleFor(role:string,slug:string):Module|undefined {if(typeof role!=='string'||typeof slug!=='string'||!Object.hasOwn(modules,role)||!released[role]?.includes(slug))return undefined;const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return Object.hasOwn(group,slug)?group[slug]:undefined;}

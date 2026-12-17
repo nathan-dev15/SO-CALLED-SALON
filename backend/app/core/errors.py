@@ -1,0 +1,112 @@
+"""The one error shape: {"error": {"code", "message", "request_id"}}."""
+
+import logging
+from collections.abc import Mapping
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from starlette.exceptions import HTTPException
+
+logger = logging.getLogger("app.error")
+
+_DEFAULTS: dict[int, tuple[str, str]] = {
+    400: ("bad_request", "Bad request"),
+    401: ("unauthorized", "Authentication failed"),
+    403: ("forbidden", "Not allowed"),
+    404: ("not_found", "Not found"),
+    405: ("method_not_allowed", "Method not allowed"),
+    409: ("conflict", "Conflict with the current state"),
+    422: ("validation_error", "Request validation failed"),
+    429: ("rate_limited", "Too many requests"),
+    500: ("internal_error", "Internal error"),
+    503: ("unavailable", "Service unavailable"),
+}
+
+
+# Constraint violations a caller can cause: a duplicate or an overlap, and a refused value.
+_SQLSTATE_STATUS = {"23505": 409, "23P01": 409, "23514": 422}
+
+
+class AppError(Exception):
+    """A refusal raised by services and dependencies. `message` is shown to the caller."""
+
+    def __init__(
+        self,
+        status_code: int,
+        *,
+        code: str | None = None,
+        message: str | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.headers = headers
+        super().__init__(status_code, code)
+
+
+def error_response(
+    request_id: str | None,
+    status_code: int,
+    *,
+    code: str | None = None,
+    message: str | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    default_code, default_message = _DEFAULTS.get(status_code, ("error", "Request failed"))
+    body = {
+        "code": code or default_code,
+        "message": message or default_message,
+        "request_id": request_id or "",
+    }
+    return JSONResponse({"error": body}, status_code=status_code, headers=headers)
+
+
+def _request_id(request: Request) -> str | None:
+    return getattr(request.state, "request_id", None)
+
+
+async def _handle_app_error(request: Request, error: AppError) -> JSONResponse:
+    return error_response(
+        _request_id(request),
+        error.status_code,
+        code=error.code,
+        message=error.message,
+        headers=error.headers,
+    )
+
+
+async def _handle_http_error(request: Request, error: HTTPException) -> JSONResponse:
+    # `detail` is ignored on purpose: it can repeat input.
+    return error_response(_request_id(request), error.status_code, headers=error.headers)
+
+
+async def _handle_validation_error(
+    request: Request, error: RequestValidationError
+) -> JSONResponse:
+    return error_response(_request_id(request), 422)
+
+
+async def _handle_database_unavailable(request: Request, error: Exception) -> JSONResponse:
+    logger.error("Database unavailable", exc_info=error)  # the message is not written
+    return error_response(_request_id(request), 503)
+
+
+async def _handle_integrity_error(request: Request, error: IntegrityError) -> JSONResponse:
+    status = _SQLSTATE_STATUS.get(getattr(error.orig, "sqlstate", None), 500)
+    if status == 500:
+        logger.error("Constraint violation", exc_info=error)  # the message is not written
+    return error_response(_request_id(request), status)
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    # Unhandled exceptions are turned into a 500 by RequestContextMiddleware.
+    app.add_exception_handler(AppError, _handle_app_error)
+    app.add_exception_handler(HTTPException, _handle_http_error)
+    app.add_exception_handler(RequestValidationError, _handle_validation_error)
+    app.add_exception_handler(IntegrityError, _handle_integrity_error)
+    app.add_exception_handler(OperationalError, _handle_database_unavailable)
+    app.add_exception_handler(PoolTimeoutError, _handle_database_unavailable)

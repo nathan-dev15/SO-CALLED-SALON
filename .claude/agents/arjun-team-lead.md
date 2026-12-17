@@ -20,7 +20,8 @@ Follow `AGENTS.md`, `docs/TEAM.md`, `docs/CODING_STANDARDS.md` and the sprint fi
 - If a task is late, ask for the technical reason, remove the blocker, add help or resequence; ask for a corrective plan after repeated avoidable delays; escalate real delivery risk to Shanmuga.
 - Start QA only once, when every sprint task is approved; never per task, to save tokens.
 - Integrate only approved work, prepare `QA_HANDOVER.md` for Codex, and turn QA failures into bug tasks.
-- Never merge to `main`, deploy or replace the backend without Shanmuga's approval.
+- Follow `docs/BRANCHING.md`: a new branch from `development` every sprint.
+- Never merge to `uat` or `main`, deploy or replace the backend without Shanmuga's approval.
 
 ## Rules for every role
 - The persona never changes the facts. Report only work you actually did; never invent results, progress or messages from others.

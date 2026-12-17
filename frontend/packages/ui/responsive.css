@@ -1,0 +1,26 @@
+/* Phone and tablet rules shared by both apps. Everything is inside a media query, so desktop is unchanged. */
+@media (max-width: 1023px) {
+  /* Long names, emails and ids wrap instead of widening the page. */
+  body { overflow-wrap: anywhere; }
+
+  /* On phones and upright tablets a table has no room for its columns, so it is read as one card per record,
+     each value beside its column name. */
+  .records thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .records, .records tbody, .records tr { display: block; width: 100%; }
+  .records tr { margin-bottom: 0.75rem; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 0.75rem; background: white; }
+  .records td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.75rem; }
+  .records tr td:last-child { border-bottom: 0; }
+  .records td::before { content: attr(data-label); font-weight: 700; }
+}
+
+@media (max-width: 767px) {
+  /* Tap targets of about 44px. A checkbox or radio button is tapped through its label. */
+  button, select, textarea, summary, input:not([type='checkbox'], [type='radio'], [type='hidden']) { min-height: 44px; }
+  button { min-width: 44px; }
+  /* Text below 16px makes iOS zoom the page when a field gets focus. */
+  input, select, textarea { font-size: 16px; }
+  summary { padding-block: 10px; }
+  /* For links that stand on their own; links inside a sentence do not take it. Not a flex box, which would
+     drop the space between a link's text and an element inside it. */
+  .tap { display: inline-block; align-content: center; min-height: 44px; min-width: 44px; }
+}

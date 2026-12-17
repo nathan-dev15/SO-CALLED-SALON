@@ -97,4 +97,8 @@ export const modules = {
   }
 } as const;
 export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;endpoint:string;permission:string;writePermission:string};
-export function moduleFor(role:string,slug:string):Module|undefined {const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}
+// The Overview's endpoint arrives in a later phase: it is neither linked nor served until then.
+const released:Record<string,readonly string[]>={
+  SUPER_ADMIN:['tenants','users','plans','subscriptions','categories','audit','reports','settings'],
+};
+export function moduleFor(role:string,slug:string):Module|undefined {if(!Object.hasOwn(released,role)||!released[role].includes(slug))return undefined;const groups=modules as unknown as Record<string,Record<string,Module>>;const group=Object.hasOwn(groups,role)?groups[role]:undefined;return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}

@@ -1,5 +1,9 @@
 # Development Status
 
+**2026-12-14.** Codex resumed the Sprint 3 trial. The FastAPI backend, six migrations, public catalogue and owner and admin features are present in the trial. The public detail page now shows the address and phone supplied by the catalogue. The browser exit test is prepared and still needs a live run. [Current handoff](sprints/sprint-03/CONTINUATION.md) · [Live exit check](sprints/sprint-03/LIVE_EXIT.md)
+
+The status below records the initial audit before the replacement backend.
+
 Last updated: 2026-12-13 (Phase 0 complete). Live tasks: [TASK_BOARD.md](TASK_BOARD.md). Backlog: [PROJECT_BACKLOG.md](PROJECT_BACKLOG.md).
 
 **Implemented** = frontend code present and working as far as checked. **Partial** = incomplete or defective. **Missing** = not in the workspace. **Unverified** = depends on the backend, which is not here.

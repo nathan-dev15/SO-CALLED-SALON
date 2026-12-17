@@ -16,8 +16,8 @@ F-04 is the only task that adds test files in other owners' areas, before their 
 
 | ID | Task | Developer | Pri | Depends | Size | Acceptance criteria | Required tests | Files |
 |---|---|---|---|---|---|---|---|---|
-| S1-01 | Contract gap matrix | Vikram | P0 | Approval | M | Every frontend request marked match, differs or missing against `API-COVERAGE.md`; no invented endpoint | Review only | `docs/CONTRACT_MATRIX.md` |
-| S1-02 | Data integrity and isolation test plan | Karthik | P0 | Approval | S | Scenarios and expected results for isolation, 50 concurrent holds, expiry, idempotency, reschedule | Review only | `docs/DB_TEST_PLAN.md` |
+| S1-01 | Backend API design | Vikram | P0 | D-009 | L | Every frontend request covered; auth, permissions, tenant rules and endpoints defined; open points listed; approved by Shanmuga | Review only | `docs/BACKEND_API_DESIGN.md` |
+| S1-02 | Database design and test plan | Karthik | P0 | D-009 | L | Tables, isolation, no-double-booking rules and tests defined; approved by Shanmuga | Review only | `docs/DATABASE_DESIGN.md` |
 | S1-03 | Booking failure scenarios | Surya | P0 | Approval | M | Timeouts, retries, expiry, double submit, cancel and reschedule cases with expected behaviour; open rules listed | Review only | `docs/BOOKING_SCENARIOS.md` |
 | S1-04 | Bad records do not hide all salons (SEC-08) | Priya | P1 | F-04 | M | One invalid record is skipped and logged; others still render and can be booked | Unit | `apps/web/features/marketplace/` |
 | S1-05 | Management validation (SEC-04, 05, 09) | Meera | P1 | F-04, S1-07 | L | Staff role from a fixed list; action arguments validated; no "Add record" on profiles; weekday and end-after-start checked | Unit | `apps/web/features/management/` |
@@ -39,6 +39,16 @@ Checked against the code on 2026-12-13.
 | Meera | S1-05 | `features/management/config.ts` (staff `role` and working-hours `day` are free text) and `page.tsx` (the add form is shown on every editable module, including salon profile) |
 | Ananya | S1-06, S1-08, S1-09, S1-10 | `apps/admin/lib/actions.ts`, `lib/entry.ts`, `features/management/actions.ts`; `apps/web/app/account/`; both `next.config.ts`; `features/booking/model.ts` |
 
-On hold until the backend is decided: S1-01, S1-02, S1-03 (Vikram, Karthik, Surya).
+S1-01 and S1-02 design the replacement backend. S1-03 (Surya) follows them. No backend code until the design is approved.
 
 Each developer works on `feat/<task-id>-short-name`, runs unit tests, and reports in [DEVELOPER_REPORTS.md](DEVELOPER_REPORTS.md). QA runs once, after all tasks are approved.
+
+## QA fixes (Codex verdict FAIL on b3f1b7a)
+
+| ID | Task | Developer | Pri | Acceptance criteria | Required tests | Files |
+|---|---|---|---|---|---|---|
+| QA-1 | Match owner screens to the approved API (SEC-03) | Meera | P0 | Categories read-only; new services send a category from the five accepted names; staff screen not offered | Unit | `apps/web/features/management/` |
+| QA-2 | Profile and registration keep typed values after a failure (QA-S1-001) | Ananya | P1 | Name, email and phone stay after a failed save; password handling unchanged | Component | `apps/web/features/booking/`, register page |
+| QA-3 | Web actions reject a non-form argument (QA-S1-002) | Ananya | P2 | Returns the normal invalid-input message, no backend call | Unit | `apps/web/lib/actions.ts`, booking actions |
+
+SEC-13 is already fixed on the Sprint 2 branch (S2-05) and reaches `development` with it.

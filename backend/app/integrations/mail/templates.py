@@ -1,0 +1,152 @@
+"""The invitation, password reset and booking notification messages.
+
+Link-email tokens are in the URL fragment, which browsers do not send to a server.
+"""
+
+from datetime import timedelta
+from html import escape
+from typing import Any
+
+from app.integrations.mail.sender import OutgoingEmail
+
+INVITATION_PATH = "/invitation/accept"
+PASSWORD_RESET_PATH = "/password/reset"
+
+
+def link(web_base_url: str, path: str, token: str) -> str:
+    return f"{web_base_url.rstrip('/')}{path}#token={token}"
+
+
+def invitation(
+    *, to: str, name: str, salon_name: str | None, url: str, valid_for: timedelta
+) -> OutgoingEmail:
+    salon = _one_line(salon_name or "") or "a salon"
+    return _message(
+        to=to,
+        subject=f"Your invitation to {salon}",
+        name=name,
+        intro=f"You have been invited to join {salon} on SO-CALLED SALON.",
+        action="Set your password and accept the invitation",
+        url=url,
+        closing=(
+            f"The link works once and expires in {_duration(valid_for)}. "
+            "If you did not expect this invitation, ignore this email."
+        ),
+    )
+
+
+def password_reset(*, to: str, name: str, url: str, valid_for: timedelta) -> OutgoingEmail:
+    return _message(
+        to=to,
+        subject="Reset your password",
+        name=name,
+        intro="We received a request to reset your SO-CALLED SALON password.",
+        action="Choose a new password",
+        url=url,
+        closing=(
+            f"The link works once and expires in {_duration(valid_for)}. "
+            "If you did not ask for this, ignore this email: your password is unchanged."
+        ),
+    )
+
+
+def _message(
+    *, to: str, subject: str, name: str, intro: str, action: str, url: str, closing: str
+) -> OutgoingEmail:
+    name = _one_line(name)
+    greeting = f"Hello {name}," if name else "Hello,"
+    text = f"{greeting}\n\n{intro}\n\n{action}:\n{url}\n\n{closing}\n"
+    html = (
+        "<!doctype html>\n<html>\n<body>\n"
+        f"<p>{escape(greeting)}</p>\n"
+        f"<p>{escape(intro)}</p>\n"
+        f'<p><a href="{escape(url)}">{escape(action)}</a></p>\n'
+        f"<p>{escape(closing)}</p>\n"
+        "</body>\n</html>\n"
+    )
+    return OutgoingEmail(to=to, subject=subject, text=text, html=html)
+
+
+def booking_confirmed(
+    *, to: str, name: str, salon_name: str | None, snapshot: dict[str, Any]
+) -> OutgoingEmail:
+    salon = _one_line(salon_name or "") or "the salon"
+    starts_at = snapshot.get("starts_at", "")
+    services = snapshot.get("services", [])
+    total = snapshot.get("total", "")
+    service_list = ", ".join(services) if services else "your service"
+    return _message(
+        to=to,
+        subject=f"Your booking at {salon} is confirmed",
+        name=name,
+        intro=(
+            f"Your appointment at {salon} is confirmed.\n\n"
+            f"Service: {service_list}\n"
+            f"When: {starts_at}\n"
+            f"Total: {total}"
+        ),
+        action="View your booking",
+        url="",
+        closing="If you need to cancel or reschedule, please contact the salon.",
+    )
+
+
+def booking_rescheduled(
+    *, to: str, name: str, salon_name: str | None, snapshot: dict[str, Any]
+) -> OutgoingEmail:
+    salon = _one_line(salon_name or "") or "the salon"
+    starts_at = snapshot.get("starts_at", "")
+    previous = snapshot.get("previous_starts_at", "")
+    services = snapshot.get("services", [])
+    total = snapshot.get("total", "")
+    service_list = ", ".join(services) if services else "your service"
+    previous_line = f"\nPrevious time: {previous}" if previous else ""
+    return _message(
+        to=to,
+        subject=f"Your booking at {salon} has been rescheduled",
+        name=name,
+        intro=(
+            f"Your appointment at {salon} has been rescheduled.\n\n"
+            f"Service: {service_list}\n"
+            f"New time: {starts_at}{previous_line}\n"
+            f"Total: {total}"
+        ),
+        action="View your booking",
+        url="",
+        closing="If you need to cancel or reschedule again, please contact the salon.",
+    )
+
+
+def booking_cancelled(
+    *, to: str, name: str, salon_name: str | None, snapshot: dict[str, Any]
+) -> OutgoingEmail:
+    salon = _one_line(salon_name or "") or "the salon"
+    starts_at = snapshot.get("starts_at", "")
+    services = snapshot.get("services", [])
+    service_list = ", ".join(services) if services else "your service"
+    return _message(
+        to=to,
+        subject=f"Your booking at {salon} has been cancelled",
+        name=name,
+        intro=(
+            f"Your appointment at {salon} has been cancelled.\n\n"
+            f"Service: {service_list}\n"
+            f"Was scheduled for: {starts_at}"
+        ),
+        action="Book again",
+        url="",
+        closing="We hope to see you again soon.",
+    )
+
+
+def _one_line(value: str) -> str:
+    """Names are typed by users: no line breaks or control characters reach a header."""
+    return "".join(char for char in " ".join(value.split()) if char.isprintable())
+
+
+def _duration(value: timedelta) -> str:
+    minutes = int(value.total_seconds() // 60)
+    if minutes % 60 == 0:
+        hours = minutes // 60
+        return f"{hours} hour" if hours == 1 else f"{hours} hours"
+    return f"{minutes} minutes"
