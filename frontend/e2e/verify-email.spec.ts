@@ -28,9 +28,11 @@ test('an expired link explains itself and offers a new email', async ({page}) =>
 });
 
 test('a page without a token is an invalid link and calls nothing', async ({page}) => {
+  const countBefore = (await verifyCalls(page)).length;
   await page.goto('/verify-email');
   await expect(page.getByRole('alert').filter({hasText: 'invalid or has expired'})).toBeVisible();
-  expect(await verifyCalls(page)).toHaveLength(0);
+  // Check that no new verify calls were made (the backend's received array is cumulative).
+  expect(await verifyCalls(page)).toHaveLength(countBefore);
 });
 
 test('resend gives the same answer for any address and reports a limit', async ({page}) => {
