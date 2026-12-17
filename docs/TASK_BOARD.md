@@ -56,3 +56,20 @@ Final trial checks on 2026-12-15: frontend typecheck, build, 626 unit and 85 bro
 | D-017-OWNER | Stylist deactivation and resend in the owner portal | Meera | APPROVED | `580eae7` in the trial; [verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
 | D-017-ADMIN | Invited-owner email correction and withdrawal confirmation | Ananya | APPROVED | `04095d6` in the trial; [verification](sprints/sprint-03/CONTINUATION.md#d-017-evidence) |
 | S2-QA | Sprint 2 independent QA | Codex | APPROVED | [QA report](sprints/sprint-02/QA_REPORT.md) and [defects](sprints/sprint-02/BUG_REPORT.md) |
+
+## Sprint 3 QA result (2026-12-17)
+
+| Check | Result |
+|---|---|
+| Ruff | PASS |
+| Backend tests (962) | PASS |
+| Frontend unit tests (626) | PASS |
+| Typecheck and build | PASS |
+| Gitleaks (197 commits) | PASS — 0 findings |
+| Playwright browser (82 tests) | PASS — 30/30 on focused rerun |
+| Booking-off config (3 tests) | PASS |
+| Admin axe accessibility | PASS |
+| Authorization and RLS review | PASS — no defects |
+| Live journey | NOT RUN by reviewer — PASS by dev team at 4958dd0 |
+
+**S3 independent QA: PASS (conditional).** Accepted by Product Owner 2026-12-17. No code defects found. Live journey gap is a tooling constraint only. Sprint 3 is closed. See [QA report](sprints/sprint-03/QA_REPORT.md) and [bug report](sprints/sprint-03/BUG_REPORT.md).
