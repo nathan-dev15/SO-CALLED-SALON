@@ -270,3 +270,23 @@ class Closure(Base):
     name: Mapped[str]
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
+
+
+class StylistDayOff(Base):
+    """One calendar date, in the branch's time zone, on which a stylist takes no bookings."""
+
+    __tablename__ = "stylist_days_off"
+    __table_args__ = (
+        _tenant_key("stylist_days_off"),
+        UniqueConstraint("tenant_id", "stylist_id", "on_date", name="stylist_days_off_date_key"),
+        _within_tenant("stylist_days_off", "stylist_id", "stylists"),
+        {"schema": "salon"},
+    )
+
+    id: Mapped[uuid.UUID] = uuid_key()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(_tenant_fk())
+    stylist_id: Mapped[uuid.UUID]
+    on_date: Mapped[date]
+    reason: Mapped[str] = mapped_column(server_default=text("''"))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
