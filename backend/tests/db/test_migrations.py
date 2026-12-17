@@ -32,6 +32,7 @@ TABLES = {
     "salon.memberships",
     "salon.services",
     "salon.stylist_branches",
+    "salon.stylist_days_off",
     "salon.stylist_hours",
     "salon.stylists",
     "salon.tenants",
@@ -58,7 +59,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0007",
+                "0009",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -79,7 +80,7 @@ def test_downgrade_one_step_keeps_the_schemas(empty_db):
 def test_each_step_up_and_down(empty_db):
     """Every migration can be taken back on its own and applied again."""
     for revision, previous in (("0001", "base"), ("0002", "0001"), ("0003", "0002"),
-                               ("0004", "0003"), ("0005", "0004"), ("0007", "0005")):
+                               ("0004", "0003"), ("0005", "0004"), ("0009", "0005")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
