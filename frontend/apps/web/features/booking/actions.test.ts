@@ -96,3 +96,12 @@ describe.each([
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('availability keeps reschedule_id (M2)', () => {
+  it('sends it to the backend', async () => {
+    const fetchMock = backendWith();
+    await availability({salon_id: 'salon-1', service_ids: ['cut'], date: '2027-01-31', reschedule_id: 'appt-1'});
+    const call = fetchMock.mock.calls.find(([url]) => String(url).includes('BOOKING_AVAILABILITY_PATH'))!;
+    expect(JSON.parse(((call as unknown[])[1] as RequestInit).body as string)).toMatchObject({reschedule_id: 'appt-1'});
+  });
+});

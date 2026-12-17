@@ -94,7 +94,7 @@ const fullRows = {
   '/api/v1/admin/settings': listOf({setting: 'public_listing_cache_seconds', value: 60}),
 };
 const fullMetrics = [{label: 'Salons waiting for approval', value: 12}, {label: 'Active subscriptions', value: 340}, {label: 'Revenue this month', value: '₹12,50,000'}];
-const appointments = [{id: '0f8fad5b-d9cb-469f-a165-70867728950e', salon_id: 'e2e-studio', salon_name: longName, start: '2027-01-14T10:00:00+05:30', status: 'confirmed', total: 12500, can_cancel: true, can_reschedule: true}];
+const appointments = [{id: '0f8fad5b-d9cb-469f-a165-70867728950e', salon_id: 'e2e-studio', salon_name: longName, start: '2027-01-14T10:00:00+05:30', end: '2027-01-14T10:30:00+05:30', status: 'confirmed', total: 500, can_cancel: true, can_reschedule: true, stylist_id: 'sty-1', stylist_name: 'Test Stylist', services: [{id: 'svc-cut', name: 'Haircut', price: 500}]}];
 
 const sessions = new Map();
 const full = new Set();
@@ -167,7 +167,7 @@ function handle(method, path, body, token) {
   if (path.startsWith('/api/v1/booking/') || path.startsWith('/api/v1/customer/')) {
     if (role !== 'CUSTOMER') return [403, {}];
     if (path.endsWith('/availability')) return [200, [{id: 'slot-1', start: `${body.date}T10:00:00+05:30`, end: `${body.date}T10:30:00+05:30`}]];
-    if (path.endsWith('/holds')) return [200, {id: 'hold-1', expires_at: new Date(Date.now() + 120_000).toISOString(), total: 500, currency: 'INR'}];
+    if (path.endsWith('/holds')) return [200, {id: 'hold-1', expires_at: new Date(Date.now() + 120_000).toISOString(), total: 500, currency: 'INR', stylist_name: 'Test Stylist', services: [{id: 'svc-cut', name: 'Haircut', price: 500}]}];
     if (path.endsWith('/release')) return [200, {released: true}];
     if (path.endsWith('/appointments')) return [200, full.has(token) ? appointments : []];
     if (path.endsWith('/profile')) return [200, {name: 'Test Customer', email: 'customer@example.test', phone: ''}];
