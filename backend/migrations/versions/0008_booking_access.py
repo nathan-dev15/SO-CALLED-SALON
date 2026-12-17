@@ -9,8 +9,9 @@
    test the same, so a suspended salon cannot be booked even by a customer with history
    (S2, S3, S5). Cancelling stays possible.
 3. An owner reads the customers of the salon's appointments in `identity.users`, a stylist
-   those of their own. Which columns is still open (design 3.2: TBD); the table grant of 0002
-   applies.
+   those of their own. D-020: name and email only. Policies cannot limit columns, so the table
+   grant of 0002 to both roles is replaced by a grant on `id`, `name` and `email`; phone and
+   every other column stay out of reach of both roles.
 4. A platform admin cannot be the customer of a hold or appointment, nor get one (DI-13).
 
 Revision ID: 0008
@@ -212,6 +213,9 @@ def upgrade() -> None:
     # 3
     for role, name, using in CUSTOMERS_OF_STAFF:
         _policy("identity.users", role, name, "SELECT", using, None)
+    for role in ("salon_tenant", "salon_stylist"):
+        _run(f"REVOKE SELECT ON identity.users FROM {role}")
+        _run(f"GRANT SELECT (id, name, email) ON identity.users TO {role}")
     # 4
     _run(NO_ADMIN_CUSTOMER)
     for table in ("holds", "appointments"):
@@ -224,6 +228,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    for role in ("salon_tenant", "salon_stylist"):
+        _run(f"REVOKE SELECT (id, name, email) ON identity.users FROM {role}")
+        _run(f"GRANT SELECT ON identity.users TO {role}")
     _run(NO_MEMBER_ADMIN_0003)
     for table in ("holds", "appointments"):
         _run(f"DROP TRIGGER no_platform_admin ON booking.{table}")

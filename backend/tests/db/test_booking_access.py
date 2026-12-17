@@ -200,3 +200,16 @@ def test_a_customer_with_bookings_cannot_become_a_platform_admin(data, su, case)
     _, _, customer, _ = case
     with pytest.raises(RestrictViolation):
         su.execute("INSERT INTO identity.platform_admins (user_id) VALUES (%s)", (customer,))
+
+
+# D-020: name and email only
+
+
+def test_staff_read_only_name_and_email_of_customers(api, data, case):
+    salon, _, customer, _ = case
+    one = "SELECT {} FROM identity.users WHERE id = :c"
+    for role, scope_ in ((DbRole.TENANT, salon.owner_scope), (DbRole.STYLIST, salon.stylist_scope)):
+        assert values(api, role, one.format("name"), scope_, c=customer) == ["Test Person"]
+        assert len(values(api, role, one.format("email"), scope_, c=customer)) == 1
+        for column in ("phone", "status", "email_verified_at", "*"):
+            refused(api, role, one.format(column), scope_, c=customer)
