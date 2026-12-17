@@ -100,10 +100,11 @@ const framed = (name: string, path: string, items: string[], primary: ((page: Pa
 });
 
 const customerMenu = ['Dashboard', 'My appointments', 'Profile', 'Discover salons'];
-const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays'];
-const stylistMenu = ['Availability', 'My profile'];
+const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays', 'Stylist day off'];
+const stylistMenu = ['Availability', 'Day off', 'My profile'];
 const adminMenu = ['Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Reports', 'Platform settings'];
 const save = [button('Save')];
+const addDayOff = [button('Add day off'), button(/^Remove day off on/)];
 
 const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens: Screen[]}[] = [
   {
@@ -134,6 +135,7 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       framed('owner-stylists', '/partner/stylists', ownerMenu, save),
       framed('owner-working-hours', '/partner/working-hours', ownerMenu, save),
       framed('owner-holidays', '/partner/holidays', ownerMenu, save),
+      framed('owner-stylist-day-off', '/partner/stylist-day-off', ownerMenu, addDayOff),
       {name: 'owner-unreleased', path: '/partner/dashboard', reach: all(link('Discover salons'))},
     ],
   },
@@ -143,7 +145,7 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       await submitSignIn(page, '/stylist/login', accounts.fullStylist);
       await expect(page).toHaveURL('/stylist/availability');
     },
-    screens: [framed('stylist-availability', '/stylist/availability', stylistMenu, save), framed('stylist-profile', '/stylist/profile', stylistMenu, save)],
+    screens: [framed('stylist-availability', '/stylist/availability', stylistMenu, save), framed('stylist-profile', '/stylist/profile', stylistMenu, save), framed('stylist-day-off', '/stylist/day-off', stylistMenu, addDayOff)],
   },
   {
     role: 'admin',

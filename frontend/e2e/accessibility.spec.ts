@@ -37,7 +37,7 @@ const signedIn: {role: string; url: string; email: string; home: string; otp?: s
     email: accounts.fullOwner,
     home: '/partner/salon',
     screens: Object.fromEntries(
-      ['salon', 'branches', 'categories', 'services', 'stylists', 'working-hours', 'holidays'].map((name) => [`owner-${name}`, `/partner/${name}`]),
+      ['salon', 'branches', 'categories', 'services', 'stylists', 'working-hours', 'holidays', 'stylist-day-off'].map((name) => [`owner-${name}`, `/partner/${name}`]),
     ),
   },
   {
@@ -45,7 +45,7 @@ const signedIn: {role: string; url: string; email: string; home: string; otp?: s
     url: '/stylist/login',
     email: accounts.fullStylist,
     home: '/stylist/availability',
-    screens: {'stylist-availability': '/stylist/availability', 'stylist-profile': '/stylist/profile'},
+    screens: {'stylist-availability': '/stylist/availability', 'stylist-profile': '/stylist/profile', 'stylist-day-off': '/stylist/day-off'},
   },
   {
     role: 'admin',
