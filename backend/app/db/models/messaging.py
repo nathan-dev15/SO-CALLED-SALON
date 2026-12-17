@@ -5,7 +5,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, SmallInteger, UniqueConstraint, text
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, Index, SmallInteger, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -45,6 +45,11 @@ class EmailOutbox(Base):
             "token_id",
             unique=True,
             postgresql_where=text("token_id IS NOT NULL"),
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "appointment_id"],
+            ["booking.appointments.tenant_id", "booking.appointments.id"],
+            name="email_outbox_appointment_id_fkey",
         ),
         Index("email_outbox_user_id_idx", "user_id"),
         Index("email_outbox_tenant_id_idx", "tenant_id"),

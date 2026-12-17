@@ -13,6 +13,8 @@ from app.db.outbox import enqueue_email
 from app.db.roles import DbRole
 from app.db.session import Scope
 
+from .booking_data import standalone_appointment
+
 SNAPSHOT = {
     "starts_at": "2027-01-05T10:00:00+05:30",
     "ends_at": "2027-01-05T10:30:00+05:30",
@@ -181,7 +183,8 @@ def test_a_customer_queues_mail_only_for_themself_in_the_context_tenant(api, dat
     def mail(**changes):
         values = dict(
             kind=EmailKind.BOOKING_CONFIRMED, event_id=uuid4(), user_id=customer,
-            tenant_id=tenant, appointment_id=uuid4(), snapshot=SNAPSHOT,
+            tenant_id=tenant, appointment_id=standalone_appointment(data, tenant, customer),
+            snapshot=SNAPSHOT,
         )
         return lambda session: enqueue_email(session, **{**values, **changes})
 
@@ -201,11 +204,12 @@ def test_a_customer_queues_mail_only_for_themself_in_the_context_tenant(api, dat
 def test_a_tenant_cannot_queue_mail_for_another_tenant(api, data):
     customer, tenant = data.user(), data.tenant()
     scope = Scope(user_id=data.user(), tenant_id=tenant)
+    appointment = standalone_appointment(data, tenant, customer)
 
     def mail(tenant_id):
         return lambda session: enqueue_email(
             session, kind=EmailKind.BOOKING_CANCELLED, event_id=uuid4(), user_id=customer,
-            tenant_id=tenant_id, appointment_id=uuid4(), snapshot=SNAPSHOT,
+            tenant_id=tenant_id, appointment_id=appointment, snapshot=SNAPSHOT,
         )
 
     with api.transaction(DbRole.TENANT, scope) as session:
