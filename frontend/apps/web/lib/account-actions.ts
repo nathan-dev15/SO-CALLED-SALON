@@ -58,3 +58,35 @@ export async function setNewPassword(kind: 'reset' | 'invitation', _previous: Ac
     return unavailable;
   }
 }
+
+// Email verification (BOOKING_API_PREP.md F6). The link token is read from the address fragment by the page and
+// sent here in the form; it is validated for shape, used once and never logged.
+const VERIFY_TOKEN = /^[A-Za-z0-9_-]{16,256}$/;
+
+export async function verifyEmail(_previous: AccountState, form: FormData): Promise<AccountState> {
+  if (!(form instanceof FormData)) return error('Invalid request.');
+  const token = form.get('token');
+  if (typeof token !== 'string' || !VERIFY_TOKEN.test(token)) return invalidLink;
+  try {
+    const response = await post('EMAIL_VERIFY_ENDPOINT', {token});
+    if (response.ok) return done;
+    if (response.status === 429) return tooMany;
+    // 422 is a bad, used or expired token.
+    return response.status === 422 ? invalidLink : unavailable;
+  } catch {
+    return unavailable;
+  }
+}
+
+// Always the same answer, so the page cannot be used to learn which addresses have accounts.
+export async function resendVerification(_previous: AccountState, form: FormData): Promise<AccountState> {
+  const email = z.email().max(254).safeParse(form instanceof FormData ? form.get('email') : null);
+  if (!email.success) return error('Enter a valid email address.');
+  try {
+    const response = await post('EMAIL_RESEND_ENDPOINT', {email: email.data});
+    if (response.ok) return done;
+    return response.status === 429 ? tooMany : unavailable;
+  } catch {
+    return unavailable;
+  }
+}

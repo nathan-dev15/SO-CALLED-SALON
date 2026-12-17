@@ -2,7 +2,7 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Salon} from '../marketplace/model';
 import type {Appointment} from './model';
-import {availability, createHold} from './actions';
+import {availability, createHold, releaseHold} from './actions';
 import {BookingWizard} from './wizard';
 
 vi.mock('./actions', () => ({availability: vi.fn(), createHold: vi.fn(), confirmHold: vi.fn(), releaseHold: vi.fn()}));
@@ -80,5 +80,52 @@ describe('new booking at the upcoming limit', () => {
   it('still lets a reschedule start', () => {
     render(<BookingWizard salon={salon} rescheduleId="o1" current={other(1)} appointments={[1, 2, 3, 4, 5].map(other)} />);
     expect(screen.getByText('Find available slots')).toBeInTheDocument();
+  });
+});
+
+describe('hold flow rules (M7 to M9)', () => {
+  const slots = {ok: true as const, data: [{id: 'slot-1', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}]};
+  const held = {ok: true as const, data: {id: 'h1', expires_at: '2099-02-05T10:02:00+05:30', total: 500, currency: 'INR' as const}};
+  async function toReview() {
+    render(<BookingWizard salon={salon} />);
+    fireEvent.click(screen.getByLabelText(/Haircut/));
+    fireEvent.change(screen.getByLabelText('Date'), {target: {value: '2099-02-05'}});
+    fireEvent.click(screen.getByText('Find available slots'));
+    fireEvent.click(await screen.findByRole('radio'));
+    fireEvent.click(screen.getByText('Reserve temporarily'));
+    await screen.findByText('3. Review reservation');
+  }
+
+  it('drops the request id after a 409 so the retry is a new request', async () => {
+    vi.mocked(availability).mockResolvedValue(slots);
+    vi.mocked(createHold).mockResolvedValueOnce({ok: false, error: 'taken', status: 409} as never).mockResolvedValue(held);
+    render(<BookingWizard salon={salon} />);
+    fireEvent.click(screen.getByLabelText(/Haircut/));
+    fireEvent.change(screen.getByLabelText('Date'), {target: {value: '2099-02-05'}});
+    fireEvent.click(screen.getByText('Find available slots'));
+    fireEvent.click(await screen.findByRole('radio'));
+    fireEvent.click(screen.getByText('Reserve temporarily'));
+    await screen.findByText('taken');
+    fireEvent.click(screen.getByText('Reserve temporarily'));
+    await screen.findByText('3. Review reservation');
+    const [first, second] = vi.mocked(createHold).mock.calls.map(c => (c[0] as {request_id: string}).request_id);
+    expect(second).not.toBe(first);
+  });
+
+  it('says the appointment is booked when release finds it confirmed', async () => {
+    vi.mocked(availability).mockResolvedValue(slots);
+    vi.mocked(createHold).mockResolvedValue(held);
+    vi.mocked(releaseHold).mockResolvedValue({ok: true, data: {released: false}});
+    await toReview();
+    fireEvent.click(screen.getByText('Release / restart'));
+    await screen.findByText(/already booked/);
+    expect(screen.getByText(/View appointments/)).toBeInTheDocument();
+  });
+
+  it('keeps the confirm button usable at 0 seconds', async () => {
+    vi.mocked(availability).mockResolvedValue(slots);
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {...held.data, expires_at: '2000-01-01T00:00:00+05:30'}});
+    await toReview();
+    expect(screen.getByText('Confirm appointment')).toBeEnabled();
   });
 });

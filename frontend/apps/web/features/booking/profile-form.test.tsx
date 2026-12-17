@@ -86,3 +86,20 @@ describe('registration form', () => {
     await passwordCleared();
   });
 });
+
+describe('email address (D-018 rule 10)', () => {
+  it('is read only on the profile and explained, but still sent unchanged', async () => {
+    vi.mocked(updateProfile).mockResolvedValue('Profile updated.');
+    render(<ProfileForm values={stored} />);
+    expect(field('email')).toHaveAttribute('readonly');
+    expect(field('email')).toHaveAccessibleDescription('Your email address cannot be changed.');
+    enter('name', 'Changed Name');
+    await submit('Save profile', 'Profile updated.');
+    expect(sent(updateProfile)).toEqual({...stored, name: 'Changed Name'});
+  });
+
+  it('is editable when registering', () => {
+    render(<ProfileForm register />);
+    expect(field('email')).not.toHaveAttribute('readonly');
+  });
+});
