@@ -32,6 +32,13 @@ LINK_LIFETIMES: Mapping[str, timedelta] = {
     EmailKind.INVITATION: timedelta(hours=72),
     EmailKind.PASSWORD_RESET: timedelta(minutes=30),
 }
+BOOKING_KINDS = frozenset(
+    {
+        EmailKind.BOOKING_CONFIRMED,
+        EmailKind.BOOKING_RESCHEDULED,
+        EmailKind.BOOKING_CANCELLED,
+    }
+)
 # How long a claimed row is hidden from other workers: well above the time one send can take.
 LEASE = timedelta(minutes=5)
 POLL_SECONDS = 5.0
@@ -96,9 +103,10 @@ class EmailWorker:
                 stop.wait(poll_seconds)
 
     def _deliver(self, email: ClaimedEmail, token: str) -> tuple[Outcome, str]:
-        if email.kind not in LINK_LIFETIMES:
+        is_booking = email.kind in BOOKING_KINDS
+        if not is_booking and email.kind not in LINK_LIFETIMES:
             return "failed", "unsupported_kind"
-        if email.token_used:
+        if not is_booking and email.token_used:
             return "skipped", "token_used"
         if email.recipient is None or email.recipient_status in NO_LONGER_WANTED:
             return "skipped", "recipient_unavailable"
@@ -119,6 +127,27 @@ class EmailWorker:
         return ("failed" if final else "retry"), reason
 
     def _render(self, email: ClaimedEmail, recipient: str, token: str) -> OutgoingEmail:
+        if email.kind == EmailKind.BOOKING_CONFIRMED:
+            return templates.booking_confirmed(
+                to=recipient,
+                name=email.recipient_name,
+                salon_name=email.salon_name,
+                snapshot=email.snapshot,
+            )
+        if email.kind == EmailKind.BOOKING_RESCHEDULED:
+            return templates.booking_rescheduled(
+                to=recipient,
+                name=email.recipient_name,
+                salon_name=email.salon_name,
+                snapshot=email.snapshot,
+            )
+        if email.kind == EmailKind.BOOKING_CANCELLED:
+            return templates.booking_cancelled(
+                to=recipient,
+                name=email.recipient_name,
+                salon_name=email.salon_name,
+                snapshot=email.snapshot,
+            )
         valid_for = LINK_LIFETIMES[email.kind]
         if email.kind == EmailKind.INVITATION:
             return templates.invitation(

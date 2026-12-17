@@ -147,13 +147,40 @@ def test_an_unexpected_error_is_retried():
         (replace(RESET, recipient_status="disabled"), "skipped"),
         (replace(INVITATION, recipient_status="anonymised"), "skipped"),
         (replace(RESET, attempt=6), "failed"),  # left at five attempts by a crash
-        (replace(RESET, kind="booking_confirmed"), "failed"),
+        (replace(RESET, kind="unknown_kind_xyz"), "failed"),  # truly unknown kinds
     ],
 )
 def test_rows_that_must_not_be_sent(row, expected):
     _, sender, outcome, next_attempt_at = handle(row)
     assert (outcome, next_attempt_at) == (expected, None)
     assert not sender.sent
+
+
+BOOKING_SNAPSHOT = {
+    "starts_at": "2026-12-20T10:00:00+05:30",
+    "ends_at": "2026-12-20T11:00:00+05:30",
+    "services": ["Haircut"],
+    "total": "500.00",
+}
+BOOKING_CONFIRMED = replace(
+    INVITATION,
+    kind="booking_confirmed",
+    recipient_status="active",
+    snapshot=BOOKING_SNAPSHOT,
+)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["booking_confirmed", "booking_rescheduled", "booking_cancelled"],
+)
+def test_booking_email_is_sent_without_a_token(kind):
+    row = replace(BOOKING_CONFIRMED, kind=kind)
+    _, sender, outcome, _ = handle(row)
+    assert outcome == "sent"
+    assert len(sender.sent) == 1
+    msg = sender.sent[0]
+    assert "2026-12-20" in msg.text or "Haircut" in msg.text or "500" in msg.text
 
 
 def test_a_resend_after_a_crash_carries_a_new_token():
