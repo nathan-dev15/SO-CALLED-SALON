@@ -14,6 +14,6 @@ Rules: D-018 (booking rules) and D-019 (start now). Work on a task branch from `
 | T6 | Booking and verification emails, clean-up jobs, sent emails deleted after 90 days (rule 8) | Surya | T4 | Open |
 | T7a | F6 verify and resend pages, error-code messages (M5), read-only email (M6), M7-M9 | Ananya | none (mock first) | Open |
 | T7b | Reschedule preselected and labelled (M3), stylist and services shown (M4), availability keeps reschedule_id (M2) | Priya | none (mock first) | Open |
-| T8 | Stylist day-off screen in the stylist portal (rule 6) | Meera | DB-OFF API | Open |
+| T8 | Stylist day-off screen in the stylist portal (rule 6) | Meera | DB-OFF API | Done (eff6c15; contract in DAY_OFF_API.md; Playwright specs written but not run, ports 3000/3001/8100 held by another worktree's run, rerun before merge) |
 | T9 | Docs fixes: R11/G6/DB 4.5 agreement (M11), design 7.2 (M10); Schemathesis against booking routes | Surya, Vikram | T4 | Open |
 | T10 | End-to-end: register, verify, book, reschedule, cancel; then `BOOKING_ENABLED=true` on a test stack | Ananya | T2-T7 | Open |
