@@ -96,3 +96,60 @@ Report task ID, status, changed files, summary, tests executed with results, out
 
 ## 11. Startup prompt for the Team Lead
 As Arjun, start from the active sprint handoff and check Git status. Continue approved work from the recorded branch and retain uncommitted changes. For a new architecture audit, delegate read-only analysis and distinguish implemented, partial, missing and unverified items. Update the audit and prioritized backlog with evidence before requesting approval for a new architecture.
+
+## 12. Cloud session startup checklist
+
+Run this checklist at the very start of every new cloud Claude session before picking up any task.
+
+### Step 1 — Orient
+```bash
+git log --oneline -5          # confirm you are on development at the latest commit
+cat docs/sprints/sprint-04/TASK_QUEUE.md   # see what is open
+cat docs/sprints/sprint-04/SPRINT_PLAN.md  # understand sprint goals
+```
+
+### Step 2 — Database (first cloud session only)
+The Supabase host is `db.yiaymrmmxxnartileqok.supabase.co`. The env vars below must be set as project secrets before this step — never hard-code them.
+
+Required secrets: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `MFA_ENCRYPTION_KEY`, `RATE_LIMIT_HMAC_KEY`, `BFF_KEY_WEB`, `BFF_KEY_ADMIN`
+
+```bash
+cd backend
+python -m app.db.bootstrap --write-env --database postgres
+# ^ generates role URLs with random passwords and writes them to backend/.env
+alembic upgrade head
+# ^ applies migrations 0001–0009; expected head: 0009_stylist_days_off
+alembic current   # verify
+```
+
+Skip Step 2 on subsequent sessions — migrations only run once.
+
+### Step 3 — Install dependencies
+```bash
+bash setup.sh      # installs Python 3.13, Node 20, pnpm 10, all deps (idempotent)
+# or manually:
+cd backend && python -m pip install -e ".[dev]"
+cd ../frontend && corepack pnpm install
+```
+
+### Step 4 — Verify backend starts
+```bash
+cd backend
+source .venv/bin/activate
+uvicorn app.main:app --reload &
+curl -s http://localhost:8000/health   # expect {"status":"ok"}
+```
+
+### Step 5 — Pick up the next open task
+Read `docs/sprints/sprint-04/TASK_QUEUE.md`. Take the first task whose status is `Open` and whose dependencies are met. Create a task branch off `sprint/04-booking`:
+```bash
+git checkout sprint/04-booking
+git checkout -b feat/<task-id>-<short-name>
+```
+
+### Rules for cloud sessions
+- Never commit `.env` files or secrets.
+- Never merge into `development`, `uat` or `main` without Product Owner approval.
+- Never touch `socalled_dev` database.
+- Push task branches to GitHub so local sessions can see them: `git push -u origin <branch>`.
+- Read `docs/CLOUD_SETUP.md` for the full Supabase setup guide.
