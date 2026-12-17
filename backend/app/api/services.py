@@ -15,7 +15,10 @@ from app.core.rate_limit import RateLimiter
 from app.core.secretbox import SecretBox
 from app.db import tokens as token_storage
 from app.db.session import Database, admin_database, api_database
+
+from app.modules.customer.service import CustomerService
 from app.modules.identity.invitations import InvitationAcceptance, Invitations
+
 from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
 from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.service import AdminAccess, IdentityService
@@ -36,11 +39,13 @@ class Services:
     admin: Database | None = None
     limiter: RateLimiter | None = None
     identity: IdentityService | None = None
+    customer: CustomerService | None = None
     listing: PublicListing | None = None
     password_reset: PasswordReset | None = None
     acceptance: InvitationAcceptance | None = None
     stylists: StylistService | None = None
     onboarding: Onboarding | None = None
+
 
     def dispose(self) -> None:
         for database in (self.api, self.admin):
@@ -93,6 +98,10 @@ def build_services(
         )
     directory = memberships or DatabaseMemberships()
     identity = IdentityService(api, limiter, directory, admin_access, clock)
+
+    customer = CustomerService(api, limiter, clock)
+    return Services(settings, api=api, admin=admin, limiter=limiter, identity=identity, customer=customer)
+
     invitations = Invitations(token_storage)
     return Services(
         settings,
@@ -108,6 +117,7 @@ def build_services(
     )
 
 
+
 def get_services(request: Request) -> Services | None:
     return getattr(request.app.state, "services", None)
 
@@ -117,6 +127,13 @@ def get_identity(request: Request) -> IdentityService:
     if services is None or services.identity is None:
         raise AppError(503)
     return services.identity
+
+
+def get_customer(request: Request) -> CustomerService:
+    services = get_services(request)
+    if services is None or services.customer is None:
+        raise AppError(503)
+    return services.customer
 
 
 def get_caller(request: Request) -> Caller:

@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.modules.customer import router as customer_router
 from app.modules.availability import router as availability_router
 from app.modules.booking import router as booking_router
 from app.modules.booking.router import customer_router
@@ -57,6 +58,8 @@ def create_app(
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
     app.include_router(identity_router.router)
+    app.include_router(customer_router.router)
+
     app.include_router(public_router.router)
     app.include_router(customer_router)
     for module in (

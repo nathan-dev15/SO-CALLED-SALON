@@ -33,6 +33,12 @@ LOGIN_IP = Limit("login.ip", 30, _QUARTER_HOUR)
 LOGIN_ACCOUNT = Limit("login.account", 20, _QUARTER_HOUR)
 ADMIN_LOGIN_ACCOUNT = Limit("admin_login.account", 5, _QUARTER_HOUR)
 
+# Registration and public token endpoints, per IP.
+REGISTRATION_IP = Limit("registration.ip", 5, 3600)
+RESEND_EMAIL = Limit("resend.email", 3, 3600)
+RESEND_IP = Limit("resend.ip", 10, 3600)
+VERIFY_IP = Limit("verify.ip", 10, 3600)
+
 # Every signed-in request, per account.
 ACCOUNT_READS = Limit("account.read", 300, 60)
 ACCOUNT_WRITES = Limit("account.write", 60, 60)

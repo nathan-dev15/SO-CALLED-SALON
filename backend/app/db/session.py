@@ -161,3 +161,11 @@ def advisory_lock(session: Session, namespace: str, key: UUID, *, shared: bool =
     session.execute(
         text(f"SELECT {function}(hashtextextended(:name, 0))"), {"name": f"{namespace}:{key}"}
     )
+
+
+def advisory_lock_text(session: Session, namespace: str, key: str) -> None:
+    """Transaction-scoped lock on a text key (e.g. an email address before a user id exists)."""
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"),
+        {"name": f"{namespace}:{key}"},
+    )
