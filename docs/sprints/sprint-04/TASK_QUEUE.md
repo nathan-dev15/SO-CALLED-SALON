@@ -4,9 +4,9 @@ Rules: D-018 (booking rules) and D-019 (start now). Work on a task branch from `
 
 | ID | Task | Owner | Depends on | Status |
 |---|---|---|---|---|
-| P4-DB1/2 | Migration 0007 (booking tables, constraints, grants, G17 customer overlap guard) and models | Karthik | none | Open |
-| P4-DB3 | Migration 0008 (own-history reads, admin guard) | Karthik | DB1 | Open |
-| P4-DB-OFF | Stylist single day off table, policies, slot filter query (D-018 rule 6) | Karthik | DB1 | Open |
+| P4-DB1/2 | Migration 0007 (booking tables, constraints, grants, G17 customer overlap guard) and models | Karthik | none | Done (0a88237) |
+| P4-DB3 | Migration 0008 (own-history reads, admin guard) | Karthik | DB1 | Done (19f411a) |
+| P4-DB-OFF | Stylist single day off table, policies, slot filter query (D-018 rule 6) | Karthik | DB1 | Done (bdc6306) |
 | T2 | Registration, verify, resend, profile; email change gives 422 (rule 10); phone optional | Vikram | none (asks Karthik for any migration) | Open |
 | T3 | Slots and availability (computed, fake-clock tests I1-I10, reschedule_id frees own time, day off) | Surya | DB1 for integration | Open |
 | T4 | Hold, confirm, release (50 parallel holds give 1 success) | Surya | T3, DB1-2 | Open |
