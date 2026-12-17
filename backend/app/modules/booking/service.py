@@ -1,6 +1,6 @@
-"""Booking business logic: availability, hold, confirm, release.
+"""Booking business logic: availability, hold, confirm, release, cancel, list.
 
-Decision refs: G1-G19 in BOOKING_SCENARIOS.md, D-018, BOOKING_API_PREP.md T3/T4.
+Decision refs: G1-G19 in BOOKING_SCENARIOS.md, D-018, BOOKING_API_PREP.md T3/T4/T5.
 """
 
 from datetime import UTC, date, datetime, timedelta
@@ -24,6 +24,7 @@ from app.booking.slots import (
 from app.booking.slots import slot_id as make_slot_id
 from app.core.errors import AppError
 from app.db.models.messaging import EmailKind
+from app.db.session import Scope, set_scope
 from app.modules.booking import repository as repo
 from app.modules.booking.repository import BranchInfo, StylistInfo
 from app.modules.booking.schemas import (
@@ -234,6 +235,16 @@ def hold(
     total_price = sum(s.price for s in svcs)
 
     slot_end = slot_start + timedelta(minutes=total_duration)
+
+    # D-018 rule 4: at most 5 upcoming bookings per customer (not checked for reschedule)
+    if reschedule_id is None:
+        upcoming = repo.count_upcoming_confirmed(session, customer_id, now)
+        if upcoming >= 5:
+            raise AppError(
+                409,
+                code="slot_unavailable",
+                message="Maximum 5 upcoming bookings per customer",
+            )
 
     if reschedule_id is not None:
         appt = repo.get_appointment_for_reschedule(session, customer_id, reschedule_id)
@@ -527,3 +538,131 @@ def release(
         repo.release_hold(session, hold_id)
 
     return ReleaseResponse(released=True)
+
+
+def cancel(
+    session: Session,
+    *,
+    customer_id: UUID,
+    appointment_id: UUID,
+) -> AppointmentResponse:
+    """POST /api/v1/booking/cancel — T5 (W1-W7).
+
+    Idempotent: a repeat on an already-cancelled appointment returns its current state.
+    """
+    now = datetime.now(UTC)
+
+    appt = repo.get_appointment_for_cancel(session, customer_id, appointment_id)
+    if appt is None:
+        raise AppError(404)
+
+    a_id, a_tenant_id, _a_branch_id, a_starts_at, a_status, a_ends_at, a_total = appt
+
+    # Idempotent replay (T6): return the current state without writing
+    if a_status == "cancelled":
+        return _build_appointment_response(session, a_tenant_id, a_id, customer_id, now)
+
+    if a_status not in ("confirmed",):
+        raise AppError(
+            422,
+            code="not_cancellable",
+            message=f"Appointment with status '{a_status}' cannot be cancelled",
+        )
+
+    starts_at_utc = _to_utc(a_starts_at)
+    ends_at_utc = _to_utc(a_ends_at)
+    if not _can_cancel(starts_at_utc, now, a_status):
+        raise AppError(
+            422,
+            code="cancel_window_closed",
+            message="Cancellation window has closed (less than 2 hours before start)",
+        )
+
+    # The booking.appointments UPDATE WITH CHECK requires tenant_id = app.current_tenant_id().
+    # Narrow the scope to the appointment's tenant so the RLS policy accepts the write.
+    set_scope(session, Scope(user_id=customer_id, tenant_id=a_tenant_id))
+    repo.cancel_appointment(session, a_id, a_tenant_id)
+    repo.delete_stylist_claim_for_appointment(session, a_id)
+    # W6: also release any active reschedule hold for this appointment
+    repo.release_reschedule_hold_for_appointment(session, a_id)
+
+    # Fetch service names before commit for the email snapshot.
+    service_names = repo.get_appointment_service_names(session, a_tenant_id, a_id)
+    # One BOOKING_CANCELLED row; idempotency key = appointment_id (M1, M5).
+    # Snapshot must include starts_at, ends_at, services, total (email_outbox_snapshot check).
+    repo.enqueue_booking_email(
+        session,
+        tenant_id=a_tenant_id,
+        customer_id=customer_id,
+        appointment_id=a_id,
+        kind=EmailKind.BOOKING_CANCELLED,
+        event_id=a_id,
+        snapshot={
+            "starts_at": starts_at_utc.isoformat(),
+            "ends_at": ends_at_utc.isoformat(),
+            "services": service_names,
+            "total": str(a_total),
+        },
+    )
+
+    return _build_appointment_response(session, a_tenant_id, a_id, customer_id, now)
+
+
+def list_appointments(
+    session: Session,
+    *,
+    customer_id: UUID,
+) -> list[AppointmentResponse]:
+    """GET /api/v1/customer/appointments — T5. Newest first, at most 200."""
+    rows = repo.get_appointments_for_customer(session, customer_id)
+    result = []
+    for row in rows:
+        (
+            a_id,
+            a_tenant_id,
+            a_branch_id,
+            branch_name,
+            starts_at,
+            status,
+            total,
+            stylist_name,
+            ends_at,
+            server_now,
+        ) = row
+        starts_at_utc = _to_utc(starts_at)
+        server_now_utc = _to_utc(server_now)
+
+        # Fetch service names for each appointment
+        service_names = repo.get_appointment_service_names(session, a_tenant_id, a_id)
+        branch = repo.get_branch(session, a_branch_id)
+        bookable = branch is not None and branch.bookable
+
+        result.append(
+            AppointmentResponse(
+                id=a_id,
+                salon_id=a_branch_id,
+                salon_name=branch_name,
+                start=starts_at_utc,
+                status=status,
+                total=total,
+                can_cancel=_can_cancel(starts_at_utc, server_now_utc, status),
+                can_reschedule=_can_reschedule(starts_at_utc, server_now_utc, status, bookable),
+                stylist_name=stylist_name,
+                services=service_names,
+            )
+        )
+    return result
+
+
+def cancel_future_bookings_for_user(
+    session: Session,
+    *,
+    customer_id: UUID,
+) -> int:
+    """D-018 rule 7: cancel all future confirmed appointments when a customer deletes their account.
+
+    Returns the number of appointments cancelled. No emails are queued.
+    """
+    now = datetime.now(UTC)
+    cancelled = repo.cancel_future_appointments_for_user(session, customer_id, now)
+    return len(cancelled)
