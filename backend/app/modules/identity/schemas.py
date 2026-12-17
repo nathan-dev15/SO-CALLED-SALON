@@ -3,6 +3,8 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.permissions import Role
+from app.core.schemas import Email
+from app.core.security import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 
 
 class LoginRequest(BaseModel):
@@ -20,6 +22,29 @@ class LoginRequest(BaseModel):
         if not value or not value.isprintable():
             raise ValueError("not an email address")
         return value
+
+
+class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    email: Email
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=512)
+    password: str = Field(  # never trimmed
+        min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH
+    )
+
+
+class AcceptInvitationRequest(ResetPasswordRequest):
+    pass
+
+
+class Accepted(BaseModel):
+    accepted: bool = True
 
 
 class Token(BaseModel):

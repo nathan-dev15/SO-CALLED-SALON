@@ -1,13 +1,24 @@
-"""`/api/v1/auth/login`, `/api/v1/auth/logout` and `/api/v1/session` (design 7.1)."""
+"""Sign-in, sign-out, session (design 7.1), password reset and invitations (design 8)."""
 
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.access import allow, bearer_token, public
-from app.api.services import get_caller, get_identity
+from app.api.services import get_caller, get_identity, get_services
 from app.core.caller import Caller
+from app.core.errors import AppError
 from app.core.permissions import ROLE_PERMISSIONS, Role
+from app.modules.identity.invitations import InvitationAcceptance
+from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.principal import Principal
-from app.modules.identity.schemas import LoginRequest, SessionInfo, Token
+from app.modules.identity.schemas import (
+    Accepted,
+    AcceptInvitationRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    ResetPasswordRequest,
+    SessionInfo,
+    Token,
+)
 from app.modules.identity.service import SESSION_SECONDS, IdentityService
 
 router = APIRouter(prefix="/api/v1")
@@ -37,8 +48,55 @@ def logout(request: Request, caller: Caller = Depends(get_caller)) -> Response:
     return Response(status_code=204)
 
 
+def get_password_reset(request: Request) -> PasswordReset:
+    services = get_services(request)
+    if services is None or services.password_reset is None:
+        raise AppError(503)
+    return services.password_reset
+
+
+@router.post("/auth/password/forgot", status_code=202, dependencies=[Depends(public)])
+def forgot_password(
+    body: ForgotPasswordRequest,
+    caller: Caller = Depends(get_caller),
+    resets: PasswordReset = Depends(get_password_reset),
+) -> Accepted:
+    resets.request(body.email, caller)
+    return Accepted()
+
+
+@router.post("/auth/password/reset", status_code=204, dependencies=[Depends(public)])
+def reset_password(
+    body: ResetPasswordRequest,
+    caller: Caller = Depends(get_caller),
+    resets: PasswordReset = Depends(get_password_reset),
+) -> Response:
+    resets.reset(body.token, body.password, caller)
+    return Response(status_code=204)
+
+
+def get_acceptance(request: Request) -> InvitationAcceptance:
+    services = get_services(request)
+    if services is None or services.acceptance is None:
+        raise AppError(503)
+    return services.acceptance
+
+
+@router.post("/auth/invitations/accept", status_code=204, dependencies=[Depends(public)])
+def accept_invitation(
+    body: AcceptInvitationRequest,
+    caller: Caller = Depends(get_caller),
+    acceptance: InvitationAcceptance = Depends(get_acceptance),
+) -> Response:
+    acceptance.accept(body.token, body.password, caller)
+    return Response(status_code=204)
+
+
+_any_role = allow(*Role)
+
+
 @router.get("/session", response_model_exclude_none=True)
-def session(principal: Principal = Depends(allow(*Role))) -> SessionInfo:
+def session(principal: Principal = Depends(_any_role)) -> SessionInfo:
     return SessionInfo(
         role=principal.role,
         permissions=sorted(ROLE_PERMISSIONS[principal.role]),

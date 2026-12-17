@@ -144,6 +144,14 @@ def set_scope(session: Session, scope: Scope) -> None:
     )
 
 
+def try_advisory_lock(session: Session, namespace: str, key: UUID) -> bool:
+    """`advisory_lock` without waiting. False when another transaction holds it."""
+    return session.execute(
+        text("SELECT pg_try_advisory_xact_lock(hashtextextended(:name, 0))"),
+        {"name": f"{namespace}:{key}"},
+    ).scalar_one()
+
+
 def advisory_lock(session: Session, namespace: str, key: UUID, *, shared: bool = False) -> None:
     """Transaction-scoped lock on (namespace, id), released at commit or rollback.
 

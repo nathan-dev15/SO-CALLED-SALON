@@ -37,7 +37,7 @@ describe('web sign-in role checks', () => {
   it('issues a session cookie when the roles match', async () => {
     await signIn('TENANT_ADMIN', '', '', form);
     expect(jar.set).toHaveBeenCalledWith('salon_session', 'test-token', expect.objectContaining({httpOnly: true}));
-    expect(redirect).toHaveBeenCalledWith('/partner/dashboard');
+    expect(redirect).toHaveBeenCalledWith('/partner/salon');
   });
 });
 

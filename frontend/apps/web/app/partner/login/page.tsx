@@ -1,1 +1,3 @@
-import {LoginForm} from '../../../components/login-form';export default function Page(){return <main className="mx-auto max-w-md p-8"><a href="/">Home</a><h1 className="my-6 text-3xl font-bold">Salon owner sign in</h1><LoginForm role="TENANT_ADMIN"/></main>}
+import {LoginForm} from '../../../components/login-form';
+export const metadata={title:'Salon owner sign in'};
+export default function Page(){return <main className="mx-auto max-w-md p-8"><a className="tap" href="/">Home</a><h1 className="my-6 text-3xl font-bold">Salon owner sign in</h1><LoginForm role="TENANT_ADMIN"/></main>}

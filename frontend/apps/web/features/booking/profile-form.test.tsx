@@ -1,5 +1,4 @@
-import {render, screen} from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import {fireEvent, render, screen} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 import {registerCustomer, updateProfile} from './actions';
 import {ProfileForm} from './profile-form';
@@ -13,18 +12,21 @@ const typed = {name: 'New Name', email: 'new@example.test', phone: '2222'};
 
 const field = (label: string) => screen.getByLabelText(label);
 
-async function fill(values: typeof typed) {
-  for (const [label, value] of Object.entries(values)) {
-    await userEvent.clear(field(label));
-    // Pasted, not typed: a key press at a time can run past the test timeout on a busy machine.
-    await userEvent.paste(value);
-  }
+// These tests are about what the form keeps and submits, not about key presses, so each field takes one change
+// event. Simulated typing and role queries cost enough in jsdom to exceed the test timeout on a slow machine.
+const enter = (label: string, value: string) => fireEvent.change(field(label), {target: {value}});
+
+function fill(values: typeof typed) {
+  for (const [label, value] of Object.entries(values)) enter(label, value);
 }
 
 async function submit(button: string, message: string) {
-  await userEvent.click(screen.getByRole('button', {name: button}));
+  fireEvent.click(screen.getByText(button, {selector: 'button'}));
   await screen.findByText(message);
 }
+
+// The form clears the password in an effect, which can run after the reply's message is already on screen.
+const passwordCleared = () => vi.waitFor(() => expect(field('Password')).toHaveValue(''));
 
 function expectValues(values: typeof typed) {
   for (const [label, value] of Object.entries(values)) expect(field(label)).toHaveValue(value);
@@ -41,7 +43,7 @@ describe('profile form', () => {
     vi.mocked(updateProfile).mockResolvedValue(message);
     render(<ProfileForm values={stored} />);
 
-    await fill(typed);
+    fill(typed);
     await submit('Save profile', message);
 
     expectValues(typed);
@@ -53,25 +55,27 @@ describe('registration form', () => {
   const register = async (message: string) => {
     vi.mocked(registerCustomer).mockResolvedValue(message);
     render(<ProfileForm register />);
-    await fill(typed);
-    await userEvent.type(field('Password'), 'a-test-only-password');
+    fill(typed);
+    enter('Password', 'a-test-only-password');
     await submit('Register', message);
   };
 
   it('keeps name, email and phone after a failure, and clears the password as before', async () => {
     await register(UNAVAILABLE);
 
+    await passwordCleared();
     expectValues(typed);
-    expect(field('Password')).toHaveValue('');
     expect(sent(registerCustomer)).toEqual({...typed, password: 'a-test-only-password'});
   });
 
   it('clears the password again when a retry fails with the same message', async () => {
     await register(UNAVAILABLE);
-    await userEvent.type(field('Password'), 'a-second-test-password');
+    await passwordCleared();
+    enter('Password', 'a-second-test-password');
     await submit('Register', UNAVAILABLE);
 
-    await vi.waitFor(() => expect(field('Password')).toHaveValue(''));
+    // The same message is still on screen from the first reply, so only the field shows the second one.
+    await passwordCleared();
     expect(registerCustomer).toHaveBeenCalledTimes(2);
   });
 
@@ -79,6 +83,23 @@ describe('registration form', () => {
     await register(ACCEPTED);
 
     await vi.waitFor(() => expectValues({name: '', email: '', phone: ''}));
-    expect(field('Password')).toHaveValue('');
+    await passwordCleared();
+  });
+});
+
+describe('email address (D-018 rule 10)', () => {
+  it('is read only on the profile and explained, but still sent unchanged', async () => {
+    vi.mocked(updateProfile).mockResolvedValue('Profile updated.');
+    render(<ProfileForm values={stored} />);
+    expect(field('email')).toHaveAttribute('readonly');
+    expect(field('email')).toHaveAccessibleDescription('Your email address cannot be changed.');
+    enter('name', 'Changed Name');
+    await submit('Save profile', 'Profile updated.');
+    expect(sent(updateProfile)).toEqual({...stored, name: 'Changed Name'});
+  });
+
+  it('is editable when registering', () => {
+    render(<ProfileForm register />);
+    expect(field('email')).not.toHaveAttribute('readonly');
   });
 });

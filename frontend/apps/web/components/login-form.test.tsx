@@ -16,6 +16,11 @@ async function attempt(password: string) {
 }
 
 describe('sign-in form', () => {
+  it.each(['CUSTOMER', 'TENANT_ADMIN', 'STYLIST'])('offers a forgotten-password link to %s', (role) => {
+    render(<LoginForm role={role} />);
+    expect(screen.getByRole('link', {name: 'Forgot password?'})).toHaveAttribute('href', '/password/forgot');
+  });
+
   it('keeps the typed email after a failed sign-in, and clears the password', async () => {
     vi.mocked(signIn).mockResolvedValue(FAILED);
     render(<LoginForm role="CUSTOMER" />);

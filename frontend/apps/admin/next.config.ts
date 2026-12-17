@@ -4,6 +4,9 @@ import type {NextConfig} from 'next';
 const config: NextConfig = {
   transpilePackages: ['@salon/ui'],
   poweredByHeader: false,
+  // `next dev` would print the private sign-in token: in the request line of the entry page and in the arguments
+  // of the signIn server action. Request lines are off altogether, so a mistyped address is not printed either.
+  logging: {incomingRequests: false, serverFunctions: false},
   async headers() {
     const hsts = {key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains'};
     return [{source: '/:path*', headers: [

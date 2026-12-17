@@ -13,6 +13,9 @@ from app.modules.identity import service
 
 from .conftest import PASSWORD, bearer, caller_headers, log_in, token_for
 
+# Every limit here is counted within one window, whatever the time of the run.
+pytestmark = pytest.mark.usefixtures("frozen_rate_limit_clock")
+
 WRONG = "not the right password"
 
 
@@ -49,7 +52,7 @@ def test_five_failures_per_account_and_address(attempt, people):
     blocked = attempt(person.email, ip=address(1), password=PASSWORD)
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "rate_limited"
-    assert 0 < int(blocked.headers["Retry-After"]) <= 900
+    assert blocked.headers["Retry-After"] == "450"  # the rest of the frozen window
     # Another address is not affected: there is no permanent or account-wide lock yet.
     assert attempt(person.email, ip=address(2), password=PASSWORD).status_code == 200
 
@@ -143,8 +146,7 @@ def test_parallel_guesses_cannot_pass_the_limit(app, people, monkeypatch):
 
 def test_a_new_window_starts_again(attempt, su):
     email = nobody()
-    for _ in range(6):
-        attempt(email, ip=address(1))
+    assert [attempt(email, ip=address(1)).status_code for _ in range(6)][-1] == 429
     su.execute(
         "UPDATE identity.rate_limits SET window_start = window_start - interval '15 minutes'"
     )

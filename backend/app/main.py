@@ -14,8 +14,16 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.modules.customer import router as customer_router
+from app.modules.availability import router as availability_router
+from app.modules.booking import router as booking_router
+from app.modules.booking.router import customer_router
+from app.modules.catalog import router as catalog_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
+from app.modules.salons import public_router
+from app.modules.salons import router as salons_router
+from app.modules.staff import router as staff_router
+from app.modules.tenants import router as tenants_router
 
 
 @asynccontextmanager
@@ -51,6 +59,18 @@ def create_app(
     app.include_router(health.router)
     app.include_router(identity_router.router)
     app.include_router(customer_router.router)
+
+    app.include_router(public_router.router)
+    app.include_router(customer_router)
+    for module in (
+        salons_router,
+        catalog_router,
+        staff_router,
+        availability_router,
+        tenants_router,
+        booking_router,
+    ):
+        app.include_router(module.router)
 
     assert_access_declared(app)  # default deny: refuse to start with an unguarded route
     return app

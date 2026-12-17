@@ -2,7 +2,8 @@
   "name": "@salon/ui",
   "private": true,
   "exports": {
-    ".": "./index.tsx"
+    ".": "./index.tsx",
+    "./csp": "./csp.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0"

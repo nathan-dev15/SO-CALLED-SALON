@@ -1,6 +1,15 @@
 """Importing this package registers every table on `Base.metadata`."""
 
 from app.db.models.audit import AuditEvent
+from app.db.models.booking import (
+    Appointment,
+    AppointmentItem,
+    AppointmentStatus,
+    Hold,
+    HoldItem,
+    HoldStatus,
+    StylistClaim,
+)
 from app.db.models.catalogue import Category, Plan
 from app.db.models.identity import (
     Credential,
@@ -23,6 +32,7 @@ from app.db.models.salon import (
     Service,
     Stylist,
     StylistBranch,
+    StylistDayOff,
     StylistHours,
     SubscriptionStatus,
     Tenant,
@@ -30,6 +40,13 @@ from app.db.models.salon import (
 )
 
 __all__ = [
+    "Appointment",
+    "AppointmentItem",
+    "AppointmentStatus",
+    "Hold",
+    "HoldItem",
+    "HoldStatus",
+    "StylistClaim",
     "AuditEvent",
     "Branch",
     "Category",
@@ -50,6 +67,7 @@ __all__ = [
     "Session",
     "Stylist",
     "StylistBranch",
+    "StylistDayOff",
     "StylistHours",
     "SubscriptionStatus",
     "Tenant",

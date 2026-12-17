@@ -12,6 +12,11 @@ from app.db.roles import LOGIN_ROLES, MEMBERSHIPS, NOLOGIN_ROLES
 
 TABLES = {
     "audit.events",
+    "booking.appointment_items",
+    "booking.appointments",
+    "booking.hold_items",
+    "booking.holds",
+    "booking.stylist_claims",
     "identity.credentials",
     "identity.mfa_factors",
     "identity.one_time_tokens",
@@ -27,6 +32,7 @@ TABLES = {
     "salon.memberships",
     "salon.services",
     "salon.stylist_branches",
+    "salon.stylist_days_off",
     "salon.stylist_hours",
     "salon.stylists",
     "salon.tenants",
@@ -53,7 +59,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0004",
+                "0009",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -74,7 +80,7 @@ def test_downgrade_one_step_keeps_the_schemas(empty_db):
 def test_each_step_up_and_down(empty_db):
     """Every migration can be taken back on its own and applied again."""
     for revision, previous in (("0001", "base"), ("0002", "0001"), ("0003", "0002"),
-                               ("0004", "0003")):
+                               ("0004", "0003"), ("0005", "0004"), ("0009", "0005")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -182,7 +188,7 @@ PRIVILEGES = {
         "public": "S", "customer": "S", "tenant": "SU", "stylist": "S", "platform": "SIU",
         "worker": "S",
     },
-    "salon.memberships": {"auth": "S", "tenant": "SIU", "platform": "S"},
+    "salon.memberships": {"auth": "S", "tenant": "SIU", "platform": "SIU"},
     "salon.branches": {
         "public": "S", "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "SIU",
         "worker": "S",
@@ -215,7 +221,7 @@ ALL_ROLES = (*GROUPS, "worker", "operator", "api", "admin_api", "migrator")
 def test_table_privileges_match_the_contract(su, table):
     for role in ALL_ROLES:
         granted = ""
-        for letter, privilege in zip("SIUD", ("SELECT", "INSERT", "UPDATE", "DELETE")):
+        for letter, privilege in zip("SIUD", ("SELECT", "INSERT", "UPDATE", "DELETE"), strict=True):
             function = "has_table_privilege" if letter == "D" else "has_any_column_privilege"
             if su.execute(
                 f"SELECT {function}(%s, %s, %s)", (f"salon_{role}", table, privilege)

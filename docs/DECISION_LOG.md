@@ -36,3 +36,13 @@
 - Backend: recover or replace ([proposal](BACKEND_PROPOSAL.md)).
 - Which requirements file takes precedence.
 - The business decisions in [REQUIREMENTS.md section 8](REQUIREMENTS.md#8-open-business-decisions-tbd-register).
+
+**D-016 (2026-12-14, Shanmuga).** Sprint 3 development starts before Sprint 2 passes QA, with all six developers. This suspends the waiting rule of D-015 for Sprint 3 only. Sprint 3 work stays on `sprint/03-catalogue`; Sprint 2 defects found by QA are fixed first.
+
+**D-017 (2026-12-14, Shanmuga).** Added to Sprint 3: deactivate a stylist; change a salon owner's email before acceptance; confirm before "Withdraw approval"; resend an expired stylist invitation. Vikram builds the backend now; Meera (stylist screen) and Ananya (admin screen) follow after the responsive work (RESP-1) is committed, to avoid editing the same files.
+
+**D-018 (2026-12-17, Shanmuga).** Booking rules for release 1 (Phase 4): (1) a customer cannot hold overlapping bookings; (2) rescheduling with the same services keeps the old price, changed services use current prices; (3) a reschedule may change the service or the stylist; (4) at most 5 upcoming bookings per customer; (5) no walk-in or phone booking entry in release 1; (6) a single day off for a stylist is added before launch; (7) deleting an account cancels future bookings; (8) bookings are kept, sent emails are deleted after 90 days; (9) phone number is optional; (10) customers cannot change their email in release 1. Coding starts only after Sprint 3 passes QA (D-015). The Phase 4 prep notes (docs/sprints/sprint-04) must be updated to match.
+
+**D-019 (2026-12-17, Shanmuga).** Phase 4 (booking) development starts now on `sprint/04-booking`, before Sprint 3 passes independent QA, with all six developers kept busy from the task queue in `docs/sprints/sprint-04/TASK_QUEUE.md`. This suspends the waiting rule of D-015 for Phase 4, as D-016 did for Sprint 3. Sprint 3 QA defects are fixed first. Every merge into development, uat or main still needs the Product Owner's confirmation.
+
+**D-020 (2026-12-17, Shanmuga).** Salon owners and stylists may read a customer's `name` and `email` columns from `identity.users` for their own bookings (via migration 0008 row-security policies). Phone and all other columns are not exposed to owners or stylists.
