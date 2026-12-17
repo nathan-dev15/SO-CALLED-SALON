@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../test/stub-backend';
-import {requestPasswordReset, setNewPassword, type AccountState} from './account-actions';
+import {requestPasswordReset, resendVerification, setNewPassword, verifyEmail, type AccountState} from './account-actions';
 
 vi.mock('next/headers', () => ({headers: async () => new Headers()}));
 
@@ -133,5 +133,69 @@ describe('set a new password, other answers', () => {
     const fetchMock = backendReplies(200);
     await expect(setNewPassword('other' as 'reset', idle, passwordForm())).resolves.toMatchObject({message: 'Invalid request.'});
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('email verification', () => {
+  const verifying = (status: number, body: object = {}) => stubBackend({EMAIL_VERIFY_ENDPOINT: {status, body}});
+  const link = (token: unknown) => data({token: token as string});
+
+  it('posts the token and reports it done', async () => {
+    // The stub cannot send a 204 body, so 200 stands in for it.
+    const fetchMock = verifying(200);
+    await expect(verifyEmail(idle, link(TOKEN))).resolves.toEqual({status: 'done', message: ''});
+    expect(sent(fetchMock)).toMatchObject({path: '/EMAIL_VERIFY_ENDPOINT', method: 'POST', body: {token: TOKEN}});
+  });
+
+  it.each([['missing', undefined], ['too short', 'abc'], ['odd characters', 'a'.repeat(40) + '<>'], ['too long', 'a'.repeat(300)]])(
+    'treats a %s token as an invalid link without calling the backend',
+    async (_name, token) => {
+      const fetchMock = verifying(204);
+      const form = token === undefined ? new FormData() : link(token);
+      await expect(verifyEmail(idle, form)).resolves.toEqual({status: 'invalid_link', message: ''});
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [422, {status: 'invalid_link', message: ''}],
+    [429, {status: 'error', message: expect.stringMatching(/Too many attempts/)}],
+    [503, {status: 'error', message: expect.stringMatching(/unavailable/)}],
+  ])('reports status %i', async (status, expected) => {
+    verifying(status);
+    await expect(verifyEmail(idle, link(TOKEN))).resolves.toEqual(expected);
+  });
+
+  it('reports an unreachable backend as unavailable', async () => {
+    verifying(204);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+    await expect(verifyEmail(idle, link(TOKEN))).resolves.toMatchObject({status: 'error'});
+  });
+
+  it('refuses an argument that is not a form', async () => {
+    const fetchMock = verifying(204);
+    await expect(verifyEmail(idle, {token: TOKEN} as unknown as FormData)).resolves.toMatchObject({status: 'error', message: 'Invalid request.'});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('resend verification', () => {
+  const resending = (status: number) => stubBackend({EMAIL_RESEND_ENDPOINT: {status, body: {accepted: true}}});
+
+  it('posts the address and reports it done', async () => {
+    const fetchMock = resending(202);
+    await expect(resendVerification(idle, data({email: 'someone@example.test'}))).resolves.toEqual({status: 'done', message: ''});
+    expect(sent(fetchMock)).toMatchObject({path: '/EMAIL_RESEND_ENDPOINT', body: {email: 'someone@example.test'}});
+  });
+
+  it.each(['', 'nope', `${'a'.repeat(250)}@example.test`])('refuses "%s" without calling the backend', async (email) => {
+    const fetchMock = resending(202);
+    await expect(resendVerification(idle, data({email}))).resolves.toMatchObject({message: 'Enter a valid email address.'});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([[429, /Too many attempts/], [503, /unavailable/]])('reports status %i', async (status, message) => {
+    resending(status);
+    expect((await resendVerification(idle, data({email: 'someone@example.test'}))).message).toMatch(message);
   });
 });
