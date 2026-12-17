@@ -100,7 +100,7 @@ The appointment keeps its id and stays `confirmed` until the new time is confirm
 | R8 | Cancel racing reschedule confirm | One winner. Cancel first: hold released, confirm refused (G6). Confirm first: the moved appointment is then cancelled if the new start is still 2 h away | 200/409, or 200/200, or 200/422 | CB-12 |
 | R9 | Two reschedules of one appointment | Second hold replaces the first; one consistent result | 200 / 409 | CB-12 |
 | R10 | Appointment not `confirmed`, or starts in less than 2 h, at hold time | Refused | 422 | U, I |
-| R11 | 2-hour cutoff passes between hold and confirm (G6) | Refused; original unchanged | 409 | U, I |
+| R11 | 2-hour cutoff passes between hold and confirm (G6) | **Allowed** — a reschedule hold created before the cutoff may still be confirmed (G6 decision); new time taken and old time freed | 200 | U, I |
 | R12 | `reschedule_id` of another customer | Not revealed | 404 | I, IS-6 |
 | R13 | Another branch in `salon_id` (G11) | Refused | 422 | I |
 | R14 | Availability with `reschedule_id` (frontend change F13) | The appointment's own time is listed | 200 | I |
@@ -171,7 +171,7 @@ The request only writes a row; a worker sends it. No address or body is stored.
 | M8 | Provider error or timeout (G13) | Attempts counted, retried with backoff, then marked failed and logged without address or body | n/a | U, I |
 | M9 | Worker dies after the provider accepted, before marking sent (G13) | Sent again at least once; the row id is the provider idempotency key if supported | n/a | I |
 | M10 | Worker down for a while | Rows wait and are sent later; bookings unaffected | 200 | I |
-| M11 | Appointment changed again before the earlier email left (G14) | No out-of-date or contradictory message; a superseded row is skipped | n/a | U, I |
+| M11 | Appointment changed again before the earlier email left (G14) | No out-of-date or contradictory message; each outbox row carries its own `snapshot` (starts_at, ends_at, services, total) written at booking time, so the email always reflects the state at the time of the change even if the appointment moves again | n/a | U, I |
 | M12 | Recipient anonymised (no email) | Row skipped, not retried | n/a | I |
 
 ## Frontend behaviour to note

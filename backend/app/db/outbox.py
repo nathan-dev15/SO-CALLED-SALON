@@ -80,6 +80,7 @@ class ClaimedEmail:
     user_id: UUID
     tenant_id: UUID | None
     token_id: UUID | None
+    snapshot: dict = field(default_factory=dict)  # booking emails: starts_at, ends_at, etc.
 
 
 def _retry_delay(attempts: int) -> timedelta:
@@ -180,6 +181,7 @@ def claim_due_email(
         user_id=row.user_id,
         tenant_id=row.tenant_id,
         token_id=row.token_id,
+        snapshot=row.snapshot or {},
     )
 
 

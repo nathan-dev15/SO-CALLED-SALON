@@ -38,6 +38,7 @@ class DatabaseOutbox:
             recipient_status=row.recipient_status,
             salon_name=row.salon_name,
             token_used=row.token_used,
+            snapshot=row.snapshot,
         )
 
     def record(
