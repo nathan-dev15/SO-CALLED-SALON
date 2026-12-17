@@ -23,6 +23,7 @@ class ClaimedEmail:
     recipient_status: str
     salon_name: str | None = None  # the tenant's name; None for a password reset
     token_used: bool = False
+    snapshot: dict = field(default_factory=dict)  # booking emails: starts_at, ends_at, etc.
 
 
 class Outbox(Protocol):

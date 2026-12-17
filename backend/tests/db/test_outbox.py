@@ -14,6 +14,8 @@ from app.db.outbox import enqueue_email
 from app.db.roles import DbRole
 from app.db.session import Scope
 
+from .booking_data import standalone_appointment
+
 SNAPSHOT = {
     "starts_at": "2027-01-05T10:00:00+05:30",
     "ends_at": "2027-01-05T10:30:00+05:30",
@@ -27,11 +29,14 @@ def empty_outbox(su):
     su.execute("DELETE FROM messaging.email_outbox")
 
 
-def queue(api, user, tenant, *, event_id=None, kind=EmailKind.BOOKING_CONFIRMED, snapshot=None):
+def queue(
+    api, data, user, tenant, *, event_id=None, kind=EmailKind.BOOKING_CONFIRMED, snapshot=None
+):
     with api.transaction(DbRole.CUSTOMER, Scope(user_id=user, tenant_id=tenant)) as session:
         enqueue_email(
             session, kind=kind, event_id=event_id or uuid4(), user_id=user, tenant_id=tenant,
-            appointment_id=uuid4(), snapshot=SNAPSHOT if snapshot is None else snapshot,
+            appointment_id=standalone_appointment(data, tenant, user),
+            snapshot=SNAPSHOT if snapshot is None else snapshot,
         )
 
 
@@ -41,17 +46,18 @@ def count(data) -> int:
 
 def test_one_row_per_event_and_none_after_a_rollback(api, data):
     user, tenant, event = data.user(), data.tenant(), uuid4()
-    queue(api, user, tenant, event_id=event)
-    queue(api, user, tenant, event_id=event)  # a replay
+    queue(api, data, user, tenant, event_id=event)
+    queue(api, data, user, tenant, event_id=event)  # a replay
     assert count(data) == 1
-    queue(api, user, tenant, event_id=event, kind=EmailKind.BOOKING_CANCELLED)
-    queue(api, user, tenant)
+    queue(api, data, user, tenant, event_id=event, kind=EmailKind.BOOKING_CANCELLED)
+    queue(api, data, user, tenant)
     assert count(data) == 3
     with pytest.raises(RuntimeError):
         with api.transaction(DbRole.CUSTOMER, Scope(user_id=user, tenant_id=tenant)) as session:
             enqueue_email(
                 session, kind=EmailKind.BOOKING_CONFIRMED, event_id=uuid4(), user_id=user,
-                tenant_id=tenant, appointment_id=uuid4(), snapshot=SNAPSHOT,
+                tenant_id=tenant, appointment_id=standalone_appointment(data, tenant, user),
+                snapshot=SNAPSHOT,
             )
             raise RuntimeError
     assert count(data) == 3
@@ -68,13 +74,13 @@ def test_one_row_per_event_and_none_after_a_rollback(api, data):
 )
 def test_booking_rows_hold_exactly_the_agreed_non_personal_values(api, data, snapshot):
     with pytest.raises(DBAPIError) as caught:
-        queue(api, data.user(), data.tenant(), snapshot=snapshot)
+        queue(api, data, data.user(), data.tenant(), snapshot=snapshot)
     assert isinstance(caught.value.orig, CheckViolation)
 
 
 def test_a_reschedule_can_state_the_old_time(api, data):
     queue(
-        api, data.user(), data.tenant(), kind=EmailKind.BOOKING_RESCHEDULED,
+        api, data, data.user(), data.tenant(), kind=EmailKind.BOOKING_RESCHEDULED,
         snapshot={**SNAPSHOT, "previous_starts_at": "2027-01-04T09:00:00+05:30"},
     )
     assert count(data) == 1
@@ -104,7 +110,7 @@ def test_inconsistent_rows_are_refused(su, data, columns, values):
 
 
 def test_the_worker_records_attempts_and_outcome_only(api, worker, data):
-    queue(api, data.user(), data.tenant())
+    queue(api, data, data.user(), data.tenant())
     with worker.transaction() as session:
         row = session.scalar(select(EmailOutbox).with_for_update(skip_locked=True))
         row.attempts = 5
@@ -123,7 +129,7 @@ def test_the_worker_records_attempts_and_outcome_only(api, worker, data):
 
 
 def test_two_workers_do_not_take_the_same_row(api, worker, data):
-    queue(api, data.user(), data.tenant())
+    queue(api, data, data.user(), data.tenant())
     take = text("SELECT id FROM messaging.email_outbox FOR UPDATE SKIP LOCKED")
     with worker.transaction() as first:
         assert len(first.execute(take).all()) == 1
@@ -134,8 +140,8 @@ def test_two_workers_do_not_take_the_same_row(api, worker, data):
 def test_the_worker_reads_only_recipients_of_pending_mail_in_the_context(api, worker, data):
     tenant_a, tenant_b = data.tenant(), data.tenant()
     customer_a, customer_b, bystander = data.user(), data.user(), data.user()
-    queue(api, customer_a, tenant_a)
-    queue(api, customer_b, tenant_b)
+    queue(api, data, customer_a, tenant_a)
+    queue(api, data, customer_b, tenant_b)
     recipients = text("SELECT id FROM identity.users")
 
     def visible(tenant):
@@ -208,7 +214,7 @@ def test_cleanup_removes_expired_sessions_and_tokens_only(worker, data):
 def test_a_skipped_row_is_finished_and_exposes_no_recipient(api, worker, data):
     """M11 superseded message, M12 anonymised recipient: not sent and not retried."""
     tenant = data.tenant()
-    queue(api, data.user(), tenant)
+    queue(api, data, data.user(), tenant)
     with worker.transaction(scope=Scope(tenant_id=tenant)) as session:
         row = session.scalar(select(EmailOutbox).with_for_update(skip_locked=True))
         row.status = EmailStatus.SKIPPED

@@ -14,6 +14,7 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.modules.availability import router as availability_router
+from app.modules.booking import router as booking_router
 from app.modules.catalog import router as catalog_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
@@ -62,6 +63,7 @@ def create_app(
         staff_router,
         availability_router,
         tenants_router,
+        booking_router,
     ):
         app.include_router(module.router)
 
