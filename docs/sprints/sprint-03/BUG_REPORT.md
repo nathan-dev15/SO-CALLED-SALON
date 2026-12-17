@@ -25,7 +25,7 @@ Observed during the integration trial on 2026-12-15.
 
 ## S3-QA-03 - Browser suite is fragile on a shared or sleeping machine
 
-- **Status** Open. Found by the Claude reviewer on `bbf384e` (2026-12-17).
+- **Status** Closed. Confirmed environmental on 2026-12-17 (focused rerun). All 30 tests in `no-admin-links.spec.ts`, `accessibility.spec.ts` and `responsive.spec.ts` passed on a fresh run with ports free and the machine unloaded. No application defect at any tested viewport. Originally found by the Claude reviewer on `bbf384e` (2026-12-17).
 - **Severity** Low. Not an application defect so far; it blocks a clean QA sign-off.
 - **Module** [Responsive browser test](../../../frontend/e2e/responsive.spec.ts#L197) and `frontend/playwright.config.ts`
 - **Reproduce** From `frontend/` run `corepack pnpm exec playwright test` while the computer sleeps or is busy, or while another user holds ports 3000, 3001 or 8100.
