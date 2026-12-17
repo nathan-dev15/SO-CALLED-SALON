@@ -8,7 +8,7 @@ Rules: D-018 (booking rules) and D-019 (start now). Work on a task branch from `
 | P4-DB3 | Migration 0008 (own-history reads, admin guard) | Karthik | DB1 | Open |
 | P4-DB-OFF | Stylist single day off table, policies, slot filter query (D-018 rule 6) | Karthik | DB1 | Open |
 | T2 | Registration, verify, resend, profile; email change gives 422 (rule 10); phone optional | Vikram | none (asks Karthik for any migration) | Open |
-| T3 | Slots and availability (computed, fake-clock tests I1-I10, reschedule_id frees own time, day off) | Surya | DB1 for integration | Open |
+| T3 | Slots and availability (computed, fake-clock tests I1-I10, reschedule_id frees own time, day off) | Surya | DB1 for integration | Partly done: pure slot logic and I1-I10 unit tests (see commit); DB integration waits for 0007 |
 | T4 | Hold, confirm, release (50 parallel holds give 1 success) | Surya | T3, DB1-2 | Open |
 | T5 | Cancel, reschedule (keep price rule 2, may change service/stylist rule 3), appointment list, 5 upcoming limit (rule 4), account deletion cancels future bookings (rule 7) | Vikram | T4 | Open |
 | T6 | Booking and verification emails, clean-up jobs, sent emails deleted after 90 days (rule 8) | Surya | T4 | Open |
