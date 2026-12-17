@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.modules.booking import router as booking_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
 
@@ -49,6 +50,7 @@ def create_app(
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
     app.include_router(identity_router.router)
+    app.include_router(booking_router.router)
 
     assert_access_declared(app)  # default deny: refuse to start with an unguarded route
     return app
