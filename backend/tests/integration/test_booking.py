@@ -7,12 +7,13 @@ file's time helpers match exactly, including the fixed reference Monday (2027-01
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 
 from app.core.permissions import Role
+from app.modules.booking.service import encode_slot_id
 from tests.db.booking_data import insert_appointment
 from tests.db.salon_data import make_salon
 
@@ -38,11 +39,14 @@ def customer_token(client, people):
 
 
 def _hold_body(salon, *, service=None, stylist_id=None, day=MONDAY, hour=11, request_id=None):
+    # `slot_id` is minted directly via `encode_slot_id` as a white-box shortcut here, rather
+    # than by calling `/booking/availability` first -- `test_availability.py` and the
+    # availability-specific tests below cover the real availability -> slot_id -> hold chain.
     return {
         "salon_id": str(salon.branch),
         "service_ids": [str(service or salon.service)],
         "stylist_id": str(stylist_id) if stylist_id else None,
-        "starts_at": _ist(day, hour).isoformat(),
+        "slot_id": encode_slot_id(_ist(day, hour)),
         "request_id": str(request_id or uuid4()),
     }
 
@@ -92,7 +96,7 @@ def test_an_unknown_salon_is_not_revealed(client, customer_token):
         "salon_id": str(uuid4()),
         "service_ids": [str(uuid4())],
         "stylist_id": None,
-        "starts_at": _ist(MONDAY, 11).isoformat(),
+        "slot_id": encode_slot_id(_ist(MONDAY, 11)),
         "request_id": str(uuid4()),
     }
     response = client.post("/api/v1/booking/holds", json=body, headers=bearer(token))
@@ -357,4 +361,192 @@ def test_a_staff_session_cannot_use_the_customer_booking_routes(client, salon, p
     token = token_for(client, stylist.email, Role.STYLIST)
 
     response = _create_hold(client, token, salon=salon)
+    assert response.status_code == 403
+
+
+# --- availability (sprint-04 S4-03) -----------------------------------------------------
+#
+# `salon` gives working hours Monday 09:00-18:00 and both stylists their own Monday
+# 10:00-15:00 hours (see this file's module docstring) -- so "any available" and a specific
+# stylist request agree here, and the stylist-hours-override behaviour
+# (tests/unit/test_availability.py's pure-function tests) is exercised against real rows.
+
+
+def _availability_body(salon, *, service=None, stylist_id=None, on_date=None):
+    return {
+        "salon_id": str(salon.branch),
+        "service_ids": [str(service or salon.service)],
+        "stylist_id": str(stylist_id) if stylist_id else None,
+        "date": (on_date or _ist(MONDAY, 0).date()).isoformat(),
+    }
+
+
+def _availability(client, token, **kwargs):
+    return client.post(
+        "/api/v1/booking/availability", json=_availability_body(**kwargs), headers=bearer(token)
+    )
+
+
+def test_availability_lists_slots_on_the_grid_within_stylist_hours(client, salon, customer_token):
+    _, token = customer_token
+    response = _availability(client, token, salon=salon)
+
+    assert response.status_code == 200, response.text
+    slots = response.json()
+    assert slots  # both stylists have Monday 10:00-15:00 hours
+    for slot in slots:
+        assert set(slot) == {"id", "start", "end"}
+        start = datetime.fromisoformat(slot["start"])
+        end = datetime.fromisoformat(slot["end"])
+        assert end - start == timedelta(minutes=30)  # salon.service's duration
+        assert start.astimezone(IST).minute % 15 == 0
+    first = datetime.fromisoformat(slots[0]["start"]).astimezone(IST)
+    last = datetime.fromisoformat(slots[-1]["start"]).astimezone(IST)
+    assert (first.hour, first.minute) == (10, 0)
+    assert (last.hour, last.minute) == (14, 30)  # the last 30-min slot inside 10:00-15:00
+
+
+def test_availability_for_a_specific_stylist_matches_any_available_when_both_are_free(
+    client, salon, customer_token
+):
+    _, token = customer_token
+    any_available = _availability(client, token, salon=salon).json()
+    specific = _availability(client, token, salon=salon, stylist_id=salon.stylist).json()
+    assert [s["start"] for s in any_available] == [s["start"] for s in specific]
+
+
+def test_an_unknown_salon_is_not_revealed_by_availability(client, customer_token):
+    _, token = customer_token
+    body = {
+        "salon_id": str(uuid4()),
+        "service_ids": [str(uuid4())],
+        "stylist_id": None,
+        "date": _ist(MONDAY, 0).date().isoformat(),
+    }
+    response = client.post("/api/v1/booking/availability", json=body, headers=bearer(token))
+    assert response.status_code == 404
+
+
+def test_an_unknown_service_id_is_refused_with_404(client, salon, customer_token):
+    _, token = customer_token
+    response = _availability(client, token, salon=salon, service=uuid4())
+    assert response.status_code == 404
+
+
+def test_a_stylist_outside_the_branch_is_refused_with_404(client, salon, customer_token):
+    _, token = customer_token
+    response = _availability(client, token, salon=salon, stylist_id=uuid4())
+    assert response.status_code == 404
+
+
+def test_a_closure_day_returns_an_empty_list(client, salon, customer_token):
+    _, token = customer_token
+    response = _availability(client, token, salon=salon, on_date=date(2027, 1, 26))
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_a_date_in_the_past_is_refused_with_422(client, salon, customer_token):
+    _, token = customer_token
+    response = _availability(client, token, salon=salon, on_date=date(2020, 1, 1))
+    assert response.status_code == 422
+
+
+def test_a_date_more_than_60_days_ahead_is_refused_with_422(client, salon, customer_token):
+    _, token = customer_token
+    # +65, not +61: IST (the branch's timezone) can be a calendar day ahead of UTC depending on
+    # time of day, so a one-day margin is not reliably past the 60-day boundary.
+    far = datetime.now(UTC).date() + timedelta(days=65)
+    response = _availability(client, token, salon=salon, on_date=far)
+    assert response.status_code == 422
+
+
+def test_no_active_stylist_for_the_branch_returns_an_empty_list(client, salon, customer_token, su):
+    _, token = customer_token
+    su.execute("UPDATE salon.stylists SET active = false WHERE tenant_id = %s", (salon.tenant,))
+    response = _availability(client, token, salon=salon)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_a_live_hold_removes_that_stylists_slot_but_not_the_other_stylists(
+    client, salon, customer_token
+):
+    _, token = customer_token
+    _create_hold(client, token, salon=salon, stylist_id=salon.stylist, hour=11)
+
+    response = _availability(client, token, salon=salon, stylist_id=salon.stylist)
+    assert response.status_code == 200
+    starts = {datetime.fromisoformat(s["start"]) for s in response.json()}
+    assert _ist(MONDAY, 11) not in starts
+
+    any_available = _availability(client, token, salon=salon).json()
+    assert any(datetime.fromisoformat(s["start"]) == _ist(MONDAY, 11) for s in any_available)
+
+
+def test_a_confirmed_appointment_removes_that_overlapping_slot(
+    client, salon, customer_token, su, people
+):
+    _, token = customer_token
+    other = people.add()
+    insert_appointment(
+        Data(su),
+        salon,
+        customer=other.id,
+        starts=_ist(MONDAY, 12),
+        ends=_ist(MONDAY, 12, 30),
+        stylist=salon.colleague,
+    )
+
+    response = _availability(client, token, salon=salon, stylist_id=salon.colleague)
+    assert response.status_code == 200
+    starts = {datetime.fromisoformat(s["start"]) for s in response.json()}
+    assert _ist(MONDAY, 12) not in starts
+
+
+def test_availability_slot_ids_mint_holds_that_create_holds_can_actually_accept(
+    client, salon, customer_token
+):
+    """The real availability -> `slot_id` -> hold chain, end to end (not `encode_slot_id`'s
+    white-box shortcut that `_hold_body` uses elsewhere in this file)."""
+    _, token = customer_token
+    slots = _availability(client, token, salon=salon).json()
+    slot_id = slots[0]["id"]
+
+    body = {
+        "salon_id": str(salon.branch),
+        "service_ids": [str(salon.service)],
+        "stylist_id": None,
+        "slot_id": slot_id,
+        "request_id": str(uuid4()),
+    }
+    response = client.post("/api/v1/booking/holds", json=body, headers=bearer(token))
+    assert response.status_code == 200, response.text
+
+
+def test_an_unreadable_slot_id_is_not_revealed_as_a_422(client, salon, customer_token):
+    """BOOKING_SCENARIOS.md I7: a `slot_id` that cannot be decoded is 404, not 422."""
+    _, token = customer_token
+    body = {
+        "salon_id": str(salon.branch),
+        "service_ids": [str(salon.service)],
+        "stylist_id": None,
+        "slot_id": "not-a-real-slot-id!!",
+        "request_id": str(uuid4()),
+    }
+    response = client.post("/api/v1/booking/holds", json=body, headers=bearer(token))
+    assert response.status_code == 404
+
+
+def test_every_availability_request_refuses_an_anonymous_caller(client, salon):
+    body = _availability_body(salon)
+    assert client.post("/api/v1/booking/availability", json=body).status_code == 401
+
+
+def test_a_staff_session_cannot_use_the_availability_route(client, salon, people, memberships):
+    stylist = people.add()
+    memberships.add(stylist.id, Role.STYLIST, salon.tenant)
+    token = token_for(client, stylist.email, Role.STYLIST)
+
+    response = _availability(client, token, salon=salon)
     assert response.status_code == 403

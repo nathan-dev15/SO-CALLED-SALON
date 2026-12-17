@@ -1,9 +1,9 @@
 """`/api/v1/booking/*` (API_CONTRACT.md, Customer booking; design 7.2).
 
-Availability (`POST /booking/availability`) is a separate, not-yet-built task (sprint-04
-S4-03 proper, see the TASK_QUEUE); it does not touch the database, so it does not belong in
-this module's transaction-wrapping style. `GET /booking/holds/active` and
-`GET /booking/appointments/{appointment_id}` are not in the contract -- they were asked for
+`POST /booking/availability` (sprint-04 S4-03) does no DB writes, but it does read -- branch,
+service, stylist, hours, closures and live claims -- so it uses the same `CallerDatabase`
+transaction as every other route here rather than standing apart. `GET /booking/holds/active`
+and `GET /booking/appointments/{appointment_id}` are not in the contract -- they were asked for
 directly, for reading the caller's own state; the frontend does not call them today.
 """
 
@@ -19,16 +19,27 @@ from app.core.permissions import Role
 from app.modules.booking import service
 from app.modules.booking.schemas import (
     AppointmentResponse,
+    AvailabilityRequest,
     CancelRequest,
     ConfirmRequest,
     HoldCreateRequest,
     HoldResponse,
     ReleaseRequest,
     ReleaseResponse,
+    Slot,
 )
 from app.modules.identity.principal import Principal
 
 router = APIRouter(prefix="/api/v1/booking")
+
+
+@router.post("/availability")
+def get_availability(
+    body: AvailabilityRequest,
+    principal: Principal = Depends(allow(Role.CUSTOMER)),
+    db: CallerDatabase = Depends(caller_database),
+) -> list[Slot]:
+    return service.get_availability(db, customer_id=principal.user_id, body=body)
 
 
 @router.post("/holds")

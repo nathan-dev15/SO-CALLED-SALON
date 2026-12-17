@@ -1,16 +1,17 @@
 """Request and response bodies (API_CONTRACT.md, Customer booking; `model.ts`).
 
-`Selection` in the contract is `{salon_id, service_ids, stylist_id?, date}` plus a `slot_id`
-resolved by `POST /booking/availability`. That endpoint does not exist yet (sprint 4 task
-S4-03 in `docs/sprints/sprint-04/TASK_QUEUE.md`), so `HoldCreateRequest` takes `starts_at`
-directly instead of `slot_id` + `date`. This is a deliberate, temporary gap: once slots are
-resolved server-side, this request should go back to taking an opaque `slot_id` and recompute
-`starts_at` itself, exactly as DATABASE_DESIGN.md 4.3 and BACKEND_API_DESIGN.md 7.2 describe
-("the server recomputes and rechecks everything at hold time"). See the PR description.
+`Selection` in the contract is `{salon_id, service_ids, stylist_id?, date}`. `salon_id` is the
+branch id (BACKEND_API_DESIGN.md A2: "one listing per branch").
 
-`salon_id` is the branch id (BACKEND_API_DESIGN.md A2: "one listing per branch").
+`HoldCreateRequest.slot_id` is the opaque value `POST /booking/availability` hands back on
+each `Slot`: see `service.py`'s `encode_slot_id`/`decode_slot_id`. It carries only the start
+instant -- `create_hold` still independently recomputes and rechecks everything else (branch,
+services, stylist, overlap) from the rest of the request body, exactly as
+BACKEND_API_DESIGN.md 7.2 says a hold must ("the server recomputes and rechecks everything at
+hold time").
 """
 
+from datetime import date as date_
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -24,7 +25,7 @@ class HoldCreateRequest(BaseModel):
     salon_id: UUID
     stylist_id: UUID | None = None  # None: "any available" (design 4.2, 4.3)
     service_ids: list[UUID] = Field(min_length=1, max_length=20)
-    starts_at: datetime  # stand-in for slot_id + date until S4-03 exists; see module docstring
+    slot_id: str
     request_id: UUID
 
     @field_validator("service_ids")
@@ -32,13 +33,6 @@ class HoldCreateRequest(BaseModel):
     def _unique(cls, value: list[UUID]) -> list[UUID]:
         if len(set(value)) != len(value):
             raise ValueError("service_ids must be unique")
-        return value
-
-    @field_validator("starts_at")
-    @classmethod
-    def _offset_required(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            raise ValueError("starts_at needs a UTC offset")
         return value
 
 
@@ -98,3 +92,29 @@ class AppointmentResponse(BaseModel):
     total: float
     can_cancel: bool
     can_reschedule: bool
+
+
+class AvailabilityRequest(BaseModel):
+    """The contract's `Selection`: `{salon_id, service_ids, stylist_id?, date}`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    salon_id: UUID
+    stylist_id: UUID | None = None
+    service_ids: list[UUID] = Field(min_length=1, max_length=20)
+    date: date_  # the India calendar date; pydantic rejects an impossible one (422) for free
+
+    @field_validator("service_ids")
+    @classmethod
+    def _unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("service_ids must be unique")
+        return value
+
+
+class Slot(BaseModel):
+    """The contract's `Slot`: `{id, start, end}`. `id` is the opaque slot id for `holds`."""
+
+    id: str
+    start: datetime
+    end: datetime
