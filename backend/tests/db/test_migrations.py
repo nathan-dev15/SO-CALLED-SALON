@@ -12,6 +12,11 @@ from app.db.roles import LOGIN_ROLES, MEMBERSHIPS, NOLOGIN_ROLES
 
 TABLES = {
     "audit.events",
+    "booking.appointment_items",
+    "booking.appointments",
+    "booking.hold_items",
+    "booking.holds",
+    "booking.stylist_claims",
     "identity.credentials",
     "identity.mfa_factors",
     "identity.one_time_tokens",
@@ -53,7 +58,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0004",
+                "0005",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -74,7 +79,7 @@ def test_downgrade_one_step_keeps_the_schemas(empty_db):
 def test_each_step_up_and_down(empty_db):
     """Every migration can be taken back on its own and applied again."""
     for revision, previous in (("0001", "base"), ("0002", "0001"), ("0003", "0002"),
-                               ("0004", "0003")):
+                               ("0004", "0003"), ("0005", "0004")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -205,6 +210,21 @@ PRIVILEGES = {
     },
     "salon.closures": {
         "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
+    },
+    "booking.appointments": {
+        "customer": "SIU", "tenant": "SU", "stylist": "S", "platform": "S", "worker": "S",
+    },
+    "booking.appointment_items": {
+        "customer": "SI", "tenant": "S", "stylist": "S", "platform": "S", "worker": "S",
+    },
+    "booking.holds": {
+        "customer": "SIU", "tenant": "S", "stylist": "S", "platform": "S", "worker": "SD",
+    },
+    "booking.hold_items": {
+        "customer": "SI", "tenant": "S", "stylist": "S", "platform": "S",
+    },
+    "booking.stylist_claims": {
+        "customer": "SIUD", "tenant": "S", "stylist": "S", "platform": "S", "worker": "SD",
     },
 }
 GROUPS = ("public", "auth", "tenant", "stylist", "customer", "ratelimit", "platform")
