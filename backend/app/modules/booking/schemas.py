@@ -80,3 +80,12 @@ class ReleaseRequest(BaseModel):
 
 class ReleaseResponse(BaseModel):
     released: bool
+
+
+# ---------------------------------------------------------------------------
+# Cancel (T5)
+# ---------------------------------------------------------------------------
+
+
+class CancelRequest(BaseModel):
+    appointment_id: UUID
