@@ -18,8 +18,8 @@ const roles = {
   'full.admin@example.test': 'SUPER_ADMIN',
 };
 const screens = {
-  TENANT_ADMIN: ['dashboard', 'salon', 'branches', 'categories', 'services', 'stylists', 'staff', 'working-hours', 'holidays', 'customers', 'subscriptions', 'appointments', 'calendar', 'stylist-calendar'],
-  STYLIST: ['dashboard', 'appointments', 'calendar', 'availability', 'profile'],
+  TENANT_ADMIN: ['dashboard', 'salon', 'branches', 'categories', 'services', 'stylists', 'staff', 'working-hours', 'holidays', 'stylist-day-off', 'customers', 'subscriptions', 'appointments', 'calendar', 'stylist-calendar'],
+  STYLIST: ['dashboard', 'appointments', 'calendar', 'availability', 'day-off', 'profile'],
   SUPER_ADMIN: ['dashboard', 'tenants', 'users', 'plans', 'subscriptions', 'categories', 'audit', 'reports', 'settings'],
   CUSTOMER: [],
 };
@@ -94,7 +94,7 @@ const fullRows = {
   '/api/v1/admin/settings': listOf({setting: 'public_listing_cache_seconds', value: 60}),
 };
 const fullMetrics = [{label: 'Salons waiting for approval', value: 12}, {label: 'Active subscriptions', value: 340}, {label: 'Revenue this month', value: '₹12,50,000'}];
-const appointments = [{id: '0f8fad5b-d9cb-469f-a165-70867728950e', salon_id: 'e2e-studio', salon_name: longName, start: '2027-01-14T10:00:00+05:30', status: 'confirmed', total: 12500, can_cancel: true, can_reschedule: true}];
+const appointments = [{id: '0f8fad5b-d9cb-469f-a165-70867728950e', salon_id: 'e2e-studio', salon_name: longName, start: '2027-01-14T10:00:00+05:30', end: '2027-01-14T10:30:00+05:30', status: 'confirmed', total: 500, can_cancel: true, can_reschedule: true, stylist_id: 'sty-1', stylist_name: 'Test Stylist', services: [{id: 'svc-cut', name: 'Haircut', price: 500}]}];
 
 const sessions = new Map();
 const full = new Set();
@@ -131,6 +131,39 @@ function ownerStylistResponse(method, path, body, token) {
   }
 }
 
+/** Days off (docs/sprints/sprint-04/DAY_OFF_API.md). A note of "Has bookings" makes the add fail as if bookings existed. */
+const dayOffs = new Map();
+const dayOffId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+function dayOffResponse(method, path, body, token, role) {
+  const own = role === 'STYLIST' && (path === '/api/v1/stylist/day-off' || path.startsWith('/api/v1/stylist/day-off/'));
+  const owner = role === 'TENANT_ADMIN' && /^\/api\/v1\/partner\/stylists\/[^/]+\/day-off(\/|$)/.test(path);
+  if (!own && !owner) return undefined;
+  const [, , , , , second, , fourth] = path.split('/');
+  const key = `${token}|${own ? 'self' : second}`;
+  const rowId = own ? second : fourth;
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  if (!dayOffs.has(key)) {
+    const future = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86400_000).toISOString().slice(0, 10);
+    dayOffs.set(key, full.has(token) ? [{id: dayOffId(1), date: future, note: longName}] : []);
+  }
+  const rows = dayOffs.get(key);
+  if (method === 'GET') return [200, {rows}];
+  if (method === 'POST') {
+    if (typeof body?.date !== 'string' || body.date < today) return [422, {error: {code: 'validation_error'}}];
+    if (body.note === 'Has bookings') return [409, {error: {code: 'day_off_has_bookings', upcoming_bookings: 2}}];
+    if (rows.some((row) => row.date === body.date)) return [409, {error: {code: 'day_off_exists'}}];
+    const row = {id: dayOffId(rows.length + 100), date: body.date, note: body.note ?? ''};
+    dayOffs.set(key, [...rows, row]);
+    return [201, row];
+  }
+  if (method === 'DELETE') {
+    if (!rows.some((row) => row.id === rowId)) return [404, {error: {code: 'not_found'}}];
+    dayOffs.set(key, rows.filter((row) => row.id !== rowId));
+    return [204, {}];
+  }
+  return [405, {}];
+}
+
 function handle(method, path, body, token) {
   if (path === '/__health') return [200, {ok: true}];
   if (path === '/__requests') return [200, received];
@@ -150,6 +183,11 @@ function handle(method, path, body, token) {
   }
 
   if (path === '/api/v1/auth/password/forgot') return [202, {accepted: true}];
+  if (path === '/api/v1/auth/email/verify') {
+    // LINK_TOKEN in test-data.ts is the only good one.
+    return body?.token === 'T'.repeat(43) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
+  }
+  if (path === '/api/v1/auth/email/resend') return body?.email === 'limited@example.test' ? [429, {error: {code: 'rate_limited'}}] : [202, {accepted: true}];
   if (path === '/api/v1/auth/password/reset' || path === '/api/v1/auth/invitations/accept') {
     // LINK_TOKEN in test-data.ts is the only good one.
     return body?.token === 'T'.repeat(43) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
@@ -167,12 +205,17 @@ function handle(method, path, body, token) {
   if (path.startsWith('/api/v1/booking/') || path.startsWith('/api/v1/customer/')) {
     if (role !== 'CUSTOMER') return [403, {}];
     if (path.endsWith('/availability')) return [200, [{id: 'slot-1', start: `${body.date}T10:00:00+05:30`, end: `${body.date}T10:30:00+05:30`}]];
-    if (path.endsWith('/holds')) return [200, {id: 'hold-1', expires_at: new Date(Date.now() + 120_000).toISOString(), total: 500, currency: 'INR'}];
+    if (path.endsWith('/holds')) return [200, {id: 'hold-1', expires_at: new Date(Date.now() + 120_000).toISOString(), total: 500, currency: 'INR', stylist_name: 'Test Stylist', services: [{id: 'svc-cut', name: 'Haircut', price: 500}]}];
     if (path.endsWith('/release')) return [200, {released: true}];
+    // The 2-hour cancellation cutoff has passed.
+    if (path.endsWith('/cancel')) return [422, {error: {code: 'cancel_window_closed', message: 'Too late.'}}];
     if (path.endsWith('/appointments')) return [200, full.has(token) ? appointments : []];
     if (path.endsWith('/profile')) return [200, {name: 'Test Customer', email: 'customer@example.test', phone: ''}];
     return [404, {}];
   }
+
+  const dayOff = dayOffResponse(method, path, body, token, role);
+  if (dayOff) return dayOff;
 
   if (role === 'TENANT_ADMIN' && (path === ownerStylistPath || path.startsWith(`${ownerStylistPath}/`))) {
     const response = ownerStylistResponse(method, path, body, token);
@@ -207,6 +250,6 @@ createServer((request, response) => {
     const token = request.headers.authorization?.replace(/^Bearer /, '');
     const [status, payload] = handle(request.method, pathname, body, token);
     response.writeHead(status, {'Content-Type': 'application/json'});
-    response.end(JSON.stringify(payload));
+    response.end(status === 204 ? undefined : JSON.stringify(payload));
   });
 }).listen(port, () => console.log(`Mock backend on http://localhost:${port}`));

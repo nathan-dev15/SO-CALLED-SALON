@@ -15,6 +15,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.modules.availability import router as availability_router
 from app.modules.booking import router as booking_router
+from app.modules.booking.router import customer_router
 from app.modules.catalog import router as catalog_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
@@ -57,6 +58,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(identity_router.router)
     app.include_router(public_router.router)
+    app.include_router(customer_router)
     for module in (
         salons_router,
         catalog_router,

@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {availability, createHold, registerCustomer, updateProfile} from './actions';
+import {availability, cancelAppointment, createHold, registerCustomer, updateProfile} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 vi.mock('next/headers', () => ({cookies: async () => jar}));
@@ -94,5 +94,34 @@ describe.each([
     const fetchMock = backendWith();
     await expect(action('', argument as unknown as FormData)).resolves.toBe(message);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('availability keeps reschedule_id (M2)', () => {
+  it('sends it to the backend', async () => {
+    const fetchMock = backendWith();
+    await availability({salon_id: 'salon-1', service_ids: ['cut'], date: '2027-01-31', reschedule_id: 'appt-1'});
+    const call = fetchMock.mock.calls.find(([url]) => String(url).includes('BOOKING_AVAILABILITY_PATH'))!;
+    expect(JSON.parse(((call as unknown[])[1] as RequestInit).body as string)).toMatchObject({reschedule_id: 'appt-1'});
+  });
+});
+
+describe('refusals from the backend (M5)', () => {
+  const refuse = (status: number, code?: string) =>
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'CUSTOMER'}},
+      BOOKING_CANCEL_PATH: {status, body: code ? {error: {code, message: 'internal wording'}} : {}},
+    });
+
+  it.each([
+    [422, 'cancel_window_closed', 'It is too late to cancel online. Please contact the salon.'],
+    [422, 'not_cancellable', 'This appointment can no longer be cancelled.'],
+    [429, undefined, 'Too many requests. Wait a moment and try again.'],
+    [503, undefined, 'Request could not be completed.'],
+  ])('status %i code %s', async (status, code, error) => {
+    refuse(status, code);
+    const result = await cancelAppointment('appt-1');
+    expect(result).toMatchObject({ok: false, error, status});
+    if (code) expect(result).toMatchObject({code});
   });
 });

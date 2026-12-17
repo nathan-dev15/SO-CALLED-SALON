@@ -1,32 +1,10 @@
 'use client';
 import Link from 'next/link';
-import {startTransition, useActionState, useEffect, useRef, useState, type FormEvent} from 'react';
+import {startTransition, useActionState, type FormEvent} from 'react';
 import {setNewPassword, type AccountState} from '../lib/account-actions';
+import {useLinkToken} from './use-link-token';
 
 const field = 'block w-full rounded border p-3';
-
-/**
- * Reads the one-time token from the address fragment and removes it from the address bar.
- * `undefined` until the fragment has been read, `null` when it holds no usable token.
- */
-function useLinkToken() {
-  const found = useRef<string | null | undefined>(undefined);
-  const [token, setToken] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (found.current === undefined) {
-      const value = new URLSearchParams(window.location.hash.slice(1)).get('token');
-      found.current = value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
-    }
-    // Deferred: the Next.js router starts tracking history calls in an effect that runs after this one.
-    // Replacing the address earlier would let the router write the fragment back.
-    const timer = setTimeout(() => {
-      if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      setToken(found.current);
-    });
-    return () => clearTimeout(timer);
-  }, []);
-  return token;
-}
 
 const initial: AccountState = {status: 'idle', message: ''};
 

@@ -48,6 +48,12 @@ const askForReset = async (page: Page) => {
   await expect(page.getByText('If an account exists for that address')).toBeVisible();
 };
 
+const verify = async (page: Page) => {
+  await hydrated(page);
+  await page.getByRole('button', {name: 'Verify email'}).click();
+  await expect(page.getByText('Your email address is verified.')).toBeVisible();
+};
+
 const setPassword = async (page: Page) => {
   await page.getByLabel('New password').fill(PASSWORD);
   await page.getByLabel('Repeat password').fill(PASSWORD);
@@ -67,6 +73,10 @@ const publicScreens: Screen[] = [
   {name: 'register', path: '/register', reach: all(button('Register'), link(/Sign in/))},
   {name: 'owner-login', path: '/partner/login', reach: all(button('Sign in'), link('Forgot password?'), link('Home'))},
   {name: 'stylist-login', path: '/stylist/login', reach: all(button('Sign in'), link('Forgot password?'), link('Home'))},
+  {name: 'verify-email', path: `/verify-email#token=${LINK_TOKEN}`, reach: all(button('Verify email'), link('Home'))},
+  {name: 'verify-email-bad-link', path: '/verify-email', reach: all(link('Send a new verification email'), link('Home'))},
+  {name: 'verify-email-done', path: `/verify-email#token=${LINK_TOKEN}`, prepare: verify, reach: all(link('Sign in'))},
+  {name: 'verify-resend', path: '/verify-email/resend', reach: all(button('Send verification email'), link('Home'))},
   {name: 'password-forgot', path: '/password/forgot', reach: all(button('Send reset link'), link('Home'))},
   {name: 'password-reset', path: `/password/reset#token=${LINK_TOKEN}`, reach: all(button('Set password'), link('Home'))},
   {name: 'password-forgot-sent', path: '/password/forgot', prepare: askForReset, reach: all(link('Home'))},
@@ -90,10 +100,11 @@ const framed = (name: string, path: string, items: string[], primary: ((page: Pa
 });
 
 const customerMenu = ['Dashboard', 'My appointments', 'Profile', 'Discover salons'];
-const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays'];
-const stylistMenu = ['Availability', 'My profile'];
+const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays', 'Stylist day off'];
+const stylistMenu = ['Availability', 'Day off', 'My profile'];
 const adminMenu = ['Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Reports', 'Platform settings'];
 const save = [button('Save')];
+const addDayOff = [button('Add day off'), button(/^Remove day off on/)];
 
 const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens: Screen[]}[] = [
   {
@@ -124,6 +135,7 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       framed('owner-stylists', '/partner/stylists', ownerMenu, save),
       framed('owner-working-hours', '/partner/working-hours', ownerMenu, save),
       framed('owner-holidays', '/partner/holidays', ownerMenu, save),
+      framed('owner-stylist-day-off', '/partner/stylist-day-off', ownerMenu, addDayOff),
       {name: 'owner-unreleased', path: '/partner/dashboard', reach: all(link('Discover salons'))},
     ],
   },
@@ -133,7 +145,7 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       await submitSignIn(page, '/stylist/login', accounts.fullStylist);
       await expect(page).toHaveURL('/stylist/availability');
     },
-    screens: [framed('stylist-availability', '/stylist/availability', stylistMenu, save), framed('stylist-profile', '/stylist/profile', stylistMenu, save)],
+    screens: [framed('stylist-availability', '/stylist/availability', stylistMenu, save), framed('stylist-profile', '/stylist/profile', stylistMenu, save), framed('stylist-day-off', '/stylist/day-off', stylistMenu, addDayOff)],
   },
   {
     role: 'admin',

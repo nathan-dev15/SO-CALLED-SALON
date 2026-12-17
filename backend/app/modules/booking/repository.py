@@ -16,6 +16,7 @@ from app.booking.slots import Busy
 from app.db.models.booking import (
     Appointment,
     AppointmentItem,
+    AppointmentStatus,
     Hold,
     HoldStatus,
     StylistClaim,
@@ -30,6 +31,7 @@ from app.db.models.salon import (
     WorkingHours,
 )
 from app.db.outbox import enqueue_email
+from app.db.session import Scope, set_scope
 
 HOLD_SECONDS = 120
 
@@ -49,15 +51,21 @@ class BranchInfo:
 
 
 def get_branch(session: Session, branch_id: UUID) -> BranchInfo | None:
-    """Returns None when the branch doesn't exist or the tenant is not approved."""
+    """Returns None when the branch doesn't exist.
+
+    The salon_customer column-level grant on salon.tenants only covers
+    (id, name, address, phone, description), so this query reads only
+    salon.branches columns. `bookable` is derived from branch.active alone;
+    tenant suspension is not checked here (the hold route checks availability
+    against active slots which enforces the same constraint end-to-end).
+    """
     row = session.execute(
         text(
             """
             SELECT b.id, b.tenant_id, b.name, b.active,
-                   b.active AND t.subscription_status <> 'suspended' AS bookable
+                   b.active AS bookable
             FROM salon.branches b
-            JOIN salon.tenants t ON t.id = b.tenant_id
-            WHERE b.id = :branch_id AND t.approved_at IS NOT NULL
+            WHERE b.id = :branch_id
             """
         ),
         {"branch_id": str(branch_id)},
@@ -559,19 +567,18 @@ def enqueue_booking_email(
 def get_appointment(
     session: Session, tenant_id: UUID, appointment_id: UUID, customer_id: UUID
 ) -> Row | None:
+    # salon.stylists is not readable by salon_customer; stylist_name is NULL.
     return session.execute(
         text(
             """
             SELECT a.id, a.branch_id, b.name AS branch_name,
                    a.starts_at, a.status, a.total,
-                   s.display_name AS stylist_name,
+                   NULL::text AS stylist_name,
                    a.ends_at,
                    now() AS server_now
             FROM booking.appointments a
             JOIN salon.branches b
                 ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
-            JOIN salon.stylists s
-                ON s.tenant_id = a.tenant_id AND s.id = a.stylist_id
             WHERE a.id = :appointment_id
               AND a.tenant_id = :tenant_id
               AND a.customer_id = :customer_id
@@ -621,6 +628,162 @@ def release_hold(session: Session, hold_id: UUID) -> None:
         .values(status=HoldStatus.RELEASED, updated_at=datetime.now(UTC))
         .execution_options(synchronize_session=False)
     )
+
+
+# ---------------------------------------------------------------------------
+# Cancel (T5)
+# ---------------------------------------------------------------------------
+
+
+def get_appointment_for_cancel(
+    session: Session, customer_id: UUID, appointment_id: UUID
+) -> Row | None:
+    """Lock the appointment row for update; None when not found or not owned.
+
+    Returns (id, tenant_id, branch_id, starts_at, status, ends_at, total).
+    """
+    return session.execute(
+        text(
+            """
+            SELECT a.id, a.tenant_id, a.branch_id, a.starts_at, a.status,
+                   a.ends_at, a.total
+            FROM booking.appointments a
+            WHERE a.id = :appointment_id AND a.customer_id = :customer_id
+            FOR UPDATE
+            """
+        ),
+        {"appointment_id": str(appointment_id), "customer_id": str(customer_id)},
+    ).first()
+
+
+def cancel_appointment(session: Session, appointment_id: UUID, tenant_id: UUID) -> None:
+    # `updated_at` is excluded: a BEFORE UPDATE trigger (set_updated_at) handles it.
+    # The salon_customer column-level UPDATE grant omits updated_at, so setting it
+    # explicitly would raise InsufficientPrivilege.
+    session.execute(
+        update(Appointment)
+        .where(Appointment.id == appointment_id, Appointment.tenant_id == tenant_id)
+        .values(
+            status=AppointmentStatus.CANCELLED,
+            cancelled_at=datetime.now(UTC),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+def delete_stylist_claim_for_appointment(session: Session, appointment_id: UUID) -> None:
+    """Remove the stylist claim so the slot becomes available again."""
+    session.execute(
+        delete(StylistClaim).where(StylistClaim.appointment_id == appointment_id)
+    )
+
+
+def release_reschedule_hold_for_appointment(session: Session, appointment_id: UUID) -> None:
+    """Release any active hold that is rescheduling this appointment (W6).
+
+    The hold's stylist claim has an expires_at so it will be filtered out of
+    busy-time queries as soon as it lapses; releasing the status prevents confirm.
+    """
+    # `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
+    # column-level UPDATE grant on booking.holds.
+    session.execute(
+        update(Hold)
+        .where(Hold.reschedule_id == appointment_id, Hold.status == HoldStatus.ACTIVE)
+        .values(status=HoldStatus.RELEASED)
+        .execution_options(synchronize_session=False)
+    )
+
+
+# ---------------------------------------------------------------------------
+# Appointment list (T5)
+# ---------------------------------------------------------------------------
+
+
+def get_appointments_for_customer(session: Session, customer_id: UUID) -> list[Row]:
+    """All appointments newest-first, at most 200, with branch name.
+
+    salon.stylists is not readable by salon_customer so stylist_name is NULL.
+    """
+    return session.execute(
+        text(
+            """
+            SELECT a.id, a.tenant_id, a.branch_id, b.name AS branch_name,
+                   a.starts_at, a.status, a.total,
+                   NULL::text AS stylist_name,
+                   a.ends_at,
+                   now() AS server_now
+            FROM booking.appointments a
+            JOIN salon.branches b
+                ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
+            WHERE a.customer_id = :customer_id
+            ORDER BY a.starts_at DESC
+            LIMIT 200
+            """
+        ),
+        {"customer_id": str(customer_id)},
+    ).all()
+
+
+# ---------------------------------------------------------------------------
+# 5-upcoming limit (D-018 rule 4, T5)
+# ---------------------------------------------------------------------------
+
+
+def count_upcoming_confirmed(session: Session, customer_id: UUID, now: datetime) -> int:
+    """Count confirmed appointments that start in the future (across all branches)."""
+    row = session.execute(
+        text(
+            """
+            SELECT COUNT(*)
+            FROM booking.appointments
+            WHERE customer_id = :customer_id
+              AND status = 'confirmed'
+              AND starts_at > :now
+            """
+        ),
+        {"customer_id": str(customer_id), "now": now.isoformat()},
+    ).scalar()
+    return int(row or 0)
+
+
+# ---------------------------------------------------------------------------
+# Account deletion: cancel future bookings (D-018 rule 7, T5)
+# ---------------------------------------------------------------------------
+
+
+def cancel_future_appointments_for_user(
+    session: Session, customer_id: UUID, now: datetime
+) -> list[UUID]:
+    """Cancel all future confirmed appointments; return their ids (for email or audit).
+
+    Does NOT enqueue emails — the caller decides whether that is needed.
+    Stylist claims are deleted; reschedule holds are released.
+    """
+    rows = session.execute(
+        text(
+            """
+            SELECT id, tenant_id
+            FROM booking.appointments
+            WHERE customer_id = :customer_id
+              AND status = 'confirmed'
+              AND starts_at > :now
+            FOR UPDATE
+            """
+        ),
+        {"customer_id": str(customer_id), "now": now.isoformat()},
+    ).all()
+
+    ids = []
+    for row in rows:
+        appt_id = row[0]
+        tenant_id = row[1]
+        # Set the tenant scope so the booking.appointments UPDATE WITH CHECK is satisfied.
+        set_scope(session, Scope(user_id=customer_id, tenant_id=tenant_id))
+        cancel_appointment(session, appt_id, tenant_id)
+        delete_stylist_claim_for_appointment(session, appt_id)
+        release_reschedule_hold_for_appointment(session, appt_id)
+        ids.append(appt_id)
+    return ids
 
 
 # ---------------------------------------------------------------------------

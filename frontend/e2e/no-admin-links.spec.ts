@@ -16,7 +16,7 @@ async function expectNoAdminLinks(page: Page, paths: string[]) {
 }
 
 test('public pages have no administration links', async ({page}) => {
-  await expectNoAdminLinks(page, ['/', '/discover', '/salons/e2e-studio', '/stylists/sty-1?salon=e2e-studio', '/login', '/register', '/partner/login', '/stylist/login', '/password/forgot', '/password/reset', '/invitation/accept']);
+  await expectNoAdminLinks(page, ['/', '/discover', '/salons/e2e-studio', '/stylists/sty-1?salon=e2e-studio', '/login', '/register', '/partner/login', '/stylist/login', '/password/forgot', '/verify-email', '/verify-email/resend', '/password/reset', '/invitation/accept']);
 });
 
 const signedInPages = {

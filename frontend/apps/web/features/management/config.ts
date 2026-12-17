@@ -161,6 +161,14 @@ export const modules = {
       "permission": "tenant_admin.holidays.read",
       "writePermission": "tenant_admin.holidays.write"
     },
+    "stylist-day-off": {
+      "label": "Stylist day off",
+      "fields": [],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_STYLISTS_PATH",
+      "permission": "tenant_admin.stylist-day-off.read",
+      "writePermission": "tenant_admin.stylist-day-off.write"
+    },
     "customers": {
       "label": "Customers",
       "fields": [],
@@ -249,6 +257,14 @@ export const modules = {
       "permission": "stylist.availability.read",
       "writePermission": "stylist.availability.write"
     },
+    "day-off": {
+      "label": "Day off",
+      "fields": [],
+      "editable": true,
+      "endpoint": "STYLIST_DAY_OFF_PATH",
+      "permission": "stylist.day-off.read",
+      "writePermission": "stylist.day-off.write"
+    },
     "profile": {
       "label": "My profile",
       "fields": [
@@ -277,7 +293,7 @@ type Column={name:string;type:string;options?:readonly string[];maxLength?:numbe
 export type Module={label:string;fields:readonly Column[];columns?:readonly Column[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
 // Screens whose endpoints exist (Phase 3). The others are neither linked nor served until their phase.
 const released:Record<string,readonly string[]>={
-  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','holidays'],
-  STYLIST:['availability','profile'],
+  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','holidays','stylist-day-off'],
+  STYLIST:['availability','day-off','profile'],
 };
 export function moduleFor(role:string,slug:string):Module|undefined {if(typeof role!=='string'||typeof slug!=='string'||!Object.hasOwn(modules,role)||!released[role]?.includes(slug))return undefined;const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return Object.hasOwn(group,slug)?group[slug]:undefined;}

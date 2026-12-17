@@ -196,9 +196,9 @@ describe('screens of later phases', () => {
     [
       'TENANT_ADMIN',
       'salon',
-      ['/partner/salon', '/partner/branches', '/partner/categories', '/partner/services', '/partner/stylists', '/partner/working-hours', '/partner/holidays'],
+      ['/partner/salon', '/partner/branches', '/partner/categories', '/partner/services', '/partner/stylists', '/partner/working-hours', '/partner/holidays', '/partner/stylist-day-off'],
     ],
-    ['STYLIST', 'availability', ['/stylist/availability', '/stylist/profile']],
+    ['STYLIST', 'availability', ['/stylist/availability', '/stylist/day-off', '/stylist/profile']],
   ] as const)('the %s menu lists only the working screens', async (role, slug, links) => {
     const permissions = Object.entries(modules[role]).map(([, mod]) => mod.permission);
     stubBackend({
