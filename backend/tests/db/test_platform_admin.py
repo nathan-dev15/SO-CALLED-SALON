@@ -76,10 +76,12 @@ def test_the_definer_functions_are_narrow_and_have_a_fixed_search_path(su):
     path = ["search_path=pg_catalog, pg_temp"]
     assert rows == [
         ("booking.check_appointment_claim()", path, "salon_owner", "trigger", []),
+        ("booking.reject_platform_admin_customer()", path, "salon_owner", "trigger", []),
         ("identity.is_platform_admin(uuid)", path, "salon_owner", "boolean", ["salon_auth"]),
         ("identity.reject_member_as_platform_admin()", path, "salon_owner", "trigger", []),
         ("salon.accept_invitation(bytea)", path, "salon_owner",
          "TABLE(user_id uuid, membership_id uuid)", ["salon_auth"]),
+        ("salon.is_bookable_tenant(uuid)", path, "salon_owner", "boolean", ["salon_customer"]),
         ("salon.reject_platform_admin_membership()", path, "salon_owner", "trigger", []),
     ]
 
