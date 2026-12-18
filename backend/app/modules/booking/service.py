@@ -226,6 +226,11 @@ def hold(
     if not branch.bookable:
         raise AppError(409, code="salon_not_bookable", message="Salon not accepting bookings")
 
+    # The booking.holds/hold_items/stylist_claims INSERT policies' WITH CHECK requires
+    # tenant_id = app.current_tenant_id(), which a customer-scoped transaction never sets on
+    # its own -- it's resolved here, from the branch, same as the appointments UPDATE below.
+    set_scope(session, Scope(user_id=customer_id, tenant_id=branch.tenant_id))
+
     svcs = repo.get_services(session, branch.tenant_id, service_ids)
     if len(svcs) != len(service_ids):
         raise AppError(404, message="One or more services not found")
@@ -398,6 +403,11 @@ def confirm(
         _h_request_hash,
     ) = hold_row
 
+    # booking.holds' UPDATE WITH CHECK (and the appointment/claim INSERTs below) require
+    # tenant_id = app.current_tenant_id(); a fresh request's transaction never sets it on its
+    # own, so it's resolved here from the hold's own row, same as hold()'s equivalent fix.
+    set_scope(session, Scope(user_id=customer_id, tenant_id=h_tenant_id))
+
     if h_status == "confirmed" and h_appointment_id is not None:
         if h_confirm_request_id is not None and h_confirm_request_id != request_id:
             raise AppError(
@@ -457,6 +467,10 @@ def confirm(
         if h_reschedule_id is None
         else EmailKind.BOOKING_RESCHEDULED
     )
+    # Snapshot must include starts_at, ends_at, services, total (email_outbox_snapshot check,
+    # migrations/versions/0002_identity_audit_outbox.py) -- same requirement cancel() already
+    # follows below; this call was missing `services`, 23514-violating on every confirm.
+    service_names = repo.get_appointment_service_names(session, h_tenant_id, appt_id)
     repo.enqueue_booking_email(
         session,
         tenant_id=h_tenant_id,
@@ -467,6 +481,7 @@ def confirm(
         snapshot={
             "starts_at": h_starts_at_utc.isoformat(),
             "ends_at": h_ends_at_utc.isoformat(),
+            "services": service_names,
             "total": str(h_total),
         },
     )
@@ -529,7 +544,11 @@ def release(
     if hold_row is None:
         raise AppError(404)
 
-    _h_id, h_status, _h_appointment_id = hold_row
+    _h_id, h_status, _h_appointment_id, h_tenant_id = hold_row
+
+    # booking.holds' UPDATE WITH CHECK requires tenant_id = app.current_tenant_id(); see
+    # hold()'s equivalent fix.
+    set_scope(session, Scope(user_id=customer_id, tenant_id=h_tenant_id))
 
     if h_status == "confirmed":
         return ReleaseResponse(released=False)

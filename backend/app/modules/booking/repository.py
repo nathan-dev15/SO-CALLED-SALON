@@ -272,11 +272,15 @@ def get_hold_by_request(
 
 
 def release_active_hold(session: Session, customer_id: UUID) -> None:
-    """Mark the customer's current active hold as released (replaced by a new one)."""
+    """Mark the customer's current active hold as released (replaced by a new one).
+
+    `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
+    column-level UPDATE grant on booking.holds (migrations/versions/0007_booking.py).
+    """
     session.execute(
         update(Hold)
         .where(Hold.customer_id == customer_id, Hold.status == HoldStatus.ACTIVE)
-        .values(status=HoldStatus.RELEASED, updated_at=datetime.now(UTC))
+        .values(status=HoldStatus.RELEASED)
         .execution_options(synchronize_session=False)
     )
 
@@ -366,6 +370,9 @@ def insert_stylist_claim_for_hold(
     expires_at: datetime,
 ) -> None:
     claim_id = uuid4()
+    # CAST(...), not `:starts_at::timestamptz`: SQLAlchemy's text() bindparam regex does not
+    # recognize a `:name` immediately followed by a `::` cast, so it leaves it unsubstituted
+    # and Postgres sees a bare `:` -- a syntax error, not a silent wrong-type bug.
     session.execute(
         text(
             """
@@ -373,7 +380,7 @@ def insert_stylist_claim_for_hold(
                 (id, tenant_id, stylist_id, during, booking_key, hold_id, expires_at)
             VALUES
                 (:id, :tenant_id, :stylist_id,
-                 tstzrange(:starts_at::timestamptz, :ends_at::timestamptz, '[)'),
+                 tstzrange(CAST(:starts_at AS timestamptz), CAST(:ends_at AS timestamptz), '[)'),
                  :booking_key, :hold_id, :expires_at)
             """
         ),
@@ -483,6 +490,8 @@ def confirm_hold(
     appointment_id: UUID,
     confirm_request_id: UUID,
 ) -> None:
+    # `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
+    # column-level UPDATE grant on booking.holds (migrations/versions/0007_booking.py).
     session.execute(
         update(Hold)
         .where(Hold.id == hold_id)
@@ -490,7 +499,6 @@ def confirm_hold(
             status=HoldStatus.CONFIRMED,
             appointment_id=appointment_id,
             confirm_request_id=confirm_request_id,
-            updated_at=datetime.now(UTC),
         )
         .execution_options(synchronize_session=False)
     )
@@ -506,6 +514,8 @@ def insert_stylist_claim_for_appointment(
     ends_at: datetime,
 ) -> None:
     claim_id = uuid4()
+    # CAST(...): see insert_stylist_claim_for_hold's comment -- `:name::type` is not
+    # recognized as a bindparam by SQLAlchemy's text() and reaches Postgres as a syntax error.
     session.execute(
         text(
             """
@@ -513,7 +523,7 @@ def insert_stylist_claim_for_appointment(
                 (id, tenant_id, stylist_id, during, booking_key, appointment_id)
             VALUES
                 (:id, :tenant_id, :stylist_id,
-                 tstzrange(:starts_at::timestamptz, :ends_at::timestamptz, '[)'),
+                 tstzrange(CAST(:starts_at AS timestamptz), CAST(:ends_at AS timestamptz), '[)'),
                  :booking_key, :appointment_id)
             """
         ),
@@ -615,17 +625,19 @@ def get_hold_for_release(
     session: Session, customer_id: UUID, hold_id: UUID
 ) -> Row | None:
     return session.execute(
-        select(Hold.id, Hold.status, Hold.appointment_id)
+        select(Hold.id, Hold.status, Hold.appointment_id, Hold.tenant_id)
         .where(Hold.id == hold_id, Hold.customer_id == customer_id)
         .with_for_update()
     ).first()
 
 
 def release_hold(session: Session, hold_id: UUID) -> None:
+    # `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
+    # column-level UPDATE grant on booking.holds (migrations/versions/0007_booking.py).
     session.execute(
         update(Hold)
         .where(Hold.id == hold_id, Hold.status == HoldStatus.ACTIVE)
-        .values(status=HoldStatus.RELEASED, updated_at=datetime.now(UTC))
+        .values(status=HoldStatus.RELEASED)
         .execution_options(synchronize_session=False)
     )
 
