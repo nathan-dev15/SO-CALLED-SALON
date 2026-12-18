@@ -5,6 +5,9 @@ Grant-level proof that a customer cannot change `email` (D-018 rule 10) already 
 the repository functions this module adds: real rows, real roles, real constraints.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as StillWaiting
+
 import pytest
 from psycopg.errors import UniqueViolation
 from sqlalchemy.exc import IntegrityError
@@ -12,8 +15,18 @@ from sqlalchemy.exc import IntegrityError
 from app.core.security import hash_token, new_token
 from app.db.models import EmailKind, UserStatus
 from app.db.roles import DbRole
-from app.db.session import Scope
+from app.db.session import Scope, advisory_lock_text
 from app.modules.customer import repository as repo
+
+
+def _register_new(api, email: str, name: str):
+    """The check-then-create half of `CustomerService.register`, for a brand-new email."""
+    with api.transaction(DbRole.AUTH) as session:
+        advisory_lock_text(session, "register", email)
+        existing = repo.find_user_for_registration(session, email)
+        if existing is not None:
+            return existing.id
+        return repo.create_user(session, email=email, name=name, phone="")
 
 
 def test_create_user_registers_credential_token_and_outbox_row(api, data):
@@ -44,6 +57,27 @@ def test_create_user_rejects_a_duplicate_email_at_the_database(api, data):
         with api.transaction(DbRole.AUTH) as session:
             repo.create_user(session, email="DUP@example.test", name="Bob", phone="")
     assert isinstance(caught.value.orig, UniqueViolation)
+
+
+def test_parallel_registrations_for_a_new_email_create_only_one_user(api, data):
+    """The advisory lock serialises the race; the loser finds the winner's row, not a 23505."""
+    email = "race@example.test"
+    with ThreadPoolExecutor(1) as other:
+        with api.transaction(DbRole.AUTH) as session:
+            advisory_lock_text(session, "register", email)
+            second = other.submit(_register_new, api, email, "Second")
+            with pytest.raises(StillWaiting):
+                second.result(timeout=0.5)  # blocked on the lock the first holder has
+
+            assert repo.find_user_for_registration(session, email) is None
+            first_id = repo.create_user(session, email=email, name="First", phone="")
+        # Released on commit: the second call now proceeds and sees the committed row.
+        second_id = second.result(timeout=5)
+
+    assert second_id == first_id  # found the existing row; created nothing
+    assert data.scalar(
+        "SELECT count(*) FROM identity.users WHERE lower(email) = %s", (email,)
+    ) == 1
 
 
 def test_find_user_for_registration_matches_case_insensitively(api, data):
