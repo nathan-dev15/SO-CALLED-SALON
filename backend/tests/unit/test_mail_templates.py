@@ -26,6 +26,10 @@ def test_links_carry_the_token_in_the_fragment():
         templates.link("https://salon.example", templates.PASSWORD_RESET_PATH, "t0k")
         == "https://salon.example/password/reset#token=t0k"
     )
+    assert (
+        templates.link("https://salon.example", templates.EMAIL_VERIFICATION_PATH, "t0k")
+        == "https://salon.example/verify-email#token=t0k"
+    )
 
 
 def test_an_invitation_has_the_link_the_salon_and_the_lifetime():
@@ -45,6 +49,16 @@ def test_a_password_reset_states_its_lifetime():
     assert message.subject == "Reset your password"
     assert "30 minutes" in message.text
     assert URL in message.text and f'href="{URL}"' in message.html
+
+
+def test_an_email_verification_states_its_lifetime():
+    url = "https://salon.example/verify-email#token=abc-_123"
+    message = templates.email_verification(
+        to="asha@example.com", name="Asha", url=url, valid_for=timedelta(hours=24)
+    )
+    assert message.subject == "Verify your email"
+    assert "24 hours" in message.text
+    assert url in message.text and f'href="{url}"' in message.html
 
 
 def test_names_are_escaped_in_html():

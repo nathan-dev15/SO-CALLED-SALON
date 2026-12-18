@@ -31,6 +31,8 @@ from app.jobs.settings import WorkerSettings, build_sender
 LINK_LIFETIMES: Mapping[str, timedelta] = {
     EmailKind.INVITATION: timedelta(hours=72),
     EmailKind.PASSWORD_RESET: timedelta(minutes=30),
+    # 24 h per BACKEND_API_DESIGN.md 4.4 ("Email verification | 24 h").
+    EmailKind.EMAIL_VERIFICATION: timedelta(hours=24),
 }
 BOOKING_KINDS = frozenset(
     {
@@ -157,12 +159,27 @@ class EmailWorker:
                 url=templates.link(self._web_base_url, templates.INVITATION_PATH, token),
                 valid_for=valid_for,
             )
-        return templates.password_reset(
-            to=recipient,
-            name=email.recipient_name,
-            url=templates.link(self._web_base_url, templates.PASSWORD_RESET_PATH, token),
-            valid_for=valid_for,
-        )
+        if email.kind == EmailKind.PASSWORD_RESET:
+            return templates.password_reset(
+                to=recipient,
+                name=email.recipient_name,
+                url=templates.link(self._web_base_url, templates.PASSWORD_RESET_PATH, token),
+                valid_for=valid_for,
+            )
+        if email.kind == EmailKind.EMAIL_VERIFICATION:
+            return templates.email_verification(
+                to=recipient,
+                name=email.recipient_name,
+                url=templates.link(
+                    self._web_base_url, templates.EMAIL_VERIFICATION_PATH, token
+                ),
+                valid_for=valid_for,
+            )
+        # Unreachable while LINK_LIFETIMES and this dispatch are kept in step: `_deliver`
+        # already refused any kind not in LINK_LIFETIMES or BOOKING_KINDS. Raising here
+        # instead of silently falling through to another kind's template is the point:
+        # a kind added to LINK_LIFETIMES without a branch here must fail loudly.
+        raise ValueError(f"no template wired for email kind {email.kind!r}")
 
 
 def build_outbox(database_url: str) -> Outbox:

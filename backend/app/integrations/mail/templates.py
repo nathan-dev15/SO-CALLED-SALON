@@ -11,6 +11,7 @@ from app.integrations.mail.sender import OutgoingEmail
 
 INVITATION_PATH = "/invitation/accept"
 PASSWORD_RESET_PATH = "/password/reset"
+EMAIL_VERIFICATION_PATH = "/verify-email"
 
 
 def link(web_base_url: str, path: str, token: str) -> str:
@@ -46,6 +47,21 @@ def password_reset(*, to: str, name: str, url: str, valid_for: timedelta) -> Out
         closing=(
             f"The link works once and expires in {_duration(valid_for)}. "
             "If you did not ask for this, ignore this email: your password is unchanged."
+        ),
+    )
+
+
+def email_verification(*, to: str, name: str, url: str, valid_for: timedelta) -> OutgoingEmail:
+    return _message(
+        to=to,
+        subject="Verify your email",
+        name=name,
+        intro="Welcome to SO-CALLED SALON. Please verify your email to activate your account.",
+        action="Verify your email",
+        url=url,
+        closing=(
+            f"The link works once and expires in {_duration(valid_for)}. "
+            "If you did not create this account, ignore this email."
         ),
     )
 

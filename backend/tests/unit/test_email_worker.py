@@ -35,6 +35,9 @@ INVITATION = ClaimedEmail(
 RESET = replace(
     INVITATION, kind="password_reset", recipient_status="active", salon_name=None
 )
+VERIFICATION = replace(
+    INVITATION, kind="email_verification", recipient_status="active", salon_name=None
+)
 
 
 class FakeOutbox:
@@ -87,6 +90,7 @@ def token_in(message) -> str:
     [
         (INVITATION, "/invitation/accept", "72 hours"),
         (RESET, "/password/reset", "30 minutes"),
+        (VERIFICATION, "/verify-email", "24 hours"),
     ],
 )
 def test_the_sent_link_matches_the_hash_given_to_the_claim(row, path, lifetime):
@@ -106,6 +110,7 @@ def test_lifetimes_are_those_of_the_design():
     assert LINK_LIFETIMES == {
         "invitation": timedelta(hours=72),
         "password_reset": timedelta(minutes=30),
+        "email_verification": timedelta(hours=24),
     }
 
 

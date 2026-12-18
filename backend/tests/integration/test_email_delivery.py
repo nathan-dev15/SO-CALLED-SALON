@@ -15,6 +15,9 @@ from sqlalchemy.engine import make_url
 from app.core.permissions import Role
 from app.core.security import hash_token
 from app.db import tokens
+from app.db.models.identity import TokenKind
+from app.db.models.messaging import EmailKind
+from app.db.outbox import enqueue_email
 from app.db.roles import DbRole
 from app.db.session import Database, api_database
 from app.integrations.mail.file_sender import FileEmailSender
@@ -190,6 +193,40 @@ def test_an_invitation_names_the_salon_and_can_be_accepted(
     with api.transaction(DbRole.AUTH) as session:
         accepted = tokens.accept_invitation(session, token_hash=hash_token(token))
     assert accepted == (person.id, membership.membership_id)
+
+
+def test_an_email_verification_link_is_sent_recorded_and_works(api, su, people, make_worker):
+    """Regression for the missing LINK_LIFETIMES/template entry (S4-T10 Bug 1): queued exactly
+    as a real registration would (`issue_token` + `enqueue_email`, never raw SQL), the real
+    `EmailWorker`/`DatabaseOutbox` must actually deliver it, not fail as `unsupported_kind`.
+    """
+    person = people.add(verified=False)
+    with api.transaction(DbRole.AUTH) as session:
+        token_id = tokens.issue_token(session, user_id=person.id, kind=TokenKind.EMAIL_VERIFICATION)
+        enqueue_email(
+            session,
+            kind=EmailKind.EMAIL_VERIFICATION,
+            event_id=token_id,
+            user_id=person.id,
+            token_id=token_id,
+        )
+    sender = Sender()
+
+    assert make_worker(sender).run_once()
+
+    [message] = sender.sent
+    token = token_in(message)
+    assert message.to == person.email
+    assert message.subject == "Verify your email"
+    assert f"{BASE_URL}/verify-email#token={token}" in message.text
+    assert stored_link(su, person) == (hash_token(token), 24 * 60)
+    assert [row[:3] for row in rows(su)] == [("sent", 1, True)]
+
+    with api.transaction(DbRole.AUTH) as session:
+        consumed = tokens.consume_token(
+            session, token_hash=hash_token(token), kind=TokenKind.EMAIL_VERIFICATION
+        )
+    assert consumed.user_id == person.id
 
 
 def test_the_claim_and_link_are_committed_before_sending(client, su, people, make_worker):
