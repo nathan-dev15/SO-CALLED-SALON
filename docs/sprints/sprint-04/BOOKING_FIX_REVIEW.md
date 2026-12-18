@@ -30,14 +30,18 @@ see either. All of this was found, root-caused, fixed and re-verified live this 
 | `fix/S4-frontend-booking-integration-v2` | `eab394f` | Re-verified against `development`'s real backend contract (the earlier `v1` branch had been checked against a since-superseded backend branch). Found and fixed 3 schema mismatches between the real API responses and the frontend's Zod schemas (service list shape, `total` as a numeric string, nullable fields sent as JSON `null`) | Real Postgres + real HTTP end to end (availability→hold→confirm→cancel, plus a reschedule round trip), gated live-backend suite 7/7, `pnpm test` 747 passed, typecheck and build clean for both apps |
 | `fix/S4-release-hold-orphaned-claim` | `05e4a79` | The orphaned-claim bug: `release_hold()`, `release_active_hold()`, and `release_reschedule_hold_for_appointment()` now delete the stylist claim in the same transaction as the status flip, instead of leaving it to expire on its own | Real Postgres, 3 new tests reproducing the bug via the real `/holds`/`/release` routes and `get_busy_for_stylist()`, full suite 1117/1117, ruff clean on changed files |
 | `fix/S4-availability-missing-tenant-scope` | `75f53a3` | **Critical, now fixed:** `availability()` was the one booking function that never called `set_scope()`, so every customer's query ran with `tenant_id=NULL` and could never see a real busy claim — any customer, every call. Full detail below under "What was critical, now closed" | Real Postgres; new cross-customer black-box test through the real `/booking/availability` route (A holds → B sees busy → A releases → B sees free); T3's I1-I10 run for the first time against real Postgres (previously mock-only) — all 11 pass unchanged; full suite 1129/1129; ruff clean on changed files. All independently re-run by me in a separate worktree, numbers match exactly |
+| `feat/S4-t2-registration` | `eb89f69` | T2: customer registration, email verification, resend, and profile (GET/PATCH). D-018 rule 10 (no email change) enforced at both the service layer (422) and the grant layer (`salon_customer` has no `email` column grant). Rule 9 (phone optional) covered. Caught and fixed 3 real grant/trigger mismatches along the way (two `updated_at` sets outside the column grant, one hand-rolled token UPDATE where the table's grant belongs only to the email worker — redesigned to reuse the existing `issue_token`/`consume_token` lifecycle instead) | Real Postgres (own dedicated instance plus the shared one), new unit/db/integration tests including a real concurrent-duplicate-registration race test, full suite 1200/1200 with the one failure being the pre-existing, unrelated `test_5_upcoming_limit_allows_5th` (confirmed by me to fail identically on plain `origin/development`), ruff clean on all changed files. Independently re-run by me end to end, including isolating that one failure to a plain-`development` baseline, after an earlier contended run looked wrong |
 | `docs/S4-task-queue-conflict-resolve` | `f7d2fde` | Removes leftover unresolved git merge-conflict markers committed into `docs/sprints/sprint-04/TASK_QUEUE.md` on `development` | Verified claim-by-claim against the commits it cites |
+| `docs/S4-sprint-plan-stale-t2` | `2da2c58` | `SPRINT_PLAN.md` claimed T2 was already "Done" at a commit SHA that doesn't exist anywhere in this repository; T2 was genuinely unstarted until this session. Fixes that row and flags the rest of the file as unverified against `TASK_QUEUE.md` | Confirmed the cited commit doesn't exist (`git cat-file -e` fails); no code risk, docs-only |
 
 **Suggested merge order:** `fix/S4-04-hold-confirm-release-500s` → `feat/S4-05-reschedule` →
 `feat/S4-reschedule-pricing`; `fix/S4-04-hold-confirm-release-500s` → `fix/S4-release-hold-orphaned-claim`
 → `fix/S4-availability-missing-tenant-scope`; `feat/S4-booking-rate-limits` only needs
 `fix/S4-04-hold-confirm-release-500s` merged first; `fix/S4-worker-cleanup-grants` →
-`feat/T6-cleanup-worker-fix` is its own chain. `fix/S4-frontend-booking-integration-v2` and
-`docs/S4-task-queue-conflict-resolve` are independent and can merge any time.
+`feat/T6-cleanup-worker-fix` is its own chain. `feat/S4-t2-registration` is independent (off
+`development` directly, touches only the new customer module). `fix/S4-frontend-booking-integration-v2`,
+`docs/S4-task-queue-conflict-resolve`, and `docs/S4-sprint-plan-stale-t2` are independent and
+can merge any time.
 
 **Test evidence:** each branch's own suite is green against real Postgres with the real
 `salon_customer`/`salon_worker` roles, as noted per row above — these are still separate
@@ -65,13 +69,23 @@ hold-creation time (that code path scopes correctly), so this was a broken/misle
 picker, not confirmed double-bookings slipping through — fixed now on
 `fix/S4-availability-missing-tenant-scope`, see the ready table above.
 
+## Checked and cleared — no bug
+
+**`feat/S4-05-reschedule`'s reschedule-confirm claim handling.** Flagged twice by the agent
+who fixed the separate orphaned-claim bug above, as a plausible place for the same gap (the
+*old* appointment's claim, when a reschedule-confirm moves the appointment in place). Checked
+directly: `_confirm_reschedule()` calls `delete_stylist_claim_for_appointment()` unconditionally,
+before the new claim is inserted, inside the same transaction as the move, gated by a status
+recheck that refuses the whole operation (409) if the appointment isn't in the expected state
+any more. Verified against real Postgres (the existing `test_r5_reschedule_confirm_moves_the_same_appointment`
+already asserts via raw SQL that exactly one live claim exists after confirm, at the new time)
+and independently re-checked by me at the code level. No fix needed; nothing pushed.
+
 ## Not yet ready — still in progress or open
 
 | Item | Status |
 |---|---|
-| T2 (registration, verify, resend, profile — email-change 422, phone optional) | In progress, Vikram, real Postgres, `feat/S4-t2-registration` off `origin/development` |
-| T10 (end-to-end register→book→reschedule→cancel, then `BOOKING_ENABLED=true` on a test stack) | Open — waits on T2 |
-| `feat/S4-05-reschedule`'s reschedule-confirm logic may have the same orphaned-claim gap, for the *old* appointment's claim, that `fix/S4-release-hold-orphaned-claim` fixed elsewhere — it was written before that fix existed. Flagged twice now by the same agent; worth checking before that branch merges | Not yet assigned |
+| T10 (end-to-end register→book→reschedule→cancel, then `BOOKING_ENABLED=true` on a test stack) | Open — its last dependency (T2) is done; about to be assigned |
 
 ## Process note, for transparency
 
@@ -98,5 +112,5 @@ treated as non-negotiable across every agent on this project, not just this one.
 
 ## What we need from you
 
-Approval to merge the nine branches above into `development`, in the order noted. Happy to
+Approval to merge the eleven branches above into `development`, in the order noted. Happy to
 walk through any of the diffs, or the process note, directly if useful.
