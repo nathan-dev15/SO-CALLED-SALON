@@ -135,12 +135,11 @@ def test_release_deletes_the_claim_so_get_busy_for_stylist_frees_it_immediately(
     hold was already released. Drives the real hold/release routes and the real
     get_busy_for_stylist() against a real salon_customer connection; nothing mocked.
 
-    (Deliberately does not go through the public `/booking/availability` route to observe
-    "busy": that route never sets the tenant scope `get_busy_for_stylist` needs, so it
-    silently sees no claims at all for any caller, own hold or not -- a separate, pre-existing
-    gap reported to Arjun separately. Calling the repository function directly, with the scope
-    a real transaction would have, is unaffected by that and is still the real, unmocked
-    code path this fix changes.)
+    Calls the repository function directly (rather than through `/booking/availability`,
+    covered separately by
+    test_availability_shows_another_customers_held_slot_as_busy_and_frees_it_on_release)
+    so this test keeps verifying the exact mechanism release_hold() changes, independent of
+    availability()'s own tenant-scope fix.
     """
     from app.db.roles import DbRole
     from app.db.session import Scope
@@ -179,6 +178,59 @@ def test_release_deletes_the_claim_so_get_busy_for_stylist_frees_it_immediately(
         )
     assert busy_after == [], (
         "the slot must free immediately on release, not wait out the hold's original TTL"
+    )
+
+
+def test_availability_shows_another_customers_held_slot_as_busy_and_frees_it_on_release(
+    client, settings, salon, tok, people
+):
+    """Bug fix: service.availability() never called set_scope(), so its transaction's
+    tenant_id stayed NULL throughout. The stylist_claims SELECT policy is
+    "tenant_id = app.current_tenant_id()", which is NULL = NULL (no match) with no scope
+    set, so get_busy_for_stylist() silently returned no claims at all -- for any caller --
+    and every slot showed as free regardless of real holds or appointments. This is the
+    black-box, cross-customer test that would have caught it: customer A holds a slot;
+    customer B's availability() call for the same stylist/day must not show it; once A
+    releases it, B must see it free again immediately (covering both bugs fixed on this
+    branch and its parent at once).
+    """
+    slot_id = _first_slot_id(client, tok, salon)
+    hold_body = {
+        "salon_id": str(salon.branch),
+        "service_ids": [str(salon.service)],
+        "stylist_id": str(salon.stylist),
+        "date": "2027-01-04",
+        "slot_id": slot_id,
+        "request_id": str(uuid4()),
+    }
+    hold = client.post("/api/v1/booking/holds", json=hold_body, headers=bearer(tok)).json()
+
+    competitor = people.add()
+    competitor_tok = token_for(
+        client, competitor.email, Role.CUSTOMER, headers=caller_headers(settings)
+    )
+    availability_body = _availability_body(salon, stylist_id=salon.stylist)
+
+    busy = client.post(
+        "/api/v1/booking/availability", json=availability_body, headers=bearer(competitor_tok)
+    )
+    assert busy.status_code == 200, busy.text
+    assert slot_id not in {s["id"] for s in busy.json()}, (
+        "another customer's active hold must show as busy, not free"
+    )
+
+    release = client.post(
+        "/api/v1/booking/release", json={"hold_id": hold["id"]}, headers=bearer(tok)
+    )
+    assert release.status_code == 200, release.text
+    assert release.json() == {"released": True}
+
+    free = client.post(
+        "/api/v1/booking/availability", json=availability_body, headers=bearer(competitor_tok)
+    )
+    assert free.status_code == 200, free.text
+    assert slot_id in {s["id"] for s in free.json()}, (
+        "the slot must free immediately once the other customer releases it"
     )
 
 

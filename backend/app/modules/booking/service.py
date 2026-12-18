@@ -105,6 +105,17 @@ def availability(
     branch = repo.get_branch(session, branch_id)
     if branch is None:
         raise AppError(404)
+
+    # Bug fix: a customer's transaction starts with tenant_id = NULL (app/api/scope.py's
+    # scope_of() only ever bakes a tenant into a staff/stylist principal's scope); every other
+    # booking function (hold, confirm, release, cancel) resolves it explicitly from the branch,
+    # same as here, but availability() never did. Without it, `app.current_tenant_id()` stays
+    # NULL for this whole transaction, so the stylist_claims SELECT policy ("tenant_id =
+    # app.current_tenant_id()") matches nothing -- get_busy_for_stylist() silently returns no
+    # claims at all, for any caller, and availability() reports every slot free regardless of
+    # real holds or appointments.
+    set_scope(session, Scope(user_id=customer_id, tenant_id=branch.tenant_id))
+
     if not branch.bookable:
         return []
 
