@@ -96,9 +96,15 @@ async def _handle_database_unavailable(request: Request, error: Exception) -> JS
 
 
 async def _handle_integrity_error(request: Request, error: IntegrityError) -> JSONResponse:
-    status = _SQLSTATE_STATUS.get(getattr(error.orig, "sqlstate", None), 500)
+    sqlstate = getattr(error.orig, "sqlstate", None)
+    status = _SQLSTATE_STATUS.get(sqlstate, 500)
     if status == 500:
         logger.error("Constraint violation", exc_info=error)  # the message is not written
+    else:
+        # A 422/409 is a caller mistake, not a server fault, but a line naming the sqlstate
+        # (never the message: it can repeat bound values) keeps a CHECK/exclusion violation
+        # from going unnoticed, as a 422 with no sqlstate did before (S4-T10 Bug 2).
+        logger.warning("Constraint violation sqlstate=%s status=%d", sqlstate, status)
     return error_response(_request_id(request), status)
 
 

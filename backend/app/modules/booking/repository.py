@@ -3,6 +3,7 @@
 All queries use the salon_customer role (row-level security) unless noted.
 """
 
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -245,7 +246,14 @@ def request_hash(
     slot_id: str,
     reschedule_id: UUID | None,
 ) -> str:
-    """G8: covers salon, sorted service ids, stylist, slot_id, reschedule_id."""
+    """G8: covers salon, sorted service ids, stylist, slot_id, reschedule_id.
+
+    A real SHA-256 hex digest (64 chars) of that joined text, not the raw text itself: the
+    column is `request_hash` with `holds_request_hash CHECK (length(request_hash) BETWEEN
+    1 AND 128)` (migration 0007), sized for a fixed-length hash digest. The raw UUIDs alone
+    (stylist_id and reschedule_id, plus even one service_id and salon_id) already exceed
+    128 characters before slot_id is added, which 422'd a real booking.
+    """
     parts = [
         str(salon_id),
         ",".join(sorted(str(s) for s in service_ids)),
@@ -253,7 +261,7 @@ def request_hash(
         slot_id,
         str(reschedule_id) if reschedule_id else "",
     ]
-    return "|".join(parts)
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
 def get_hold_by_request(

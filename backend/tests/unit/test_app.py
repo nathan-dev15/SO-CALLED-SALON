@@ -1,9 +1,12 @@
 """Health, routing, error format, headers and request logging."""
 
+import logging
+
 import pytest
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 
 from app.api.access import public
 from app.api.health import database_ready
@@ -12,6 +15,13 @@ from app.core.errors import AppError
 from app.main import create_app
 
 SECRET = "s3cret-value-must-not-appear"
+
+
+class _FakeDbError(Exception):
+    """Stands in for a driver error: only `sqlstate` is read by the handler."""
+
+    def __init__(self, sqlstate: str) -> None:
+        self.sqlstate = sqlstate
 
 
 class Body(BaseModel):
@@ -41,6 +51,12 @@ def probe(app):
     @router.get("/http")
     def http_error():
         raise HTTPException(409, detail=f"duplicate {SECRET}")
+
+    @router.get("/integrity/{sqlstate}")
+    def integrity(sqlstate: str):
+        # A real statement never carries a secret; only bound parameters could, and the
+        # engine is configured with `hide_parameters=True` (app/db/session.py) for those.
+        raise IntegrityError("insert into t", {}, _FakeDbError(sqlstate))
 
     @router.get("/cached")
     def cached(request: Request):
@@ -107,6 +123,30 @@ def test_app_errors_keep_their_code_message_and_headers(probe):
     named = probe.get("/probe/named")
     assert_error(named, 422, "too_late")
     assert named.json()["error"]["message"] == "Too late to cancel"
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "status"),
+    [("23514", 422), ("23505", 409), ("23P01", 409)],  # check, unique, exclusion
+)
+def test_a_caller_caused_constraint_violation_logs_only_the_sqlstate(
+    probe, caplog, sqlstate, status
+):
+    """S4-T10 Bug 2: a CHECK violation (23514) used to reach the caller as a bare 422 with
+    no trace in the logs. Every mapped sqlstate must now get a log line, without the
+    driver's message (it can repeat bound values, as `SECRET` here stands in for).
+    """
+    caplog.set_level(logging.WARNING)
+    response = probe.get(f"/probe/integrity/{sqlstate}")
+    assert_error(response, status, "validation_error" if status == 422 else "conflict")
+    assert sqlstate in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_an_unmapped_constraint_violation_is_a_500_with_the_traceback_logged(probe, caplog):
+    response = probe.get("/probe/integrity/40001")  # not in _SQLSTATE_STATUS
+    assert_error(response, 500, "internal_error")
+    assert "Constraint violation" in caplog.text
 
 
 def test_http_exception_detail_is_not_returned(probe):

@@ -1,5 +1,6 @@
 """Migration 0007, integrity: DI-2 to DI-5, DI-7 and the customer overlap guard (G17)."""
 
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -10,6 +11,10 @@ from psycopg.errors import (
     NotNullViolation,
     UniqueViolation,
 )
+
+from app.db.roles import DbRole
+from app.db.session import Scope
+from app.modules.booking import repository as repo
 
 from . import booking_data as b
 from .salon_data import make_salon
@@ -313,3 +318,61 @@ def test_the_outbox_row_of_a_booking_email_needs_a_real_appointment(data, su, sa
     other = make_salon(data)
     with pytest.raises(ForeignKeyViolation):  # an appointment of another tenant
         su.execute(insert, (other.tenant, customer, appointment, uuid4()))
+
+
+# S4-T10 Bug 2: holds_request_hash CHECK was sized for a hash, not raw UUID text
+
+
+def test_request_hash_of_a_stylist_and_reschedule_choice_fits_the_check(data, salon, customer):
+    """`request_hash()` used to return the raw joined UUID text: a stylist_id plus a
+    reschedule_id, with even one service, already exceeds `holds_request_hash CHECK
+    (length BETWEEN 1 AND 128)` (above). Real UUIDs, not samples, through the actual
+    function that feeds the real INSERT (`insert_hold`).
+    """
+    reschedule_id = b.appointment(data, salon, customer, 0, 30)
+    req_hash = repo.request_hash(
+        salon.branch,
+        [salon.service],
+        salon.stylist,
+        "2027-03-10T09:00:00+05:30",
+        reschedule_id,
+    )
+    assert 1 <= len(req_hash) <= 128
+
+
+def test_a_hold_insert_with_that_hash_succeeds_on_the_real_customer_role(
+    data, api, su, salon, customer
+):
+    """The same INSERT the service layer runs for a hold, on the real `salon_customer`
+    role: with the unfixed raw-text `request_hash` this raised `CheckViolation` (23514),
+    surfaced to callers as a bare 422 `validation_error` with no trace in the logs.
+    """
+    reschedule_id = b.appointment(data, salon, customer, 0, 30)
+    req_hash = repo.request_hash(
+        salon.branch,
+        [salon.service],
+        salon.stylist,
+        "2027-03-10T09:00:00+05:30",
+        reschedule_id,
+    )
+
+    scope = Scope(user_id=customer, tenant_id=salon.tenant)
+    with api.transaction(DbRole.CUSTOMER, scope) as session:
+        hold_id = repo.insert_hold(
+            session,
+            tenant_id=salon.tenant,
+            customer_id=customer,
+            branch_id=salon.branch,
+            stylist_id=salon.stylist,
+            starts_at=b.at(120),
+            ends_at=b.at(150),
+            total=Decimal("300"),
+            request_id=uuid4(),
+            req_hash=req_hash,
+            reschedule_id=reschedule_id,
+        )
+
+    stored = su.execute(
+        "SELECT request_hash FROM booking.holds WHERE id = %s", (hold_id,)
+    ).fetchone()
+    assert stored == (req_hash,)
