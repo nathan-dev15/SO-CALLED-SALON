@@ -1,7 +1,7 @@
-import type {Appointment, BookedService} from './model';
+import type {Appointment} from './model';
 
 /** Who the appointment is with and which services are booked (M4). Shown on the list, the review and the confirmation. */
-export function AppointmentDetails({stylistName, services}: {stylistName?: string; services?: BookedService[]}) {
+export function AppointmentDetails({stylistName, services}: {stylistName?: string | null; services?: string[] | null}) {
   if (!stylistName && !services?.length) return null;
   return (
     <dl className="mt-2 space-y-1 text-sm" data-testid="appointment-details">
@@ -14,7 +14,7 @@ export function AppointmentDetails({stylistName, services}: {stylistName?: strin
       {!!services?.length && (
         <div className="flex gap-2">
           <dt className="font-semibold">Services</dt>
-          <dd>{services.map(s => s.name).join(', ')}</dd>
+          <dd>{services.join(', ')}</dd>
         </div>
       )}
     </dl>
