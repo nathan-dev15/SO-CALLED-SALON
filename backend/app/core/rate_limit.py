@@ -37,6 +37,14 @@ ADMIN_LOGIN_ACCOUNT = Limit("admin_login.account", 5, _QUARTER_HOUR)
 ACCOUNT_READS = Limit("account.read", 300, 60)
 ACCOUNT_WRITES = Limit("account.write", 60, 60)
 
+# Booking (design 9), per account. Counted in addition to ACCOUNT_READS/ACCOUNT_WRITES above --
+# each is tighter than the generic default, so it is the one that actually binds. Confirm,
+# release and cancel share one bucket: design 9 lists them as a single row with one number,
+# not three independent 20-per-minute allowances.
+BOOKING_AVAILABILITY = Limit("booking.availability", 60, 60)
+BOOKING_HOLD = Limit("booking.hold", 10, 60)
+BOOKING_MUTATE = Limit("booking.mutate", 20, 60)
+
 
 @dataclass(frozen=True)
 class Counted:
