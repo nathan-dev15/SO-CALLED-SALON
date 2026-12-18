@@ -452,13 +452,16 @@ def test_a_date_in_the_past_is_refused_with_422(client, salon, customer_token):
     assert response.status_code == 422
 
 
-def test_a_date_more_than_60_days_ahead_is_refused_with_422(client, salon, customer_token):
+def test_a_date_more_than_60_days_ahead_is_an_empty_list_not_a_422(client, salon, customer_token):
     _, token = customer_token
     # +65, not +61: IST (the branch's timezone) can be a calendar day ahead of UTC depending on
     # time of day, so a one-day margin is not reliably past the 60-day boundary.
+    # BOOKING_SCENARIOS.md I6: beyond the booking window is a normal empty day, not an error --
+    # SEC-16's "impossible date" (BUG_REPORT.md) means past or malformed, never a valid far date.
     far = datetime.now(UTC).date() + timedelta(days=65)
     response = _availability(client, token, salon=salon, on_date=far)
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 def test_no_active_stylist_for_the_branch_returns_an_empty_list(client, salon, customer_token, su):

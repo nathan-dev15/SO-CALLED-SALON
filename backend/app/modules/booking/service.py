@@ -393,10 +393,10 @@ def compute_available_starts(
 
     No minimum-notice or past-date logic beyond `cutoff_minute`: for a date other than today,
     the caller passes a `cutoff_minute` that this loop's minutes (always `0` to `1439`) cannot
-    reach, so nothing is filtered -- the 60-day-ahead/past-date bound is a whole-request 422
-    the caller checks before this ever runs (BOOKING_SCENARIOS.md I2; TASK_QUEUE.md's S4-03
-    acceptance criteria, which takes precedence here over BOOKING_SCENARIOS.md I6's softer "day
-    61 is an empty list" -- a documented contradiction, see the PR description).
+    reach, so nothing is filtered -- a past date is a whole-request 422 the caller checks before
+    this ever runs, and a date beyond the 60-day window short-circuits to `[]` before this runs
+    at all (BOOKING_SCENARIOS.md I6; SEC-16 per BUG_REPORT.md only covers a date in the past or
+    not a valid calendar date, never a valid far-future one).
     """
     effective: dict[UUID, Sequence[_Period]] = {}
     for stylist_id in stylist_ids:
@@ -570,8 +570,13 @@ def get_availability(
 
         today = now.astimezone(tz).date()
         days_ahead = (body.date - today).days
-        if days_ahead < 0 or days_ahead > MAX_DAYS_AHEAD:
+        # Only a date in the past is "impossible" (SEC-16: BUG_REPORT.md's own repro is a past
+        # date or a malformed calendar date, never a valid far-future one). Beyond the booking
+        # window is a normal empty day, per BOOKING_SCENARIOS.md I6 (61 days ahead -> 200 []).
+        if days_ahead < 0:
             raise unprocessable()
+        if days_ahead > MAX_DAYS_AHEAD:
+            return []
 
         durations = _service_durations(session, tenant_id, body.service_ids)
         if durations is None:
