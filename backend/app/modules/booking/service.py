@@ -4,6 +4,7 @@ Decision refs: G1-G19 in BOOKING_SCENARIOS.md, D-018, BOOKING_API_PREP.md T3/T4/
 """
 
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -322,6 +323,10 @@ def hold(
         starts_at=slot_start,
         ends_at=slot_end,
         expires_at=expires_at,
+        # R1: a reschedule hold must be allowed to overlap the very appointment it is
+        # replacing. The EXCLUDE constraint only allows that when booking_key matches the
+        # appointment's own claim, so key on reschedule_id here instead of the hold's own id.
+        booking_key=reschedule_id,
     )
 
     return HoldResponse(id=hold_id, expires_at=expires_at, total=total_price)
@@ -435,30 +440,48 @@ def confirm(
     h_starts_at_utc = _to_utc(h_starts_at)
     h_ends_at_utc = _to_utc(h_ends_at)
 
-    # Insert appointment + items + outbox atomically (FK constraint on outbox)
-    appt_id = repo.insert_appointment(
-        session,
-        tenant_id=h_tenant_id,
-        customer_id=customer_id,
-        branch_id=h_branch_id,
-        stylist_id=h_stylist_id,
-        starts_at=h_starts_at_utc,
-        ends_at=h_ends_at_utc,
-        total=h_total,
-    )
+    previous_starts_at: datetime | None = None
 
-    repo.insert_appointment_items(session, h_tenant_id, appt_id, h_id)
+    if h_reschedule_id is not None:
+        # DB 4.5 / API design: a reschedule moves the EXISTING appointment and keeps its
+        # id -- it must not create a second one and leave the original (and its claim)
+        # live. See _confirm_reschedule's docstring for the locking and recheck rationale.
+        appt_id, previous_starts_at = _confirm_reschedule(
+            session,
+            customer_id=customer_id,
+            h_id=h_id,
+            h_tenant_id=h_tenant_id,
+            h_reschedule_id=h_reschedule_id,
+            h_stylist_id=h_stylist_id,
+            starts_at=h_starts_at_utc,
+            ends_at=h_ends_at_utc,
+            total=h_total,
+        )
+    else:
+        # Insert appointment + items + outbox atomically (FK constraint on outbox)
+        appt_id = repo.insert_appointment(
+            session,
+            tenant_id=h_tenant_id,
+            customer_id=customer_id,
+            branch_id=h_branch_id,
+            stylist_id=h_stylist_id,
+            starts_at=h_starts_at_utc,
+            ends_at=h_ends_at_utc,
+            total=h_total,
+        )
 
-    # Move the stylist claim from hold to appointment
-    repo.delete_hold_claim(session, h_id)
-    repo.insert_stylist_claim_for_appointment(
-        session,
-        tenant_id=h_tenant_id,
-        stylist_id=h_stylist_id,
-        appointment_id=appt_id,
-        starts_at=h_starts_at_utc,
-        ends_at=h_ends_at_utc,
-    )
+        repo.insert_appointment_items(session, h_tenant_id, appt_id, h_id)
+
+        # Move the stylist claim from hold to appointment
+        repo.delete_hold_claim(session, h_id)
+        repo.insert_stylist_claim_for_appointment(
+            session,
+            tenant_id=h_tenant_id,
+            stylist_id=h_stylist_id,
+            appointment_id=appt_id,
+            starts_at=h_starts_at_utc,
+            ends_at=h_ends_at_utc,
+        )
 
     repo.confirm_hold(session, h_id, appt_id, request_id)
 
@@ -468,9 +491,17 @@ def confirm(
         else EmailKind.BOOKING_RESCHEDULED
     )
     # Snapshot must include starts_at, ends_at, services, total (email_outbox_snapshot check,
-    # migrations/versions/0002_identity_audit_outbox.py) -- same requirement cancel() already
-    # follows below; this call was missing `services`, 23514-violating on every confirm.
+    # migrations/versions/0002_identity_audit_outbox.py); `previous_starts_at` is the one
+    # extra key that constraint allows, for a reschedule, so the email can say what moved.
     service_names = repo.get_appointment_service_names(session, h_tenant_id, appt_id)
+    snapshot = {
+        "starts_at": h_starts_at_utc.isoformat(),
+        "ends_at": h_ends_at_utc.isoformat(),
+        "services": service_names,
+        "total": str(h_total),
+    }
+    if previous_starts_at is not None:
+        snapshot["previous_starts_at"] = previous_starts_at.isoformat()
     repo.enqueue_booking_email(
         session,
         tenant_id=h_tenant_id,
@@ -478,15 +509,77 @@ def confirm(
         appointment_id=appt_id,
         kind=kind,
         event_id=h_id,
-        snapshot={
-            "starts_at": h_starts_at_utc.isoformat(),
-            "ends_at": h_ends_at_utc.isoformat(),
-            "services": service_names,
-            "total": str(h_total),
-        },
+        snapshot=snapshot,
     )
 
     return _build_appointment_response(session, h_tenant_id, appt_id, customer_id, now)
+
+
+def _confirm_reschedule(
+    session: Session,
+    *,
+    customer_id: UUID,
+    h_id: UUID,
+    h_tenant_id: UUID,
+    h_reschedule_id: UUID,
+    h_stylist_id: UUID,
+    starts_at: datetime,
+    ends_at: datetime,
+    total: Decimal,
+) -> tuple[UUID, datetime]:
+    """DB 4.5: move the existing appointment in place instead of creating a new one.
+
+    Locks the appointment row first via `get_appointment_for_reschedule_confirm`, the
+    same way `get_appointment_for_cancel` does for cancel -- both operations lock the
+    appointment row before touching the hold, so a race between cancel and a reschedule
+    confirm (R8) is resolved by whichever transaction locks the row first; the loser sees
+    the new state. The 2-hour cutoff itself is intentionally not rechecked here: G6's
+    decision is that a reschedule hold made before the cutoff may still be confirmed.
+    Only the appointment's current status is rechecked, to refuse a confirm when the
+    appointment was cancelled, or already moved by a second reschedule (R9), after this
+    hold was taken.
+
+    Services may differ from the original appointment's (D-018 rule 3 allows changing
+    service or stylist on a reschedule), so items are replaced rather than merged.
+    """
+    original = repo.get_appointment_for_reschedule_confirm(
+        session, customer_id, h_reschedule_id
+    )
+    if original is None or original[4] != "confirmed":
+        raise AppError(
+            409,
+            code="reschedule_conflict",
+            message="Appointment is no longer confirmed; reschedule refused",
+        )
+    o_starts_at = original[3]
+
+    repo.delete_stylist_claim_for_appointment(session, h_reschedule_id)
+    # The hold also carries its own claim at the NEW time (hold_id=h_id). Since hold()'s R1
+    # fix gives it the same booking_key as the appointment's own claim (h_reschedule_id), it
+    # would not trip the EXCLUDE constraint against the new appointment-claim insert below --
+    # but left alone it would survive as a duplicate "busy" row (hold_id-keyed, same stylist
+    # and time) until its own 120s expiry, so it is deleted here same as the non-reschedule
+    # confirm path already does for its hold's claim.
+    repo.delete_hold_claim(session, h_id)
+    repo.replace_appointment_items(session, h_tenant_id, h_reschedule_id, h_id)
+    repo.update_appointment_for_reschedule(
+        session,
+        appointment_id=h_reschedule_id,
+        tenant_id=h_tenant_id,
+        stylist_id=h_stylist_id,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        total=total,
+    )
+    repo.insert_stylist_claim_for_appointment(
+        session,
+        tenant_id=h_tenant_id,
+        stylist_id=h_stylist_id,
+        appointment_id=h_reschedule_id,
+        starts_at=starts_at,
+        ends_at=ends_at,
+    )
+    return h_reschedule_id, _to_utc(o_starts_at)
 
 
 def _build_appointment_response(
