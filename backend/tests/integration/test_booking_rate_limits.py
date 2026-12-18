@@ -26,7 +26,11 @@ from tests.db.salon_data import make_salon
 
 from .conftest import People, bearer, caller_headers, token_for
 
-MONDAY = date(2027, 3, 10)
+# 2027-03-10 (this file's original date) is actually a Wednesday and, as of 2026-12-18, more
+# than 60 days out -- start_allowed()'s booking-horizon check 409s before these tests ever
+# reach the rate limiter. 2027-01-11 is a real Monday, within the horizon (see the same fix
+# in test_booking_reschedule.py).
+MONDAY = date(2027, 1, 11)
 
 
 @pytest.fixture
