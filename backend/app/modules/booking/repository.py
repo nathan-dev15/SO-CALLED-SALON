@@ -274,15 +274,26 @@ def get_hold_by_request(
 def release_active_hold(session: Session, customer_id: UUID) -> None:
     """Mark the customer's current active hold as released (replaced by a new one).
 
+    Also deletes that hold's stylist claim (bug fix, see release_hold): without this the
+    slot it held stays reported busy until the claim's original expires_at, even though the
+    hold itself is already gone.
+
     `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
     column-level UPDATE grant on booking.holds (migrations/versions/0007_booking.py).
     """
-    session.execute(
-        update(Hold)
-        .where(Hold.customer_id == customer_id, Hold.status == HoldStatus.ACTIVE)
-        .values(status=HoldStatus.RELEASED)
-        .execution_options(synchronize_session=False)
+    released_ids = (
+        session.execute(
+            update(Hold)
+            .where(Hold.customer_id == customer_id, Hold.status == HoldStatus.ACTIVE)
+            .values(status=HoldStatus.RELEASED)
+            .returning(Hold.id)
+            .execution_options(synchronize_session=False)
+        )
+        .scalars()
+        .all()
     )
+    if released_ids:
+        session.execute(delete(StylistClaim).where(StylistClaim.hold_id.in_(released_ids)))
 
 
 def insert_hold(
@@ -632,14 +643,30 @@ def get_hold_for_release(
 
 
 def release_hold(session: Session, hold_id: UUID) -> None:
-    # `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
-    # column-level UPDATE grant on booking.holds (migrations/versions/0007_booking.py).
-    session.execute(
-        update(Hold)
-        .where(Hold.id == hold_id, Hold.status == HoldStatus.ACTIVE)
-        .values(status=HoldStatus.RELEASED)
-        .execution_options(synchronize_session=False)
+    """Mark the hold released and delete its stylist claim in the same transaction.
+
+    Bug fix: this previously only flipped `status`. The claim row in
+    `booking.stylist_claims` (inserted by insert_stylist_claim_for_hold) was left behind
+    with its original expires_at, so get_busy_for_stylist() -- which only looks at
+    expires_at, not the hold's own status -- kept reporting the slot busy until that
+    original hold TTL elapsed on its own, even though the hold was already released.
+    Deleting the claim here frees the slot immediately.
+
+    `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
+    column-level UPDATE grant on booking.holds (migrations/versions/0007_booking.py).
+    """
+    released = (
+        session.execute(
+            update(Hold)
+            .where(Hold.id == hold_id, Hold.status == HoldStatus.ACTIVE)
+            .values(status=HoldStatus.RELEASED)
+            .returning(Hold.id)
+            .execution_options(synchronize_session=False)
+        )
+        .scalar_one_or_none()
     )
+    if released is not None:
+        delete_hold_claim(session, hold_id)
 
 
 # ---------------------------------------------------------------------------
@@ -693,17 +720,26 @@ def delete_stylist_claim_for_appointment(session: Session, appointment_id: UUID)
 def release_reschedule_hold_for_appointment(session: Session, appointment_id: UUID) -> None:
     """Release any active hold that is rescheduling this appointment (W6).
 
-    The hold's stylist claim has an expires_at so it will be filtered out of
-    busy-time queries as soon as it lapses; releasing the status prevents confirm.
+    Bug fix: this previously only flipped the hold's status and relied on the claim's
+    own expires_at to lapse naturally -- the same gap as release_hold(), for the *new*
+    slot the reschedule hold was sitting on. The claim is now deleted here too, so that
+    slot frees immediately instead of staying busy until the original hold TTL elapses.
     """
     # `updated_at` excluded: handled by the set_updated_at trigger; not in salon_customer's
     # column-level UPDATE grant on booking.holds.
-    session.execute(
-        update(Hold)
-        .where(Hold.reschedule_id == appointment_id, Hold.status == HoldStatus.ACTIVE)
-        .values(status=HoldStatus.RELEASED)
-        .execution_options(synchronize_session=False)
+    released_ids = (
+        session.execute(
+            update(Hold)
+            .where(Hold.reschedule_id == appointment_id, Hold.status == HoldStatus.ACTIVE)
+            .values(status=HoldStatus.RELEASED)
+            .returning(Hold.id)
+            .execution_options(synchronize_session=False)
+        )
+        .scalars()
+        .all()
     )
+    if released_ids:
+        session.execute(delete(StylistClaim).where(StylistClaim.hold_id.in_(released_ids)))
 
 
 # ---------------------------------------------------------------------------
