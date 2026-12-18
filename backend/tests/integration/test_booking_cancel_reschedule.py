@@ -363,13 +363,15 @@ def test_5_upcoming_limit_allows_5th(su, settings, salon, customer):
         appt_id, _, _ = _appt_at(su, salon, customer.id, offset_hours=48, slot_offset_index=i)
         _appt_items(su, salon, appt_id)
 
-    from app.db.envfile import load_env
     from app.db.roles import DbRole
     from app.db.session import Scope, api_database
     from app.modules.booking.repository import count_upcoming_confirmed
 
-    env = load_env()
-    db = api_database(env["DATABASE_URL"])
+    # `settings.database_url` is this test session's ephemeral database (see conftest.py's
+    # `database`/`settings` fixtures) -- not `app/db/envfile.load_env()`'s `DATABASE_URL`,
+    # which reads `backend/.env` and points at a different, persistent database. Opening a
+    # second connection via `load_env()` silently queried an empty database and always saw 0.
+    db = api_database(settings.database_url)
     try:
         with db.transaction(DbRole.CUSTOMER, Scope(user_id=customer.id)) as session:
             cnt = count_upcoming_confirmed(session, customer.id, datetime.now(UTC))
