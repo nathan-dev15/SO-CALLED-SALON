@@ -32,7 +32,7 @@ from tests.db.salon_data import make_salon
 
 from .conftest import People, bearer, caller_headers, token_for
 
-MONDAY = date(2027, 3, 10)  # working hours 09:00-18:00 IST, salon.stylist hours 10:00-15:00 IST
+MONDAY = date(2027, 1, 11)  # a real Monday, working hours 09:00-18:00 IST, stylist 10:00-15:00 IST
 
 
 @pytest.fixture
