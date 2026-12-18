@@ -119,13 +119,28 @@ def test_the_worker_records_attempts_and_outcome_only(api, worker, data):
     for statement in (
         "UPDATE messaging.email_outbox SET snapshot = '{}'",
         "UPDATE messaging.email_outbox SET user_id = gen_random_uuid()",
-        "DELETE FROM messaging.email_outbox",
         "INSERT INTO messaging.email_outbox (user_id, kind, event_id)"
         " VALUES (gen_random_uuid(), 'account_exists', gen_random_uuid())",
     ):
         with pytest.raises(DBAPIError) as caught, worker.transaction() as session:
             session.execute(text(statement))
         assert isinstance(caught.value.orig, InsufficientPrivilege)
+    # 0010: the worker may DELETE, but only a 'sent' row (cleanup_worker.py's purge). This
+    # row is 'failed', so the grant exists but row security silently keeps it out of reach --
+    # no privilege error, just nothing deleted.
+    with worker.transaction() as session:
+        result = session.execute(text("DELETE FROM messaging.email_outbox"))
+    assert result.rowcount == 0
+    assert count(data) == 1
+
+
+def test_the_worker_may_delete_only_a_sent_row(api, worker, data):
+    queue(api, data, data.user(), data.tenant())
+    data.connection.execute("UPDATE messaging.email_outbox SET status = 'sent', sent_at = now()")
+    with worker.transaction() as session:
+        result = session.execute(text("DELETE FROM messaging.email_outbox"))
+    assert result.rowcount == 1
+    assert count(data) == 0
 
 
 def test_two_workers_do_not_take_the_same_row(api, worker, data):
