@@ -20,13 +20,23 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class HoldCreateRequest(BaseModel):
+    """The contract's `Selection` (`salon_id, service_ids, stylist_id?, date`) plus `slot_id`,
+    `request_id`, `reschedule_id?` (API_CONTRACT.md: "`Selection` + `slot_id`, `request_id`
+    (UUID), `reschedule_id?`"). `extra="forbid"` means every one of those fields must be
+    declared here even though `create_hold` itself doesn't read `date` or `reschedule_id`:
+    `slot_id` already carries the authoritative start instant (`decode_slot_id`), and
+    `reschedule_id` has no effect yet -- the reschedule flow (sprint-04 S4-05) doesn't exist.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     salon_id: UUID
     stylist_id: UUID | None = None  # None: "any available" (design 4.2, 4.3)
     service_ids: list[UUID] = Field(min_length=1, max_length=20)
+    date: date_
     slot_id: str
     request_id: UUID
+    reschedule_id: UUID | None = None
 
     @field_validator("service_ids")
     @classmethod

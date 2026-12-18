@@ -46,6 +46,7 @@ def _hold_body(salon, *, service=None, stylist_id=None, day=MONDAY, hour=11, req
         "salon_id": str(salon.branch),
         "service_ids": [str(service or salon.service)],
         "stylist_id": str(stylist_id) if stylist_id else None,
+        "date": _ist(day, hour).date().isoformat(),
         "slot_id": encode_slot_id(_ist(day, hour)),
         "request_id": str(request_id or uuid4()),
     }
@@ -96,6 +97,7 @@ def test_an_unknown_salon_is_not_revealed(client, customer_token):
         "salon_id": str(uuid4()),
         "service_ids": [str(uuid4())],
         "stylist_id": None,
+        "date": _ist(MONDAY, 11).date().isoformat(),
         "slot_id": encode_slot_id(_ist(MONDAY, 11)),
         "request_id": str(uuid4()),
     }
@@ -520,6 +522,7 @@ def test_availability_slot_ids_mint_holds_that_create_holds_can_actually_accept(
         "salon_id": str(salon.branch),
         "service_ids": [str(salon.service)],
         "stylist_id": None,
+        "date": _ist(MONDAY, 0).date().isoformat(),
         "slot_id": slot_id,
         "request_id": str(uuid4()),
     }
@@ -534,6 +537,7 @@ def test_an_unreadable_slot_id_is_not_revealed_as_a_422(client, salon, customer_
         "salon_id": str(salon.branch),
         "service_ids": [str(salon.service)],
         "stylist_id": None,
+        "date": _ist(MONDAY, 0).date().isoformat(),
         "slot_id": "not-a-real-slot-id!!",
         "request_id": str(uuid4()),
     }

@@ -23,6 +23,7 @@ def _hold_body(**overrides):
     body = {
         "salon_id": uuid4(),
         "service_ids": [uuid4()],
+        "date": STARTS_AT.date(),
         "slot_id": SLOT_ID,
         "request_id": uuid4(),
     }
@@ -48,7 +49,22 @@ def test_a_hold_request_rejects_more_than_twenty_services():
 
 def test_a_hold_request_rejects_unknown_fields():
     with pytest.raises(ValidationError):
-        HoldCreateRequest(**_hold_body(reschedule_id=str(uuid4())))
+        HoldCreateRequest(**_hold_body(not_a_real_field="x"))
+
+
+def test_a_hold_request_accepts_an_optional_reschedule_id():
+    # API_CONTRACT.md's hold request is `Selection + slot_id, request_id, reschedule_id?`; the
+    # field has no effect yet (sprint-04 S4-05 doesn't exist), but it must be accepted, not
+    # rejected as unknown, since `extra="forbid"` would otherwise break every real request a
+    # reschedule flow sends once S4-05 ships.
+    reschedule_id = uuid4()
+    body = HoldCreateRequest(**_hold_body(reschedule_id=str(reschedule_id)))
+    assert body.reschedule_id == reschedule_id
+
+
+def test_a_hold_request_omits_reschedule_id_by_default():
+    body = HoldCreateRequest(**_hold_body())
+    assert body.reschedule_id is None
 
 
 def test_a_hold_request_accepts_no_stylist_for_any_available():
