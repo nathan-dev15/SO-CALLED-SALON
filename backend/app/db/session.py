@@ -157,7 +157,17 @@ def advisory_lock(session: Session, namespace: str, key: UUID, *, shared: bool =
 
     Booking order is customer, tenant, then stylists by ascending id (design 4.2).
     """
+    _advisory_lock(session, f"{namespace}:{key}", shared=shared)
+
+
+def advisory_lock_text(session: Session, namespace: str, key: str, *, shared: bool = False) -> None:
+    """Like `advisory_lock`, but keyed by an arbitrary string (for example an email address).
+
+    Used to serialise concurrent registration or resend requests for the same address.
+    """
+    _advisory_lock(session, f"{namespace}:{key}", shared=shared)
+
+
+def _advisory_lock(session: Session, name: str, *, shared: bool) -> None:
     function = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
-    session.execute(
-        text(f"SELECT {function}(hashtextextended(:name, 0))"), {"name": f"{namespace}:{key}"}
-    )
+    session.execute(text(f"SELECT {function}(hashtextextended(:name, 0))"), {"name": name})
