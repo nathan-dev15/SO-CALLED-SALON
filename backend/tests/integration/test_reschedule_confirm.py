@@ -236,6 +236,77 @@ def test_reschedule_with_a_different_service_replaces_the_items(
 
 
 # ---------------------------------------------------------------------------
+# D-018 rule 2 / G12: same services keep the original price; changed services are
+# re-priced from the catalog
+# ---------------------------------------------------------------------------
+
+
+def test_reschedule_same_services_keeps_the_original_price(
+    client, su, settings, salon, customer, tok
+):
+    """The appointment's own `total` must be carried over, not recomputed from the
+    catalog -- proven here by bumping the catalog price AFTER the original booking, so a
+    naive re-price would show up as 450.00 on the hold and the confirmed appointment.
+    """
+    appt_id, _orig_start, _orig_end = _appt_at(su, salon, customer.id, offset_hours=4)
+
+    su.execute(
+        "UPDATE salon.services SET price = 450 WHERE id = %s", (salon.service,)
+    )
+
+    hold_resp = _reschedule_hold(client, settings, tok, salon, appt_id, 11 * 60)
+    assert hold_resp.status_code == 200, hold_resp.text
+    hold_body = hold_resp.json()
+    assert hold_body["total"] == "300.00", "same services must keep the original price"
+
+    confirm_resp = _confirm(client, settings, tok, hold_body["id"])
+    assert confirm_resp.status_code == 200, confirm_resp.text
+    body = confirm_resp.json()
+    assert body["id"] == str(appt_id)
+    assert body["services"] == ["Haircut"]
+    assert body["total"] == "300.00"
+
+    row = su.execute(
+        "SELECT total FROM booking.appointments WHERE id = %s", (appt_id,)
+    ).fetchone()
+    assert row[0] == 300
+
+
+def test_reschedule_different_services_uses_the_current_catalog_price(
+    client, su, settings, salon, customer, tok
+):
+    """Changing the set of services (D-018 rule 3) means the new total is priced from
+    today's catalog, not carried over from the original appointment.
+    """
+    appt_id, _orig_start, _orig_end = _appt_at(su, salon, customer.id, offset_hours=4)
+    other_service = su.execute(
+        "INSERT INTO salon.services (tenant_id, category_id, name, price, duration_minutes)"
+        " VALUES (%s, (SELECT category_id FROM salon.services WHERE id = %s),"
+        " 'Colour', 500, 30) RETURNING id",
+        (salon.tenant, salon.service),
+    ).fetchone()[0]
+
+    hold_resp = _reschedule_hold(
+        client, settings, tok, salon, appt_id, 11 * 60, service_id=other_service
+    )
+    assert hold_resp.status_code == 200, hold_resp.text
+    hold_body = hold_resp.json()
+    assert hold_body["total"] == "500.00", "a changed service set must be re-priced"
+
+    confirm_resp = _confirm(client, settings, tok, hold_body["id"])
+    assert confirm_resp.status_code == 200, confirm_resp.text
+    body = confirm_resp.json()
+    assert body["id"] == str(appt_id)
+    assert body["services"] == ["Colour"]
+    assert body["total"] == "500.00"
+
+    row = su.execute(
+        "SELECT total FROM booking.appointments WHERE id = %s", (appt_id,)
+    ).fetchone()
+    assert row[0] == 500
+
+
+# ---------------------------------------------------------------------------
 # R8: cancel racing a reschedule confirm -- cancel first means confirm is refused
 # ---------------------------------------------------------------------------
 

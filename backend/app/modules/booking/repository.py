@@ -816,7 +816,12 @@ def cancel_future_appointments_for_user(
 def get_appointment_for_reschedule(
     session: Session, customer_id: UUID, appointment_id: UUID
 ) -> Row | None:
-    """Check the appointment belongs to this customer and is reschedule-eligible."""
+    """Check the appointment belongs to this customer and is reschedule-eligible.
+
+    `total` is included (D-018 rule 2 / G12) so hold() can carry over the appointment's
+    own current total when the reschedule keeps the same services, instead of re-pricing
+    from the catalog -- see `get_appointment_item_service_ids` alongside this.
+    """
     return session.execute(
         select(
             Appointment.id,
@@ -824,12 +829,34 @@ def get_appointment_for_reschedule(
             Appointment.branch_id,
             Appointment.starts_at,
             Appointment.status,
+            Appointment.total,
         ).where(
             Appointment.id == appointment_id,
             Appointment.customer_id == customer_id,
             Appointment.status == "confirmed",
         )
     ).first()
+
+
+def get_appointment_item_service_ids(
+    session: Session, tenant_id: UUID, appointment_id: UUID
+) -> set[UUID]:
+    """The set of service ids currently on an appointment (D-018 rule 2 / G12).
+
+    `appointment_items` has no quantity column and its primary key is
+    (tenant_id, appointment_id, service_id), so a service can appear at most once per
+    appointment -- the "same services" comparison in hold() is a plain set comparison,
+    order and request-list duplicates aside (duplicates in the request are already
+    rejected earlier in hold() as "service not found", since `get_services` dedupes on
+    `service_id`).
+    """
+    rows = session.execute(
+        select(AppointmentItem.service_id).where(
+            AppointmentItem.tenant_id == tenant_id,
+            AppointmentItem.appointment_id == appointment_id,
+        )
+    ).all()
+    return {r[0] for r in rows}
 
 
 def get_appointment_for_reschedule_confirm(
