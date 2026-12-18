@@ -109,8 +109,15 @@ Key variables:
 
 ## Current phase
 
-**Phase 4 — Online Booking** is in progress on `sprint/04-booking`.
-Sprint 3 (Salons & Catalogue) passed QA on 2026-12-17.
+**Phase 4 — Online Booking** is merged into `development` (Product Owner approved
+2026-12-17, commit `a62f0b4`). The `sprint/04-booking` branch name has since been reset to an
+unrelated line and no longer holds the Phase-4 work or history that was actually merged —
+don't branch new Phase-4 work from it. Task branches for Phase-4 fixes and follow-ups go off
+`development` directly, same as any other branch (never commit to `development` itself without
+Product Owner approval).
+`docs/sprints/sprint-04/TASK_QUEUE.md` has an unresolved merge-conflict block and references
+the old `sprint/04-booking` workflow; a fix for both is pending Product Owner review on
+`docs/S4-task-queue-conflict-resolve`.
 See `docs/sprints/sprint-04/SPRINT_PLAN.md` and `TASK_QUEUE.md`.
 
 ## Cloud setup
