@@ -363,13 +363,15 @@ def test_5_upcoming_limit_allows_5th(su, settings, salon, customer):
         appt_id, _, _ = _appt_at(su, salon, customer.id, offset_hours=48, slot_offset_index=i)
         _appt_items(su, salon, appt_id)
 
-    from app.db.envfile import load_env
     from app.db.roles import DbRole
     from app.db.session import Scope, api_database
     from app.modules.booking.repository import count_upcoming_confirmed
 
-    env = load_env()
-    db = api_database(env["DATABASE_URL"])
+    # `settings.database_url`, not `load_env()["DATABASE_URL"]`: the latter reads the
+    # persistent `.env` database, not the ephemeral per-session one `salon`/`customer`
+    # were actually seeded into via the `su`/`settings` fixtures (same pattern as the
+    # existing `operator` fixture in conftest.py).
+    db = api_database(settings.database_url)
     try:
         with db.transaction(DbRole.CUSTOMER, Scope(user_id=customer.id)) as session:
             cnt = count_upcoming_confirmed(session, customer.id, datetime.now(UTC))
