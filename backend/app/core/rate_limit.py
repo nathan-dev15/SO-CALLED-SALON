@@ -57,6 +57,17 @@ RESET_IP = Limit("reset.ip", 10, _HOUR)
 ACCEPT_IP = Limit("accept.ip", 10, _HOUR)
 INVITATIONS = Limit("invitation.tenant", 20, _HOUR)
 
+# Customer registration, verification and resend (design 9).
+REGISTRATION_IP = Limit("registration.ip", 5, _HOUR)
+REGISTRATION_EMAIL = Limit("registration.email", 3, _HOUR)
+REGISTRATION_ALL = Limit("registration.all", 100, _HOUR)
+RESEND_EMAIL = Limit("resend.email", 3, _HOUR)
+RESEND_IP = Limit("resend.ip", 10, _HOUR)
+VERIFY_IP = Limit("verify.ip", 10, _HOUR)
+
+# Subject for a limit that is not per-account or per-IP, such as `REGISTRATION_ALL`.
+GLOBAL_KEY = "*"
+
 
 @dataclass(frozen=True)
 class Counted:

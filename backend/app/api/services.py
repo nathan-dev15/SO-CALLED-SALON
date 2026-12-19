@@ -15,6 +15,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.secretbox import SecretBox
 from app.db import tokens as token_storage
 from app.db.session import Database, admin_database, api_database
+from app.modules.customer.service import CustomerService
 from app.modules.identity.invitations import InvitationAcceptance, Invitations
 from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
 from app.modules.identity.password_reset import PasswordReset
@@ -41,6 +42,7 @@ class Services:
     acceptance: InvitationAcceptance | None = None
     stylists: StylistService | None = None
     onboarding: Onboarding | None = None
+    customer: CustomerService | None = None
 
     def dispose(self) -> None:
         for database in (self.api, self.admin):
@@ -105,6 +107,7 @@ def build_services(
         acceptance=InvitationAcceptance(api, limiter, token_storage),
         stylists=StylistService(invitations, limiter),
         onboarding=Onboarding(invitations, limiter),
+        customer=CustomerService(api, limiter, clock),
     )
 
 
@@ -117,6 +120,13 @@ def get_identity(request: Request) -> IdentityService:
     if services is None or services.identity is None:
         raise AppError(503)
     return services.identity
+
+
+def get_customer(request: Request) -> CustomerService:
+    services = get_services(request)
+    if services is None or services.customer is None:
+        raise AppError(503)
+    return services.customer
 
 
 def get_caller(request: Request) -> Caller:
