@@ -95,7 +95,7 @@ Key variables:
 3. **Tests:** every new route needs tests for success, 401, 403, and another customer's id. Run `ruff check .` and the full test suite before committing.
 4. **Secrets:** never print, log or commit `.env` values, tokens, invitation links or MFA secrets.
 5. **Git:** small commits. Commit messages in `type(scope): description` format. Trailer: `Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>`.
-6. **Branches:** work on task branches off `sprint/04-booking`. Never commit directly to `development`, `uat` or `main`. Every merge into those branches needs the Product Owner's approval.
+6. **Branches:** work on task branches off `development` (see "Current phase" below for why — `sprint/04-booking` can't be branched from as-is). Never commit directly to `development`, `uat` or `main`. Every merge into those branches needs the Product Owner's approval.
 7. **Database:** migrations are forward-only after release. Never edit a pushed migration. Booking migrations start at 0007.
 8. **Ports:** backend 8000, web 3000, admin 3001, test DB 55432–55436. Never touch `socalled_dev`.
 
@@ -104,13 +104,23 @@ Key variables:
 - `main` = production, never touch directly
 - `uat` = pre-production, needs Product Owner approval to merge
 - `development` = integration, needs Product Owner approval to merge
-- `sprint/04-booking` = current sprint branch
-- Task branches: `feat/`, `fix/`, `chore/` off the sprint branch
+- `sprint/04-booking` = named as the sprint branch, but see "Current phase" below — it's stale, not current
+- Task branches: `feat/`, `fix/`, `chore/` off `development` (not off `sprint/04-booking`)
 
 ## Current phase
 
-**Phase 4 — Online Booking** is in progress on `sprint/04-booking`.
-Sprint 3 (Salons & Catalogue) passed QA on 2026-12-17.
+**Phase 4 — Online Booking** is merged into `development` (Product Owner approved
+2026-12-17, commit `a62f0b4`). `sprint/04-booking` can't be branched from or merged as-is:
+it forked before `development`'s migrations were renumbered, so its own booking migration
+(`0005_booking.py`) collides with `development`'s (`0007_booking.py`) — this isn't just a
+branch that fell behind, it's an abandoned, diverged line (confirmed at the commit level:
+`git merge-base origin/sprint/04-booking origin/development` lands at the Sprint-2 merge,
+well before Phase 4 started). Task branches for Phase-4 fixes and follow-ups go off
+`development` directly, same as any other branch (never commit to `development` itself without
+Product Owner approval).
+`docs/sprints/sprint-04/TASK_QUEUE.md` has an unresolved merge-conflict block and references
+the old `sprint/04-booking` workflow; a fix for both is pending Product Owner review on
+`docs/S4-task-queue-conflict-resolve`.
 See `docs/sprints/sprint-04/SPRINT_PLAN.md` and `TASK_QUEUE.md`.
 
 ## Cloud setup
