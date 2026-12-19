@@ -268,6 +268,19 @@ def hold(
                 message="Cannot reschedule within 2 hours of start",
             )
 
+        # D-018 rule 2 / G12: a reschedule that keeps the same services keeps the
+        # appointment's original price; only a changed set of services is re-priced from
+        # the catalog (rule 3, already handled by total_price above). "Same services" is
+        # a set comparison -- order never matters, and appointment_items has no quantity
+        # column, so there is nothing to compare there. This also covers a service's
+        # catalog price having changed since the original booking: the appointment's own
+        # `total` is carried over as-is, not recomputed from today's prices.
+        original_service_ids = repo.get_appointment_item_service_ids(
+            session, appt[1], reschedule_id
+        )
+        if set(service_ids) == original_service_ids:
+            total_price = appt[5]
+
     if stylist_id is not None:
         stylists = repo.get_stylists_for_branch(
             session, branch.tenant_id, branch_id, stylist_id
