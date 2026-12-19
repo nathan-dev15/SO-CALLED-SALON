@@ -3,10 +3,10 @@
 Run via `python -m app.jobs.cleanup_worker`.
 
 Operations (each in its own transaction, logged):
-  - release_expired_holds: Set active holds whose `expires_at` has passed to 'released';
-    StylistClaim rows for holds are removed by the FK CASCADE on the hold row's status update
-    (they reference holds.id with ondelete=CASCADE in hold_items; stylist_claims reference
-    hold_id with ondelete=CASCADE too).
+  - release_expired_holds: Set active holds whose `expires_at` has passed to 'released', and
+    delete their stylist_claims rows directly (ON DELETE CASCADE only fires on a DELETE of
+    the referenced row, never on an UPDATE of one of its columns -- it does not apply here;
+    see the function's own docstring).
   - purge_sent_emails: Delete email_outbox rows with status='sent' and sent_at older than
     90 days (rule 8: clean-up job removes sent emails after 90 days).
 """
@@ -21,7 +21,7 @@ from sqlalchemy import delete, func, update
 
 from app.core.logging import configure_logging
 from app.db.envfile import load_env
-from app.db.models.booking import Hold, HoldStatus
+from app.db.models.booking import Hold, HoldStatus, StylistClaim
 from app.db.models.messaging import EmailOutbox, EmailStatus
 from app.db.session import Database
 
@@ -32,10 +32,19 @@ logger = logging.getLogger("app.jobs.cleanup_worker")
 
 
 def release_expired_holds(session) -> int:
-    """Mark active holds whose expires_at has passed as released.
+    """Mark active holds whose expires_at has passed as released, and delete their
+    stylist_claims rows directly.
 
-    Stylist claims attached to those holds are deleted automatically by the
-    ON DELETE CASCADE on stylist_claims.hold_id.
+    ON DELETE CASCADE only fires on a DELETE of the referenced row, never on an UPDATE
+    of one of its columns -- it never freed a hold's claim here, so an expired hold's
+    slot stayed permanently blocked until this fix. A hold's claim is always the only
+    stylist_claims row with `expires_at` set (an appointment's own claim never sets it --
+    see insert_stylist_claim_for_appointment in app/modules/booking/repository.py), so
+    deleting by the same `expires_at` cutoff used for the holds UPDATE only ever removes
+    hold claims, and only ones that have actually expired; this mirrors confirm()'s own
+    repo.delete_hold_claim for the non-expiry path. salon_worker already holds DELETE on
+    stylist_claims scoped to this exact predicate (EXPIRED_CLAIM,
+    migrations/versions/0007_booking.py) -- no new grant was needed for this part.
     """
     result = session.execute(
         update(Hold.__table__)
@@ -44,6 +53,12 @@ def release_expired_holds(session) -> int:
             Hold.__table__.c.expires_at <= func.now(),
         )
         .values(status=HoldStatus.RELEASED, updated_at=func.now())
+    )
+    session.execute(
+        delete(StylistClaim.__table__).where(
+            StylistClaim.__table__.c.expires_at.is_not(None),
+            StylistClaim.__table__.c.expires_at <= func.now(),
+        )
     )
     return result.rowcount
 
