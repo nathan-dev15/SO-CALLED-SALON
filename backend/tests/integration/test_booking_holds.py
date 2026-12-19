@@ -117,6 +117,101 @@ def test_hold_then_release_does_not_500(client, salon, tok):
     assert response.json() == {"released": True}
 
 
+def _day_bounds():
+    """UTC bounds of 2027-01-04, matching `_availability_body`'s fixed test date."""
+    from datetime import UTC, datetime, timedelta
+
+    day_start = datetime(2027, 1, 4, tzinfo=UTC)
+    return day_start, day_start + timedelta(days=1)
+
+
+def test_release_deletes_the_claim_so_get_busy_for_stylist_frees_it_immediately(
+    client, app, salon, tok, customer
+):
+    """Bug fix: release_hold() used to only flip the hold's status column. The matching row
+    in booking.stylist_claims was left behind with its original (120s) expires_at, so
+    get_busy_for_stylist() -- which only looks at expires_at, never the hold's own status --
+    kept reporting the slot busy until that original TTL elapsed on its own, even though the
+    hold was already released. Drives the real hold/release routes and the real
+    get_busy_for_stylist() against a real salon_customer connection; nothing mocked.
+
+    (Deliberately does not go through the public `/booking/availability` route to observe
+    "busy": that route never sets the tenant scope `get_busy_for_stylist` needs, so it
+    silently sees no claims at all for any caller, own hold or not -- a separate, pre-existing
+    gap reported to Arjun separately. Calling the repository function directly, with the scope
+    a real transaction would have, is unaffected by that and is still the real, unmocked
+    code path this fix changes.)
+    """
+    from app.db.roles import DbRole
+    from app.db.session import Scope
+    from app.modules.booking import repository as repo
+
+    slot_id = _first_slot_id(client, tok, salon)
+    hold_body = {
+        "salon_id": str(salon.branch),
+        "service_ids": [str(salon.service)],
+        "stylist_id": str(salon.stylist),
+        "date": "2027-01-04",
+        "slot_id": slot_id,
+        "request_id": str(uuid4()),
+    }
+    hold = client.post("/api/v1/booking/holds", json=hold_body, headers=bearer(tok)).json()
+
+    db = app.state.services.api
+    scope = Scope(user_id=customer.id, tenant_id=salon.tenant)
+    day_start, day_end = _day_bounds()
+
+    with db.transaction(DbRole.CUSTOMER, scope) as session:
+        busy_before = repo.get_busy_for_stylist(
+            session, salon.tenant, salon.stylist, day_start, day_end
+        )
+    assert any(b.is_hold for b in busy_before), "the active hold's claim must show as busy"
+
+    release = client.post(
+        "/api/v1/booking/release", json={"hold_id": hold["id"]}, headers=bearer(tok)
+    )
+    assert release.status_code == 200, release.text
+    assert release.json() == {"released": True}
+
+    with db.transaction(DbRole.CUSTOMER, scope) as session:
+        busy_after = repo.get_busy_for_stylist(
+            session, salon.tenant, salon.stylist, day_start, day_end
+        )
+    assert busy_after == [], (
+        "the slot must free immediately on release, not wait out the hold's original TTL"
+    )
+
+
+def test_a_second_hold_deletes_the_firsts_claim_immediately(client, su, salon, tok):
+    """Same bug as release_hold(), in release_active_hold() -- called on every new hold to
+    replace the customer's previous one. The old claim must go with it immediately, not
+    just the old hold's status.
+    """
+    slot_id = _first_slot_id(client, tok, salon)
+    first_body = {
+        "salon_id": str(salon.branch),
+        "service_ids": [str(salon.service)],
+        "stylist_id": str(salon.stylist),
+        "date": "2027-01-04",
+        "slot_id": slot_id,
+        "request_id": str(uuid4()),
+    }
+    first = client.post("/api/v1/booking/holds", json=first_body, headers=bearer(tok))
+    assert first.status_code == 200, first.text
+    first_hold_id = first.json()["id"]
+
+    # Same customer holds a different stylist for the same slot -- release_active_hold()
+    # replaces the first hold (still on salon.stylist) with this one.
+    second_body = {**first_body, "stylist_id": str(salon.colleague), "request_id": str(uuid4())}
+    second = client.post("/api/v1/booking/holds", json=second_body, headers=bearer(tok))
+    assert second.status_code == 200, second.text
+
+    claim = su.execute(
+        "SELECT 1 FROM booking.stylist_claims WHERE hold_id = %s", (first_hold_id,)
+    ).fetchone()
+    assert claim is None, "the first hold's claim must be deleted immediately when it's replaced"
+
+
 def test_a_second_hold_releases_the_first_without_500(client, salon, tok):
     """`release_active_hold` is the exact call site that used to 500 on every hold."""
     slot_id = _first_slot_id(client, tok, salon)
@@ -134,3 +229,4 @@ def test_a_second_hold_releases_the_first_without_500(client, salon, tok):
     second_body = {**first_body, "stylist_id": str(salon.colleague), "request_id": str(uuid4())}
     second = client.post("/api/v1/booking/holds", json=second_body, headers=bearer(tok))
     assert second.status_code == 200, second.text
+

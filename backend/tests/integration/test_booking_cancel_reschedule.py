@@ -282,6 +282,66 @@ def test_w6_cancel_releases_reschedule_hold(client, su, settings, salon, custome
     assert row[0] == "released"
 
 
+def test_w6_cancel_also_frees_the_reschedule_holds_claim_immediately(
+    client, su, settings, salon, customer, tok
+):
+    """Bug fix: release_reschedule_hold_for_appointment() used to only flip the reschedule
+    hold's status, the same gap as release_hold(). The claim it held on the new slot was
+    left behind with its own expires_at, so that new slot stayed busy to other customers
+    until the claim's original TTL lapsed, even though the hold was already released.
+    """
+    appt_id, _appt_start, _appt_end = _appt_at(su, salon, customer.id, offset_hours=4)
+    _appt_items(su, salon, appt_id)
+
+    # A live reschedule hold for this appointment, holding a *different* (new) slot, with
+    # the stylist claim insert_stylist_claim_for_hold would have inserted for it.
+    hold_id = uuid4()
+    new_start = datetime.now(UTC) + timedelta(hours=8)
+    new_end = new_start + timedelta(minutes=30)
+    with su.transaction():
+        su.execute(
+            "INSERT INTO booking.holds"
+            " (id, tenant_id, customer_id, branch_id, stylist_id, starts_at, ends_at,"
+            " expires_at, total, status, request_id, request_hash, reschedule_id)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s,"
+            " now() + interval '120 seconds', 300, 'active', %s, 'h', %s)",
+            (hold_id, salon.tenant, customer.id, salon.branch, salon.stylist,
+             new_start, new_end, uuid4(), appt_id),
+        )
+        su.execute(
+            "INSERT INTO booking.stylist_claims"
+            " (tenant_id, stylist_id, during, booking_key, hold_id, expires_at)"
+            " VALUES (%s, %s, tstzrange(%s, %s, '[)'), %s, %s, now() + interval '120 seconds')",
+            (salon.tenant, salon.stylist, new_start, new_end, hold_id, hold_id),
+        )
+
+    claim_before = su.execute(
+        "SELECT 1 FROM booking.stylist_claims WHERE hold_id = %s", (hold_id,)
+    ).fetchone()
+    assert claim_before is not None, "fixture setup: claim must exist before cancel"
+
+    r = client.post(
+        "/api/v1/booking/cancel",
+        json={"appointment_id": str(appt_id)},
+        headers={**_bff(settings), **bearer(tok)},
+    )
+    assert r.status_code == 200, r.text
+
+    row = su.execute(
+        "SELECT status FROM booking.holds WHERE id = %s", (hold_id,)
+    ).fetchone()
+    assert row is not None
+    assert row[0] == "released"
+
+    claim_after = su.execute(
+        "SELECT 1 FROM booking.stylist_claims WHERE hold_id = %s", (hold_id,)
+    ).fetchone()
+    assert claim_after is None, (
+        "the reschedule hold's claim must be deleted immediately on release, not wait out"
+        " its original TTL"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Appointment list
 # ---------------------------------------------------------------------------
