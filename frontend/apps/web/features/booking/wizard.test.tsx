@@ -15,7 +15,7 @@ const salon = {
 } as unknown as Salon;
 const current: Appointment = {
   id: 'appt-1', salon_id: 'salon-1', salon_name: 'Test Salon', status: 'confirmed', total: 500, can_cancel: true, can_reschedule: true,
-  start: '2099-02-01T10:00:00+05:30', end: '2099-02-01T10:30:00+05:30', stylist_id: 'sty-2', stylist_name: 'Ravi', services: [{id: 'cut', name: 'Haircut'}],
+  start: '2099-02-01T10:00:00+05:30', end: '2099-02-01T10:30:00+05:30', stylist_id: 'sty-2', stylist_name: 'Ravi', services: ['Haircut'],
 };
 const other = (n: number): Appointment => ({...current, id: `o${n}`, start: `2099-03-0${n}T10:00:00+05:30`, end: `2099-03-0${n}T10:30:00+05:30`});
 
@@ -34,7 +34,7 @@ describe('reschedule wizard', () => {
 
   it('keeps reschedule_id in the availability and hold requests', async () => {
     vi.mocked(availability).mockResolvedValue({ok: true, data: [{id: 'slot-1', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}]});
-    vi.mocked(createHold).mockResolvedValue({ok: true, data: {id: 'h1', expires_at: '2099-02-05T10:02:00+05:30', total: 500, currency: 'INR', stylist_name: 'Ravi', services: [{id: 'cut', name: 'Haircut'}]}});
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {id: 'h1', expires_at: '2099-02-05T10:02:00+05:30', total: 500, currency: 'INR', stylist_name: 'Ravi', services: ['Haircut']}});
     render(<BookingWizard salon={salon} rescheduleId="appt-1" current={current} appointments={[current]} />);
     fireEvent.change(screen.getByLabelText('Date'), {target: {value: '2099-02-05'}});
     fireEvent.click(screen.getByText('Find available slots'));

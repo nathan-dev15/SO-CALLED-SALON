@@ -1,4 +1,4 @@
-import type {Appointment,BookedService} from './model';
+import type {Appointment} from './model';
 
 /** Booking rules from D-018 that the screens explain to the customer. */
 export const MAX_UPCOMING = 5;
@@ -32,9 +32,16 @@ export function overlapsOther(list: Appointment[], slot: {start: string; end: st
 
 export const sameServices = (a: string[], b: string[]) => a.length === b.length && a.every(x => b.includes(x));
 
-/** Rule 2 text: what price applies to the chosen services. */
-export function priceNote(original: BookedService[] | undefined, chosen: string[], previousTotal: number): string {
-  const same = !!original && sameServices(original.map(s => s.id), chosen);
+/** The backend only identifies a booked service by name; this maps between its names and the salon catalogue's ids. */
+type Catalogued = {id: string; name: string};
+export const idsForNames = (names: string[], catalog: Catalogued[]): string[] =>
+  names.map(name => catalog.find(c => c.name === name)?.id).filter((x): x is string => !!x);
+export const namesForIds = (ids: string[], catalog: Catalogued[]): string[] =>
+  ids.map(id => catalog.find(c => c.id === id)?.name).filter((x): x is string => !!x);
+
+/** Rule 2 text: what price applies to the chosen services. `original` and `chosenNames` are both service names. */
+export function priceNote(original: string[] | null | undefined, chosenNames: string[], previousTotal: number): string {
+  const same = !!original && sameServices(original, chosenNames);
   return same
     ? `Same services as before, so your original price of ₹${previousTotal} applies.`
     : 'You changed the services, so they are priced at today\'s prices.';
