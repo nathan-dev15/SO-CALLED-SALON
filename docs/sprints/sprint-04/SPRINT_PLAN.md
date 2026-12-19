@@ -6,6 +6,15 @@
 **Status:** In progress  
 **Decisions:** D-018 (booking rules), D-019 (start before Sprint 3 QA), D-020 (customer columns)
 
+**Stale document, 2026-12-18:** `sprint/04-booking` itself is no longer where Phase-4 work
+lives or lands — it forked before `development`'s migrations were renumbered (its own booking
+migration is `0005_booking.py`; `development`'s is `0007_booking.py`), so it can't be merged or
+branched from as-is. The task list's branch names below (`feat/P4-...`) and several of its
+"Done" statuses predate that — `docs/sprints/sprint-04/TASK_QUEUE.md` is the current,
+maintained source for task status; cross-check against it (and against the branches actually
+pushed to `origin`) before trusting a row here. The T2 row below is confirmed stale and
+corrected; the rest have not all been individually re-verified.
+
 ---
 
 ## Goal
@@ -53,7 +62,7 @@ A customer can register, verify their email, browse available slots, hold and co
 | P4-DB1/2 | Migration 0007 — booking tables, constraints, grants, G17 customer-overlap guard | Karthik | feat/P4-db-booking | Done (0a88237) |
 | P4-DB3 | Migration 0008 — own-history reads, admin guard, D-020 name+email only | Karthik | feat/P4-db-booking | Done (3caa907) |
 | P4-DB-OFF | Migration 0009 — stylist day-off table, slot filter | Karthik | feat/P4-db-booking | Done (bdc6306) |
-| T2 | Registration, verify, resend, profile; phone optional; email change 422 | Vikram | feat/P4-t2-registration | Done (3e98458) |
+| T2 | Registration, verify, resend, profile; phone optional; email change 422 | Vikram | feat/S4-t2-registration | In review (`63adb27`) — the previous "Done (3e98458)" here cited a commit that does not exist anywhere in this repository; T2 was genuinely unstarted until 2026-12-18 |
 | T3 | Slot availability — 15-min grid, fake-clock tests I1–I10, day off | Surya | feat/P4-t3-availability | Done (e0a92dc); DB integration blocked (auto-mode) |
 | T4 | Hold, confirm, release; 50-parallel test; G6 reschedule after cutoff | Surya | sprint/04-booking (a26a31e) | Done |
 | T5 | Cancel, reschedule, appointment list, 5-booking limit, account deletion | Vikram | feat/P4-t5-cancel-reschedule | In progress |
