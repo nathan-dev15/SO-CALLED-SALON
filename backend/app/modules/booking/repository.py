@@ -376,8 +376,18 @@ def insert_stylist_claim_for_hold(
     starts_at: datetime,
     ends_at: datetime,
     expires_at: datetime,
+    booking_key: UUID | None = None,
 ) -> None:
+    """DB 4.5 / DI-7 (tests/db/test_booking_integrity.py::...may_overlap_its_own_appointment):
+    the `stylist_claims` EXCLUDE constraint allows overlapping ranges for the SAME stylist only
+    when `booking_key` matches too. A plain hold's claim keys on its own hold id, same as always.
+    A reschedule hold's claim must key on the ORIGINAL appointment's id instead, so it lines up
+    with that appointment's own claim and may overlap it (R1) while still conflicting with
+    anyone else's claim at that time. Pass the reschedule's appointment id as `booking_key` for
+    that case; omit it (defaults to `hold_id`) for a plain hold.
+    """
     claim_id = uuid4()
+    key = booking_key if booking_key is not None else hold_id
     # CAST(...), not `:starts_at::timestamptz`: SQLAlchemy's text() bindparam regex does not
     # recognize a `:name` immediately followed by a `::` cast, so it leaves it unsubstituted
     # and Postgres sees a bare `:` -- a syntax error, not a silent wrong-type bug.
@@ -398,7 +408,7 @@ def insert_stylist_claim_for_hold(
             "stylist_id": str(stylist_id),
             "starts_at": starts_at.isoformat(),
             "ends_at": ends_at.isoformat(),
-            "booking_key": str(hold_id),
+            "booking_key": str(key),
             "hold_id": str(hold_id),
             "expires_at": expires_at.isoformat(),
         },
@@ -828,3 +838,71 @@ def get_appointment_for_reschedule(
             Appointment.status == "confirmed",
         )
     ).first()
+
+
+def get_appointment_for_reschedule_confirm(
+    session: Session, customer_id: UUID, appointment_id: UUID
+) -> Row | None:
+    """Lock the appointment being moved, for the confirm side of a reschedule.
+
+    Unlike `get_appointment_for_reschedule` (hold time, filtered to status='confirmed'),
+    this returns the CURRENT status unfiltered and under FOR UPDATE, so confirm() can
+    detect a race with cancel (R8, G6: "the appointment changed" -> 409) instead of
+    silently moving an appointment that is no longer confirmed. Same lock shape as
+    `get_appointment_for_cancel`: both take the appointment-row lock first (DB 4.5).
+    """
+    return session.execute(
+        text(
+            """
+            SELECT a.id, a.tenant_id, a.branch_id, a.starts_at, a.status,
+                   a.ends_at, a.total
+            FROM booking.appointments a
+            WHERE a.id = :appointment_id AND a.customer_id = :customer_id
+            FOR UPDATE
+            """
+        ),
+        {"appointment_id": str(appointment_id), "customer_id": str(customer_id)},
+    ).first()
+
+
+def update_appointment_for_reschedule(
+    session: Session,
+    *,
+    appointment_id: UUID,
+    tenant_id: UUID,
+    stylist_id: UUID,
+    starts_at: datetime,
+    ends_at: datetime,
+    total: Decimal,
+) -> None:
+    """DB 4.5: the appointment keeps its id; only its time, stylist and total move.
+
+    `updated_at` is excluded for the same reason as `cancel_appointment`: the
+    set_updated_at trigger handles it, and salon_customer has no column grant for it.
+    """
+    session.execute(
+        update(Appointment)
+        .where(Appointment.id == appointment_id, Appointment.tenant_id == tenant_id)
+        .values(
+            stylist_id=stylist_id,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            total=total,
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+def replace_appointment_items(
+    session: Session, tenant_id: UUID, appointment_id: UUID, hold_id: UUID
+) -> None:
+    """Reschedule: the hold's services may differ from the appointment's (D-018 rule 3
+    allows changing service or stylist), so its items are replaced rather than kept.
+    """
+    session.execute(
+        delete(AppointmentItem).where(
+            AppointmentItem.tenant_id == tenant_id,
+            AppointmentItem.appointment_id == appointment_id,
+        )
+    )
+    insert_appointment_items(session, tenant_id, appointment_id, hold_id)
