@@ -43,7 +43,6 @@ describe('admin management action arguments', () => {
     ['an id with a path', 'SUPER_ADMIN', 'plans', '../tenants/1'],
     ['an id over 64 characters', 'SUPER_ADMIN', 'plans', 'a'.repeat(65)],
     ['an unknown screen', 'SUPER_ADMIN', 'secrets', undefined],
-    ['the unreleased overview', 'SUPER_ADMIN', 'dashboard', undefined],
     ['an inherited property as the screen', 'SUPER_ADMIN', 'constructor', undefined],
     ['an array as the screen', 'SUPER_ADMIN', ['plans'], undefined],
     ['a role this app does not have', 'TENANT_ADMIN', 'services', undefined],

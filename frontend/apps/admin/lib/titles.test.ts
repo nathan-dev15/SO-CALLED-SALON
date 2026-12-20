@@ -29,8 +29,13 @@ describe('admin page titles', () => {
     await expect(screenTitle('users')()).resolves.toEqual({});
   });
 
-  it('gives no name to the unreleased Overview', async () => {
+  it('names the Overview now that it is released', async () => {
     signedIn(admin);
-    await expect(screenTitle('dashboard')()).resolves.toEqual({});
+    await expect(screenTitle('dashboard')()).resolves.toEqual({title: 'Overview'});
+  });
+
+  it('gives no name to a screen that does not exist', async () => {
+    signedIn({...admin, permissions: ['super_admin.secrets.read']});
+    await expect(screenTitle('secrets')()).resolves.toEqual({});
   });
 });
