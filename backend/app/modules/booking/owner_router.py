@@ -1,4 +1,4 @@
-"""`GET /api/v1/owner/*` and `GET /api/v1/stylist/*` appointment and calendar routes (S5-T1).
+"""`GET /api/v1/partner/*` and `GET /api/v1/stylist/*` appointment and calendar routes (S5-T1).
 
 Owner routes use the salon_tenant database role; stylist routes use salon_stylist.
 Both are scoped by RLS policies from migrations 0007 and 0008.
@@ -19,7 +19,7 @@ from app.modules.booking.owner_schemas import (
     StylistCalendarEvent,
 )
 
-owner_router = APIRouter(prefix="/api/v1/owner")
+owner_router = APIRouter(prefix="/api/v1/partner")
 stylist_router = APIRouter(prefix="/api/v1/stylist")
 
 _owner_access = allow(Role.TENANT_ADMIN)

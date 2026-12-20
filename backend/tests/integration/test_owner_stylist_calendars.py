@@ -1,4 +1,4 @@
-"""Integration tests for S5-T1: owner and stylist appointment lists and calendar views.
+﻿"""Integration tests for S5-T1: owner and stylist appointment lists and calendar views.
 
 Runs against a real Postgres instance with the real salon_tenant and salon_stylist roles
 so column-level grants and RLS policies are exercised.
@@ -115,19 +115,19 @@ def stylist_tok(client, settings, salon_a, su):
 
 
 def test_owner_appointments_401(client, settings):
-    r = client.get("/api/v1/owner/appointments", headers=_bff(settings))
+    r = client.get("/api/v1/partner/appointments", headers=_bff(settings))
     assert r.status_code == 401
 
 
 def test_owner_appointments_403_customer(client, settings, customer):
     tok = token_for(client, customer.email, Role.CUSTOMER, headers=_bff(settings))
-    r = client.get("/api/v1/owner/appointments",
+    r = client.get("/api/v1/partner/appointments",
                    headers={**_bff(settings), **bearer(tok)})
     assert r.status_code == 403
 
 
 def test_owner_calendar_401(client, settings):
-    r = client.get("/api/v1/owner/calendar", headers=_bff(settings))
+    r = client.get("/api/v1/partner/calendar", headers=_bff(settings))
     assert r.status_code == 401
 
 
@@ -148,12 +148,12 @@ def test_stylist_calendar_401(client, settings):
 
 
 # ---------------------------------------------------------------------------
-# Owner — appointment list (happy path)
+# Owner â€” appointment list (happy path)
 # ---------------------------------------------------------------------------
 
 
 def test_owner_appointments_empty(client, settings, salon_a, owner_tok):
-    r = client.get("/api/v1/owner/appointments",
+    r = client.get("/api/v1/partner/appointments",
                    headers={**_bff(settings), **bearer(owner_tok)})
     assert r.status_code == 200
     assert r.json() == []
@@ -161,7 +161,7 @@ def test_owner_appointments_empty(client, settings, salon_a, owner_tok):
 
 def test_owner_appointments_shows_booking(client, su, settings, salon_a, customer, owner_tok):
     _appt(su, salon_a, customer.id)
-    r = client.get("/api/v1/owner/appointments",
+    r = client.get("/api/v1/partner/appointments",
                    headers={**_bff(settings), **bearer(owner_tok)})
     assert r.status_code == 200
     rows = r.json()
@@ -176,13 +176,13 @@ def test_owner_appointments_shows_booking(client, su, settings, salon_a, custome
 
 
 # ---------------------------------------------------------------------------
-# Owner — calendar
+# Owner â€” calendar
 # ---------------------------------------------------------------------------
 
 
 def test_owner_calendar_returns_events(client, su, settings, salon_a, customer, owner_tok):
     _appt(su, salon_a, customer.id)
-    r = client.get("/api/v1/owner/calendar",
+    r = client.get("/api/v1/partner/calendar",
                    headers={**_bff(settings), **bearer(owner_tok)})
     assert r.status_code == 200
     events = r.json()
@@ -196,13 +196,13 @@ def test_owner_calendar_returns_events(client, su, settings, salon_a, customer, 
 
 
 # ---------------------------------------------------------------------------
-# Owner — stylist-calendar filter
+# Owner â€” stylist-calendar filter
 # ---------------------------------------------------------------------------
 
 
 def test_owner_stylist_calendar_unfiltered(client, su, settings, salon_a, customer, owner_tok):
     _appt(su, salon_a, customer.id)
-    r = client.get("/api/v1/owner/stylist-calendar",
+    r = client.get("/api/v1/partner/stylist-calendar",
                    headers={**_bff(settings), **bearer(owner_tok)})
     assert r.status_code == 200
     assert len(r.json()) == 1
@@ -213,7 +213,7 @@ def test_owner_stylist_calendar_filtered_match(
 ):
     _appt(su, salon_a, customer.id)
     r = client.get(
-        f"/api/v1/owner/stylist-calendar?stylist_id={salon_a.stylist}",
+        f"/api/v1/partner/stylist-calendar?stylist_id={salon_a.stylist}",
         headers={**_bff(settings), **bearer(owner_tok)},
     )
     assert r.status_code == 200
@@ -225,7 +225,7 @@ def test_owner_stylist_calendar_filtered_no_match(
 ):
     _appt(su, salon_a, customer.id)
     r = client.get(
-        f"/api/v1/owner/stylist-calendar?stylist_id={uuid4()}",
+        f"/api/v1/partner/stylist-calendar?stylist_id={uuid4()}",
         headers={**_bff(settings), **bearer(owner_tok)},
     )
     assert r.status_code == 200
@@ -233,7 +233,7 @@ def test_owner_stylist_calendar_filtered_no_match(
 
 
 # ---------------------------------------------------------------------------
-# Tenant isolation — owner A cannot see salon B's appointments
+# Tenant isolation â€” owner A cannot see salon B's appointments
 # ---------------------------------------------------------------------------
 
 
@@ -241,14 +241,14 @@ def test_owner_cannot_see_other_tenant_appointments(
     client, su, settings, salon_a, salon_b, customer, owner_tok
 ):
     _appt(su, salon_b, customer.id)  # appointment belongs to salon B
-    r = client.get("/api/v1/owner/appointments",
+    r = client.get("/api/v1/partner/appointments",
                    headers={**_bff(settings), **bearer(owner_tok)})
     assert r.status_code == 200
     assert r.json() == []  # salon A's owner sees nothing from salon B
 
 
 # ---------------------------------------------------------------------------
-# Stylist — appointment list (happy path)
+# Stylist â€” appointment list (happy path)
 # ---------------------------------------------------------------------------
 
 
@@ -276,7 +276,7 @@ def test_stylist_appointments_shows_own(client, su, settings, salon_a, customer,
 
 
 # ---------------------------------------------------------------------------
-# Stylist — calendar
+# Stylist â€” calendar
 # ---------------------------------------------------------------------------
 
 
@@ -291,3 +291,4 @@ def test_stylist_calendar_returns_events(client, su, settings, salon_a, customer
     assert "title" in ev
     assert "starts_at" in ev
     assert "Haircut" in ev["title"]
+
