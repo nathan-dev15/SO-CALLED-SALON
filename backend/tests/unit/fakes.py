@@ -81,12 +81,13 @@ class AuditedActor(Actor):
 
 def actor(role=Role.TENANT_ADMIN, **principal) -> AuditedActor:
     database_role = {
+        Role.CUSTOMER: DbRole.CUSTOMER,
         Role.TENANT_ADMIN: DbRole.TENANT,
         Role.STYLIST: DbRole.STYLIST,
         Role.SUPER_ADMIN: DbRole.PLATFORM,
     }[role]
     values = {"user_id": uuid4(), "role": role, "mfa_verified": role is Role.SUPER_ADMIN}
-    if role is not Role.SUPER_ADMIN:
+    if role in (Role.TENANT_ADMIN, Role.STYLIST):
         values["tenant_id"] = uuid4()
     if role is Role.STYLIST:
         values["stylist_id"] = uuid4()

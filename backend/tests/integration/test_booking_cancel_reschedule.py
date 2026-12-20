@@ -16,6 +16,7 @@ from .conftest import (
     People,
     bearer,
     caller_headers,
+    log_in,
     token_for,
 )
 
@@ -471,42 +472,110 @@ def test_5_upcoming_limit_via_hold_route(client, su, settings, salon, customer, 
 
 
 # ---------------------------------------------------------------------------
-# D-018 rule 7: account deletion cancels future bookings
+# D-018 rule 7 and rule 14: deleting an account cancels future bookings, then anonymises
 # ---------------------------------------------------------------------------
+
+def _delete_account(client, settings, token, body=None):
+    return client.request(
+        "DELETE",
+        "/api/v1/account",
+        json={"confirm": True} if body is None else body,
+        headers={**_bff(settings), **bearer(token)},
+    )
+
 
 def test_rule7_delete_account_cancels_future_bookings(
     client, su, settings, salon, customer, tok
 ):
-    """DELETE /api/v1/customer/account cancels all future confirmed appointments."""
-    # Insert a future appointment
+    """DELETE /api/v1/account cancels all future confirmed appointments."""
     future_id, _, _ = _appt_at(su, salon, customer.id, offset_hours=4, slot_offset_index=0)
     _appt_items(su, salon, future_id)
 
-    # Insert a past appointment (starts_at < now)
     past_id, _, _ = _appt_at(su, salon, customer.id, offset_hours=-24, slot_offset_index=5)
     _appt_items(su, salon, past_id)
 
-    r = client.delete(
-        "/api/v1/customer/account",
-        headers={**_bff(settings), **bearer(tok)},
-    )
-    assert r.status_code == 204
+    assert _delete_account(client, settings, tok).status_code == 204
 
-    # Future appointment should be cancelled
     future_row = su.execute(
         "SELECT status FROM booking.appointments WHERE id = %s", (future_id,)
     ).fetchone()
     assert future_row[0] == "cancelled"
+    assert su.execute(
+        "SELECT count(*) FROM booking.stylist_claims WHERE appointment_id = %s", (future_id,)
+    ).fetchone()[0] == 0
 
-    # Past appointment status unchanged
+    # The past appointment is kept as it was, now tied to an anonymised person.
     past_row = su.execute(
         "SELECT status FROM booking.appointments WHERE id = %s", (past_id,)
     ).fetchone()
     assert past_row[0] == "confirmed"
 
 
+def test_rule14_delete_account_anonymises_the_person_and_signs_them_out(
+    client, su, settings, customer, tok
+):
+    assert _delete_account(client, settings, tok).status_code == 204
+
+    row = su.execute(
+        "SELECT status, email, name, phone, email_verified_at, anonymised_at"
+        " FROM identity.users WHERE id = %s",
+        (customer.id,),
+    ).fetchone()
+    assert row[:4] == ("anonymised", None, "Deleted account", "")
+    assert row[4] is None
+    assert row[5] is not None
+    assert su.execute(
+        "SELECT count(*) FROM identity.credentials WHERE user_id = %s", (customer.id,)
+    ).fetchone()[0] == 0
+    assert su.execute(
+        "SELECT count(*) FROM identity.sessions WHERE user_id = %s AND revoked_at IS NULL",
+        (customer.id,),
+    ).fetchone()[0] == 0
+
+    # The same token no longer opens anything, and the email can sign in no more.
+    assert client.get(
+        "/api/v1/customer/profile", headers={**_bff(settings), **bearer(tok)}
+    ).status_code == 401
+    assert log_in(client, customer.email, Role.CUSTOMER, headers=_bff(settings)).status_code == 401
+
+
+def test_rule14_delete_account_audits_without_personal_data(
+    client, su, settings, customer, tok
+):
+    assert _delete_account(client, settings, tok).status_code == 204
+    action, entity_type, changes = su.execute(
+        "SELECT action, entity_type, changes FROM audit.events WHERE entity_id = %s"
+        " AND action = 'account.deleted'",
+        (customer.id,),
+    ).fetchone()
+    assert (action, entity_type) == ("account.deleted", "user")
+    assert set(changes) == {"cancelled_bookings", "released_holds"}
+
+
+def test_rule14_delete_account_needs_the_explicit_confirmation(
+    client, su, settings, customer, tok
+):
+    for body in ({}, {"confirm": False}):
+        assert _delete_account(client, settings, tok, body).status_code == 422
+    assert su.execute(
+        "SELECT status FROM identity.users WHERE id = %s", (customer.id,)
+    ).fetchone()[0] == "active"
+
+
+def test_rule14_deleting_one_account_leaves_another_customer_alone(
+    client, su, settings, customer, customer2, tok, tok2
+):
+    assert _delete_account(client, settings, tok).status_code == 204
+    assert su.execute(
+        "SELECT status, email FROM identity.users WHERE id = %s", (customer2.id,)
+    ).fetchone() == ("active", customer2.email)
+    assert client.get(
+        "/api/v1/customer/profile", headers={**_bff(settings), **bearer(tok2)}
+    ).status_code == 200
+
+
 def test_rule7_401_without_token(client, settings):
-    r = client.delete("/api/v1/customer/account", headers=_bff(settings))
+    r = client.request("DELETE", "/api/v1/account", json={"confirm": True}, headers=_bff(settings))
     assert r.status_code == 401
 
 

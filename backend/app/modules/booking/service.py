@@ -802,3 +802,40 @@ def cancel_future_bookings_for_user(
     now = datetime.now(UTC)
     cancelled = repo.cancel_future_appointments_for_user(session, customer_id, now)
     return len(cancelled)
+
+
+def release_holds_for_user(session: Session, *, customer_id: UUID) -> int:
+    """Account deletion: no hold of the customer stays active. Returns how many were released."""
+    return repo.release_holds_for_user(session, customer_id)
+
+
+def notify_cancelled_by_salon(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    customer_id: UUID,
+    appointment_id: UUID,
+    starts_at: datetime,
+    ends_at: datetime,
+    total: Decimal,
+) -> None:
+    """Account closure cancelled this booking: queue the usual cancellation email.
+
+    Same row and idempotency key as a customer's own cancel (the appointment id), so a retry
+    queues nothing twice. Needs a role that may insert into the outbox for this salon.
+    """
+    repo.enqueue_booking_email(
+        session,
+        tenant_id=tenant_id,
+        customer_id=customer_id,
+        appointment_id=appointment_id,
+        kind=EmailKind.BOOKING_CANCELLED,
+        event_id=appointment_id,
+        snapshot={
+            "starts_at": _to_utc(starts_at).isoformat(),
+            "ends_at": _to_utc(ends_at).isoformat(),
+            "services": repo.get_appointment_service_names(session, tenant_id, appointment_id),
+            "total": str(total),
+        },
+    )
+

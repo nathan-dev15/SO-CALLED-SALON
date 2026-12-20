@@ -857,6 +857,23 @@ def cancel_future_appointments_for_user(
 # ---------------------------------------------------------------------------
 
 
+def release_holds_for_user(session: Session, customer_id: UUID) -> int:
+    """Release every active hold of a customer and free their claims; returns how many.
+
+    Each hold is released under its own salon's scope: the holds and claims policies compare
+    `tenant_id` with the session's, which a customer session does not otherwise carry.
+    """
+    held = session.execute(
+        select(Hold.id, Hold.tenant_id)
+        .where(Hold.customer_id == customer_id, Hold.status == HoldStatus.ACTIVE)
+        .with_for_update()
+    ).all()
+    for hold_id, tenant_id in held:
+        set_scope(session, Scope(user_id=customer_id, tenant_id=tenant_id))
+        release_hold(session, hold_id)
+    return len(held)
+
+
 def get_appointment_for_reschedule(
     session: Session, customer_id: UUID, appointment_id: UUID
 ) -> Row | None:

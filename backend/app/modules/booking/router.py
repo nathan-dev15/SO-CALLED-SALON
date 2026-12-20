@@ -9,7 +9,7 @@ for every signed-in call. `/customer/appointments` and `/customer/account` are n
 
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request
 
 from app.api.access import allow
 from app.api.scope import CallerDatabase, caller_database
@@ -167,18 +167,3 @@ def customer_appointments(
 ) -> list[AppointmentResponse]:
     with db.transaction() as session:
         return service.list_appointments(session, customer_id=principal.user_id)
-
-
-@customer_router.delete(
-    "/account",
-    status_code=204,
-    dependencies=[Depends(_customer_list_access)],
-)
-def delete_account(
-    db: CallerDatabase = Depends(caller_database),
-    principal: Principal = Depends(_customer_list_access),
-) -> Response:
-    """D-018 rule 7: cancel all future confirmed bookings when a customer deletes their account."""
-    with db.transaction() as session:
-        service.cancel_future_bookings_for_user(session, customer_id=principal.user_id)
-    return Response(status_code=204)
