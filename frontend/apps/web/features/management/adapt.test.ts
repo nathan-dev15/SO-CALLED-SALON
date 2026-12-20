@@ -1,0 +1,137 @@
+/**
+ * Tests for the owner response adapter (S5-T3).
+ *
+ * adaptOwnerResponse is a pure function — no server-only imports — so it can
+ * be tested without the stubBackend / next-mocking scaffolding that the other
+ * management tests need.
+ */
+import {describe, expect, it} from 'vitest';
+import {adaptOwnerResponse} from './adapt';
+
+// ---------------------------------------------------------------------------
+// dashboard
+// ---------------------------------------------------------------------------
+
+describe('adaptOwnerResponse — dashboard', () => {
+  const raw = {
+    today_count: 3,
+    next_7_days_count: 10,
+    month_completed: 20,
+    month_cancelled: 2,
+    month_no_show: 1,
+    month_booked_value: '15000.00',
+    currency: 'INR',
+  };
+
+  it('converts the flat object to a metrics array', () => {
+    const result = adaptOwnerResponse('dashboard', raw) as {metrics: {label: string; value: unknown}[]};
+    expect(result.metrics).toBeInstanceOf(Array);
+    expect(result.metrics.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('maps today_count to "Today\'s appointments"', () => {
+    const result = adaptOwnerResponse('dashboard', raw) as {metrics: {label: string; value: unknown}[]};
+    const m = result.metrics.find(x => x.label === "Today's appointments");
+    expect(m?.value).toBe(3);
+  });
+
+  it('maps month_booked_value to "Month revenue (₹)"', () => {
+    const result = adaptOwnerResponse('dashboard', raw) as {metrics: {label: string; value: unknown}[]};
+    const m = result.metrics.find(x => x.label === 'Month revenue (₹)');
+    expect(m?.value).toBe('15000.00');
+  });
+
+  it('passes through an array unchanged (wrong slug)', () => {
+    expect(adaptOwnerResponse('dashboard', [1, 2])).toEqual([1, 2]);
+  });
+
+  it('passes through null unchanged', () => {
+    expect(adaptOwnerResponse('dashboard', null)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// appointments / customers (array → {rows})
+// ---------------------------------------------------------------------------
+
+describe('adaptOwnerResponse — appointments', () => {
+  const appt = {
+    id: 'uuid-1',
+    starts_at: '2024-01-15T10:00:00+05:30',
+    ends_at: '2024-01-15T11:00:00+05:30',
+    status: 'confirmed',
+    total: '300.00',
+    stylist_name: 'Asha',
+    customer_name: 'Alice',
+  };
+
+  it('wraps each item in {id, values}', () => {
+    const result = adaptOwnerResponse('appointments', [appt]) as {rows: {id: string; values: object}[]};
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].id).toBe('uuid-1');
+    expect(result.rows[0].values).toMatchObject({starts_at: '2024-01-15T10:00:00+05:30', status: 'confirmed'});
+  });
+
+  it('produces an empty rows array for an empty list', () => {
+    const result = adaptOwnerResponse('appointments', []) as {rows: unknown[]};
+    expect(result.rows).toEqual([]);
+  });
+
+  it('applies the same transform for customers', () => {
+    const c = {id: 'cid', name: 'Alice', email: 'a@example.com', appointment_count: 3, last_appointment_at: '2024-01-10T09:00:00Z'};
+    const result = adaptOwnerResponse('customers', [c]) as {rows: {id: string; values: object}[]};
+    expect(result.rows[0].id).toBe('cid');
+    expect(result.rows[0].values).toMatchObject({name: 'Alice', appointment_count: 3});
+  });
+
+  it('passes through a non-array unchanged', () => {
+    expect(adaptOwnerResponse('appointments', {rows: []})).toEqual({rows: []});
+  });
+});
+
+// ---------------------------------------------------------------------------
+// calendar / stylist-calendar (array → {events} with start/end rename)
+// ---------------------------------------------------------------------------
+
+describe('adaptOwnerResponse — calendar', () => {
+  const ev = {
+    id: 'evt-1',
+    title: 'Haircut - Alice',
+    starts_at: '2024-01-15T10:00:00+05:30',
+    ends_at: '2024-01-15T11:00:00+05:30',
+    stylist_id: 'sid',
+    stylist_name: 'Asha',
+    status: 'confirmed',
+  };
+
+  it('renames starts_at → start and ends_at → end', () => {
+    const result = adaptOwnerResponse('calendar', [ev]) as {events: Record<string, unknown>[]};
+    expect(result.events[0].start).toBe('2024-01-15T10:00:00+05:30');
+    expect(result.events[0].end).toBe('2024-01-15T11:00:00+05:30');
+  });
+
+  it('keeps the original starts_at / ends_at fields too', () => {
+    const result = adaptOwnerResponse('calendar', [ev]) as {events: Record<string, unknown>[]};
+    expect(result.events[0].starts_at).toBe('2024-01-15T10:00:00+05:30');
+  });
+
+  it('applies the same transform for stylist-calendar', () => {
+    const result = adaptOwnerResponse('stylist-calendar', [ev]) as {events: Record<string, unknown>[]};
+    expect(result.events[0].start).toBe('2024-01-15T10:00:00+05:30');
+  });
+
+  it('passes through a non-array unchanged', () => {
+    expect(adaptOwnerResponse('calendar', null)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// unknown slug — pass through
+// ---------------------------------------------------------------------------
+
+describe('adaptOwnerResponse — passthrough for known Phase 3 slugs', () => {
+  it('leaves rows format untouched for services', () => {
+    const body = {rows: [{id: '1', values: {name: 'Haircut'}}]};
+    expect(adaptOwnerResponse('services', body)).toBe(body);
+  });
+});
