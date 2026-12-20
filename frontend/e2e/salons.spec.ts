@@ -19,7 +19,7 @@ test('the Super Admin creates a salon, then approves it and withdraws the approv
   await salon.getByRole('button', {name: 'Resend invitation'}).click();
   await expect(salon.getByText('A new invitation is on its way to the owner.')).toBeVisible();
   await salon.getByRole('button', {name: 'Approve'}).click();
-  await expect(salon.getByText('Salon approved.')).toBeVisible();
+  await expect(salon.getByText('Salon is active.')).toBeVisible();
   await salon.getByRole('button', {name: 'Withdraw approval'}).click();
   await salon.getByRole('button', {name: 'Cancel'}).click();
   await expect(salon.getByText('Approved', {exact: true})).toBeVisible();
