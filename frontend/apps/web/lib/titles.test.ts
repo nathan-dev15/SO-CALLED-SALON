@@ -28,9 +28,14 @@ describe('web page titles', () => {
     await expect(customerTitle('My profile')()).resolves.toEqual({});
   });
 
-  it('gives no name to a screen that is not released', async () => {
+  it('names a released screen of the owner portal, such as Customers', async () => {
     signedInAs('TENANT_ADMIN', ['tenant_admin.customers.read']);
-    await expect(screenTitle('TENANT_ADMIN', 'customers')()).resolves.toEqual({});
+    await expect(screenTitle('TENANT_ADMIN', 'customers')()).resolves.toEqual({title: 'Customers'});
+  });
+
+  it('gives no name to a screen that does not exist', async () => {
+    signedInAs('TENANT_ADMIN', ['tenant_admin.secrets.read']);
+    await expect(screenTitle('TENANT_ADMIN', 'secrets')()).resolves.toEqual({});
   });
 
   it('names a customer page to a customer', async () => {

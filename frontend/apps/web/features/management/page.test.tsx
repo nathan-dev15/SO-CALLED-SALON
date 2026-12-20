@@ -174,16 +174,12 @@ describe('a refused save keeps what was typed', () => {
   });
 });
 
-describe('screens of later phases', () => {
+describe('screens that do not exist', () => {
   it.each([
-    ['TENANT_ADMIN', 'dashboard'],
-    ['TENANT_ADMIN', 'appointments'],
-    ['TENANT_ADMIN', 'customers'],
-    ['TENANT_ADMIN', 'calendar'],
-    ['TENANT_ADMIN', 'stylist-calendar'],
-    ['STYLIST', 'dashboard'],
-    ['STYLIST', 'appointments'],
-    ['STYLIST', 'calendar'],
+    ['TENANT_ADMIN', 'secrets'],
+    ['TENANT_ADMIN', 'constructor'],
+    ['STYLIST', 'secrets'],
+    ['STYLIST', 'salon'],
   ])('%s %s is not found and reads no data, even with the permission', async (role, slug) => {
     const fetchMock = stubBackend({SESSION_ENDPOINT: {body: {role, permissions: [`${role.toLowerCase()}.${slug}.read`]}}});
     await expect(ManagementPage({role, slug, query: {}})).rejects.toThrow('NOT_FOUND');
@@ -191,14 +187,17 @@ describe('screens of later phases', () => {
     expect(paths.filter(path => path !== '/SESSION_ENDPOINT')).toEqual([]);
   });
 
+});
+
+describe('the portal menus', () => {
   it.each([
     [
       'TENANT_ADMIN',
       'salon',
-      ['/partner/salon', '/partner/branches', '/partner/categories', '/partner/services', '/partner/stylists', '/partner/working-hours', '/partner/holidays', '/partner/stylist-day-off'],
+      ['/partner/dashboard', '/partner/salon', '/partner/branches', '/partner/categories', '/partner/services', '/partner/stylists', '/partner/working-hours', '/partner/holidays', '/partner/stylist-day-off', '/partner/customers', '/partner/subscriptions', '/partner/appointments', '/partner/calendar', '/partner/stylist-calendar'],
     ],
-    ['STYLIST', 'availability', ['/stylist/availability', '/stylist/day-off', '/stylist/profile']],
-  ] as const)('the %s menu lists only the working screens', async (role, slug, links) => {
+    ['STYLIST', 'availability', ['/stylist/dashboard', '/stylist/appointments', '/stylist/calendar', '/stylist/availability', '/stylist/day-off', '/stylist/profile']],
+  ] as const)('the %s menu lists every released screen', async (role, slug, links) => {
     const permissions = Object.entries(modules[role]).map(([, mod]) => mod.permission);
     stubBackend({
       SESSION_ENDPOINT: {body: {role, permissions}},
