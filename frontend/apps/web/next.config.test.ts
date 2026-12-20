@@ -16,7 +16,7 @@ describe('web security headers', () => {
     const {headers} = await headersIn('production');
     expect(headers['Strict-Transport-Security']).toBe('max-age=63072000; includeSubDomains');
     expect(headers['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=(), payment=(), usb=()');
-    expect(headers).toMatchObject({'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY'});
+    expect(headers).toMatchObject({'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin'});
   });
 
   it('leave the Content-Security-Policy to proxy.ts, so a response carries only one', async () => {
