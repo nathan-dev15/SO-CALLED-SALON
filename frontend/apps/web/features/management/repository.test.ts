@@ -1,7 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
 import {moduleFor, type modules} from './config';
-import {authorize, readModule} from './repository';
+import {authorize, readModule, salonSuspended} from './repository';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 vi.mock('next/headers', () => ({cookies: async () => jar}));
@@ -111,5 +111,22 @@ describe('response shapes of the Phase 3 screens', () => {
 
   it.each([{}, {rows: null}, [], null])('rejects %j as a list response', async body => {
     await expect(read('TENANT_ADMIN', 'services', body)).resolves.toBeNull();
+  });
+});
+
+describe('suspended salon notice', () => {
+  const reply = (body: unknown, status = 200) => stubBackend({TENANT_ADMIN_SUBSCRIPTIONS_PATH: {body, status}});
+  const rows = (subscription_status: string) => ({rows: [{id: 't', values: {subscription_status}}]});
+
+  it('is true only for a suspended salon', async () => {
+    reply(rows('suspended'));
+    await expect(salonSuspended('t')).resolves.toBe(true);
+    reply(rows('active'));
+    await expect(salonSuspended('t')).resolves.toBe(false);
+  });
+
+  it.each([['an error answer', {}, 500], ['an unexpected shape', {rows: []}, 200]])('shows no banner for %s', async (_label, body, status) => {
+    reply(body, status);
+    await expect(salonSuspended('t')).resolves.toBe(false);
   });
 });
