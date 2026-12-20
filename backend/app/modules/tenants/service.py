@@ -18,7 +18,9 @@ from app.modules.tenants.schemas import NewTenant, TenantChanges
 
 
 def _state(found) -> str:
-    """Same order as the admin status endpoint: rejected, then suspended, then approval."""
+    """Same order as the admin status endpoint: closed, rejected, suspended, then approval."""
+    if getattr(found, "closed_at", None) is not None:
+        return "closed"
     if getattr(found, "rejected_at", None) is not None:
         return "rejected"
     if getattr(found, "subscription_status", None) == "suspended":

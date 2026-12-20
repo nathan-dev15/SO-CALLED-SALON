@@ -38,6 +38,9 @@ export function DeleteAccountPanel({kind}: {kind: AccountKind}) {
           <label>Type {word} to confirm
             <input name="confirmation" autoComplete="off" required pattern={word} className="mt-1 block w-full rounded border p-3" />
           </label>
+          <label>Your password
+            <input name="password" type="password" autoComplete="current-password" required maxLength={128} className="mt-1 block w-full rounded border p-3" />
+          </label>
           <p role="alert">{state.message}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" autoFocus className="min-h-11 rounded border px-4 py-2" onClick={() => dialog.current?.close()}>Keep my account</button>

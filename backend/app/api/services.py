@@ -129,6 +129,13 @@ def get_customer(request: Request) -> CustomerService:
     return services.customer
 
 
+def get_limiter(request: Request) -> RateLimiter:
+    services = get_services(request)
+    if services is None or services.limiter is None:
+        raise AppError(503)
+    return services.limiter
+
+
 def get_caller(request: Request) -> Caller:
     settings: Settings = request.app.state.settings
     return identify(

@@ -10,8 +10,8 @@ import {cookieName, getSession} from '../../lib/session';
 
 export type DeleteState = {status: 'idle' | 'error'; message: string};
 
-/** What the backend accepts: an explicit `confirm: true`, nothing else. */
-const deletionBody = z.strictObject({confirm: z.literal(true)});
+/** What the backend accepts: an explicit `confirm: true` and the password again, nothing else. */
+const deletionBody = z.strictObject({confirm: z.literal(true), password: z.string().min(1).max(128)});
 
 /** The word a person types to confirm. Compared here as well as in the dialog, so the dialog is not the only guard. */
 const CONFIRM_WORD = 'DELETE';
@@ -26,6 +26,8 @@ const error = (message: string): DeleteState => ({status: 'error', message});
 
 export async function deleteOwnAccount(_previous: DeleteState, form: FormData): Promise<DeleteState> {
   if (!(form instanceof FormData) || form.get('confirmation') !== CONFIRM_WORD) return error(`Type ${CONFIRM_WORD} to confirm.`);
+  const password = form.get('password');
+  if (typeof password !== 'string' || password === '') return error('Enter your password to confirm.');
   const jar = await cookies();
   const token = jar.get(cookieName)?.value;
   const session = token ? await getSession() : null;
@@ -35,13 +37,14 @@ export async function deleteOwnAccount(_previous: DeleteState, form: FormData): 
     const response = await backend(endpoints[session.role], {
       method: 'DELETE',
       headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
-      body: JSON.stringify(deletionBody.parse({confirm: true})),
+      body: JSON.stringify(deletionBody.parse({confirm: true, password})),
     });
     if (response.status === 204) {
       // The backend has ended every session of this account; the cookie only remains in the browser.
       jar.delete(cookieName);
     } else if (response.status === 401) return error('Your session has ended. Sign in again.');
-    else if (response.status === 403) return error('You do not have permission to close this account.');
+    else if (response.status === 403) return error('The password is not correct, or you do not have permission to close this account.');
+    else if (response.status === 409) return error('Close your salon or leave it as a stylist before deleting this account.');
     else if (response.status === 429) return error('Too many requests. Wait a moment and try again.');
     else return error('The account could not be closed. Nothing was changed. Try again.');
   } catch {

@@ -45,6 +45,9 @@ describe('account deletion panel', () => {
     expect(deleteOwnAccount).not.toHaveBeenCalled(); // required + pattern block an empty form
     await userEvent.type(field, 'DELETE');
     await userEvent.click(screen.getByRole('button', {name: 'Close my account'}));
+    expect(deleteOwnAccount).not.toHaveBeenCalled(); // the password is required too
+    await userEvent.type(screen.getByLabelText('Your password'), 'correct horse battery');
+    await userEvent.click(screen.getByRole('button', {name: 'Close my account'}));
     expect(deleteOwnAccount).toHaveBeenCalledOnce();
     expect(await screen.findByText('Service unavailable. Nothing was changed.')).toBeInTheDocument();
   });

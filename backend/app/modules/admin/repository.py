@@ -119,7 +119,8 @@ def change_settings(session: Session, **values) -> Settings | None:
 def tenant_state(session: Session, tenant_id: UUID) -> Row | None:
     return session.execute(
         select(
-            Tenant.approved_at, Tenant.rejected_at, Tenant.subscription_status, Tenant.plan_id
+            Tenant.approved_at, Tenant.rejected_at, Tenant.closed_at, Tenant.subscription_status,
+            Tenant.plan_id
         ).where(Tenant.id == tenant_id)
     ).first()
 

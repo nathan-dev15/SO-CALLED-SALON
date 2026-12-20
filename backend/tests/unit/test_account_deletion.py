@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api.access import current_principal
 from app.api.scope import caller_database
+from app.api.services import get_limiter
 from app.core.errors import AppError
 from app.core.permissions import Role
 from app.modules.account import repository
@@ -17,7 +18,10 @@ from app.modules.identity import actor as actor_module
 from tests.unit.fakes import actor
 
 URL = "/api/v1/account"
-CONFIRM = {"confirm": True}
+PASSWORD = "correct horse battery"
+CONFIRM = {"confirm": True, "password": PASSWORD}
+# What every deletion does first: count the attempt, check the password, give the attempt back.
+PRE = ["limit:count", "role:AUTH", "password_hash", "verify", "limit:give_back"]
 
 
 def delete(client, body=CONFIRM):
@@ -44,7 +48,32 @@ def steps(monkeypatch):
     calls: list = []
     audit: list = []
     notices: list = []
-    state = {"anonymised": True, "cancelled": 2, "released": 1, "closed": []}
+    state = {"anonymised": True, "cancelled": 2, "released": 1, "closed": [], "staff": False}
+
+    class Limiter:
+        def count(self, checks):
+            calls.append("limit:count")
+            limiter.checks.extend(checks)
+            return ["counted"]
+
+        def give_back(self, counted):
+            calls.append("limit:give_back")
+
+    limiter = Limiter()
+    limiter.checks = []
+    monkeypatch.setattr(
+        repository, "password_hash", lambda s, user_id: calls.append("password_hash") or "stored"
+    )
+    monkeypatch.setattr(
+        account_service,
+        "verify_password",
+        lambda password, stored: calls.append("verify") or password == PASSWORD,
+    )
+    monkeypatch.setattr(
+        repository,
+        "has_active_membership",
+        lambda s, user_id: calls.append("membership_check") or state["staff"],
+    )
 
     monkeypatch.setattr(actor_module, "record_event", lambda session, **event: audit.append(event))
     monkeypatch.setattr(
@@ -96,7 +125,9 @@ def steps(monkeypatch):
         account_service.identity, "revoke_all_sessions", lambda s, user_id: calls.append("sessions")
     )
     return type(
-        "Steps", (), {"calls": calls, "audit": audit, "state": state, "notices": notices}
+        "Steps",
+        (),
+        {"calls": calls, "audit": audit, "state": state, "notices": notices, "limiter": limiter},
     )
 
 
@@ -106,6 +137,7 @@ def signed_in(app, steps):
         who = actor(role)
         app.dependency_overrides[current_principal] = lambda: who.principal
         app.dependency_overrides[caller_database] = lambda: who.db
+        app.dependency_overrides[get_limiter] = lambda: steps.limiter
         client = TestClient(app)
         client.who = who
         return client
@@ -138,7 +170,8 @@ def test_the_old_cancel_only_route_is_gone(signed_in):
 @pytest.mark.parametrize(
     "body",
     [None, {}, {"confirm": False}, {"confirm": "yes"}, {"confirm": None},
-     {"confirm": True, "user_id": "someone-else"}],
+     {"confirm": True, "user_id": "someone-else"}, {"confirm": True},
+     {"confirm": True, "password": ""}],
 )
 def test_without_an_explicit_confirmation_nothing_happens(signed_in, steps, body):
     client = signed_in()
@@ -159,7 +192,11 @@ def test_it_cancels_and_releases_before_it_anonymises_and_signs_out_everywhere(
     assert r.status_code == 204
     assert r.content == b""
     assert steps.calls == [
+        *PRE,
         "lock:account",
+        "role:AUTH",
+        "membership_check",
+        "role:CUSTOMER",
         "cancel",
         "release",
         "scope:None",
@@ -169,7 +206,7 @@ def test_it_cancels_and_releases_before_it_anonymises_and_signs_out_everywhere(
         "tokens",
         "sessions",
     ]
-    assert client.who.db.committed == 1
+    assert client.who.db.committed == 2  # the password read, then the deletion
 
 
 def test_the_audit_row_names_the_person_by_id_and_counts_only(signed_in, steps):
@@ -186,7 +223,7 @@ def test_the_audit_row_names_the_person_by_id_and_counts_only(signed_in, steps):
 
 def test_it_takes_the_account_from_the_session_and_never_from_the_request(signed_in, steps):
     # Only `confirm` is accepted, so there is no id to swap for another customer's.
-    assert delete(signed_in(), {"confirm": True, "id": "x"}).status_code == 422
+    assert delete(signed_in(), CONFIRM | {"id": "x"}).status_code == 422
     assert steps.calls == []
 
 
@@ -197,7 +234,7 @@ def test_an_already_anonymised_account_is_a_404_and_rolls_everything_back(signed
     steps.state["anonymised"] = False
     client = signed_in()
     assert delete(client).status_code == 404
-    assert client.who.db.committed == 0
+    assert client.who.db.committed == 1  # only the password read
     assert client.who.db.rolled_back == 1
 
 
@@ -253,6 +290,7 @@ def test_closing_a_salon_empties_it_then_tells_customers_then_anonymises(signed_
     r = client.request("DELETE", OWNER_URL, json=CONFIRM)
     assert r.status_code == 204
     assert steps.calls == [
+        *PRE,
         "lock:account",
         "lock:catalog",
         "close_salon",
@@ -264,7 +302,7 @@ def test_closing_a_salon_empties_it_then_tells_customers_then_anonymises(signed_
         "tokens",
         "sessions",
     ]
-    assert client.who.db.committed == 1
+    assert client.who.db.committed == 2  # the password read, then the deletion
 
 
 def test_closing_a_salon_is_audited_for_the_salon_and_the_person(signed_in, steps):
@@ -306,6 +344,7 @@ def test_a_stylist_leaving_switches_to_the_salon_role_only_to_write_the_notices(
     r = client.request("DELETE", STYLIST_URL, json=CONFIRM)
     assert r.status_code == 204
     assert steps.calls == [
+        *PRE,
         "lock:account",
         "lock:catalog",
         "leave",
@@ -333,7 +372,7 @@ def test_staff_deletion_is_all_or_nothing(signed_in, steps, url, role):
     steps.state["anonymised"] = False
     client = signed_in(role)
     assert client.request("DELETE", url, json=CONFIRM).status_code == 404
-    assert client.who.db.committed == 0
+    assert client.who.db.committed == 1  # only the password read
     assert client.who.db.rolled_back == 1
 
 
@@ -345,5 +384,61 @@ def test_a_database_refusal_to_close_the_salon_changes_nothing(signed_in, steps,
     client = signed_in(Role.TENANT_ADMIN)
     assert client.request("DELETE", OWNER_URL, json=CONFIRM).status_code == 403
     assert "anonymise" not in steps.calls
+    assert steps.audit == []
+    assert client.who.db.rolled_back == 1
+
+
+# -- the password, and people who still work at a salon -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "role"),
+    [(URL, Role.CUSTOMER), (OWNER_URL, Role.TENANT_ADMIN), (STYLIST_URL, Role.STYLIST)],
+)
+def test_a_wrong_password_changes_nothing_and_keeps_the_attempt_counted(
+    signed_in, steps, url, role
+):
+    client = signed_in(role)
+    r = client.request("DELETE", url, json={"confirm": True, "password": "not it"})
+    assert r.status_code == 403
+    assert steps.calls == ["limit:count", "role:AUTH", "password_hash", "verify"]
+    assert steps.audit == []
+    assert client.who.db.committed == 1  # only the read of the stored hash
+
+
+@pytest.mark.parametrize(
+    ("url", "role"),
+    [(URL, Role.CUSTOMER), (OWNER_URL, Role.TENANT_ADMIN), (STYLIST_URL, Role.STYLIST)],
+)
+def test_guesses_are_limited_per_account_before_the_password_is_checked(
+    signed_in, steps, monkeypatch, url, role
+):
+    def full(checks):
+        steps.calls.append("limit:count")
+        raise AppError(429)
+
+    monkeypatch.setattr(steps.limiter, "count", full)
+    client = signed_in(role)
+    assert client.request("DELETE", url, json=CONFIRM).status_code == 429
+    assert steps.calls == ["limit:count"]
+
+
+def test_the_limit_is_keyed_by_the_signed_in_person_only(signed_in, steps):
+    client = signed_in()
+    delete(client)
+    [(limit, key)] = steps.limiter.checks
+    assert limit.name == "account.closure"
+    assert key == str(client.who.principal.user_id)
+
+
+def test_someone_who_still_staffs_a_salon_cannot_delete_through_the_customer_route(
+    signed_in, steps
+):
+    steps.state["staff"] = True
+    client = signed_in()
+    r = delete(client)
+    assert r.status_code == 409
+    assert "close your salon" in r.json()["error"]["message"].lower()
+    assert "cancel" not in steps.calls and "anonymise" not in steps.calls
     assert steps.audit == []
     assert client.who.db.rolled_back == 1

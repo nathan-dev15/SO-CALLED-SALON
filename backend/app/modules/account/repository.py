@@ -9,12 +9,32 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import delete, func, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.db.models.identity import Credential, OneTimeToken, User, UserStatus
+from app.db.models.salon import Membership, MembershipStatus
 
 PLACEHOLDER_NAME = "Deleted account"
+
+
+def password_hash(session: Session, user_id: UUID) -> str | None:
+    """As `salon_auth`, which sign-in already uses to read it."""
+    return session.execute(
+        select(Credential.password_hash).where(Credential.user_id == user_id)
+    ).scalar_one_or_none()
+
+
+def has_active_membership(session: Session, user_id: UUID) -> bool:
+    """As `salon_auth`: it sees active memberships, which are the ones that matter here."""
+    return (
+        session.execute(
+            select(Membership.id).where(
+                Membership.user_id == user_id, Membership.status == MembershipStatus.ACTIVE
+            )
+        ).first()
+        is not None
+    )
 
 
 def anonymise_user(session: Session, user_id: UUID) -> bool:

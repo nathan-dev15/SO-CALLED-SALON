@@ -10,6 +10,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import (
+    CheckConstraint,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -79,6 +80,10 @@ class Tenant(Base):
     __tablename__ = "tenants"
     __table_args__ = (
         Index("tenants_plan_id_idx", "plan_id"),
+        CheckConstraint(
+            "closed_at IS NULL OR subscription_status = 'suspended'",
+            name="tenants_closed_stays_suspended",
+        ),
         {"schema": "salon"},
     )
 
@@ -89,6 +94,7 @@ class Tenant(Base):
     description: Mapped[str] = mapped_column(server_default=text("''"))
     approved_at: Mapped[datetime | None]
     rejected_at: Mapped[datetime | None]
+    closed_at: Mapped[datetime | None]  # set when the owner closes the salon; never reopened
     plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("platform.plans.id"))
     subscription_status: Mapped[str] = mapped_column(server_default=text("'trial'"))
     created_at: Mapped[datetime] = created_at()

@@ -11,8 +11,9 @@ from app.api.access import current_principal
 from app.api.scope import caller_database
 from app.core.permissions import Role
 from app.modules.billing import repository as billing_repo
+from app.modules.billing import service as billing_service
 from app.modules.identity import actor as actor_module
-from tests.unit.fakes import actor
+from tests.unit.fakes import actor, switching
 
 ADMIN = "/api/v1/admin"
 PARTNER = "/api/v1/partner"
@@ -69,19 +70,24 @@ def plans(monkeypatch):
 
 @pytest.fixture
 def subscriptions(monkeypatch, plans):
-    """In-memory tenant-subscription store."""
-    tenants: dict = {}
+    """In-memory tenant-subscription store; `.locks` lists the advisory locks taken."""
+
+    class Store(dict):
+        locks: list
+
+    tenants = Store()
 
     def _list(session):
         return list(tenants.values())
 
     def _assign(session, tenant_id, plan_id):
         t = tenants.get(tenant_id)
-        if t is None:
-            return None
+        if t is None or t.subscription_status == "suspended" or getattr(t, "rejected", False):
+            return None  # the real query refuses a salon that cannot trade
         plan = plans.get(plan_id)
         t.plan_id = plan_id
-        t.subscription_status = "active"
+        if t.subscription_status == "trial":
+            t.subscription_status = "active"
         t.plan_name = plan.name if plan else ""
         return t
 
@@ -90,6 +96,10 @@ def subscriptions(monkeypatch, plans):
 
     monkeypatch.setattr(billing_repo, "list_subscriptions", _list)
     monkeypatch.setattr(billing_repo, "assign_plan", _assign)
+    monkeypatch.setattr(
+        billing_repo, "tenant_exists", lambda session, tenant_id: tenant_id in tenants
+    )
+    locks = switching(monkeypatch, billing_service)
     monkeypatch.setattr(billing_repo, "tenant_subscription", _owner_sub)
 
     # seed a tenant that the owner role test can use
@@ -103,6 +113,7 @@ def subscriptions(monkeypatch, plans):
         billing_interval="monthly",
         price=Decimal("0"),
     )
+    tenants.locks = locks
     return tenants, tid
 
 
@@ -257,6 +268,43 @@ def test_assign_subscription(signed_in, subscriptions, plans):
     row = r.json()["rows"][0]
     assert row["values"]["subscription_status"] == "active"
     assert row["values"]["plan_name"] == "Starter"
+
+
+def _assign_to(client, tid, pid):
+    return client.post(
+        f"{ADMIN}/subscriptions", json={"values": {"tenant_id": str(tid), "plan_id": str(pid)}}
+    )
+
+
+def test_assigning_a_plan_locks_the_salon_like_a_status_change(signed_in, subscriptions, plans):
+    tenants, tid = subscriptions
+    pid = uuid4()
+    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    assert _assign_to(signed_in(), tid, pid).status_code == 200
+    assert tenants.locks == [("catalog", tid)]
+
+
+@pytest.mark.parametrize("blocked", [{"subscription_status": "suspended"}, {"rejected": True}])
+def test_a_suspended_closed_or_rejected_salon_is_not_given_a_plan(
+    signed_in, subscriptions, plans, blocked
+):
+    tenants, tid = subscriptions
+    vars(tenants[tid]).update(blocked)
+    pid = uuid4()
+    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    r = _assign_to(signed_in(), tid, pid)
+    assert r.status_code == 409
+    assert tenants[tid].plan_id is None
+
+
+def test_changing_the_plan_of_an_active_salon_keeps_it_active(signed_in, subscriptions, plans):
+    tenants, tid = subscriptions
+    tenants[tid].subscription_status = "active"
+    pid = uuid4()
+    plans[pid] = Found(id=pid, name="Pro", price=Decimal("59"), billing_interval="monthly")
+    r = _assign_to(signed_in(), tid, pid)
+    assert r.status_code == 200
+    assert r.json()["rows"][0]["values"]["subscription_status"] == "active"
 
 
 def test_assign_subscription_plan_not_found(signed_in, subscriptions):

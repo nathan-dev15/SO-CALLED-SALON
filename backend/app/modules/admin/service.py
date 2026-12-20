@@ -114,6 +114,9 @@ def update_settings(actor: Actor, changes: dict) -> ModuleData:
 
 
 def _state(found) -> str:
+    # A closed salon has no way back: it is in no transition below.
+    if getattr(found, "closed_at", None) is not None:
+        return "closed"
     if found.rejected_at is not None:
         return "rejected"
     if found.subscription_status == "suspended":
