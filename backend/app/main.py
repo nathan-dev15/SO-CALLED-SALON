@@ -14,6 +14,8 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.modules.availability import router as availability_router
+from app.modules.billing.router import admin_router as billing_admin_router
+from app.modules.billing.router import partner_router as billing_partner_router
 from app.modules.booking import router as booking_router
 from app.modules.booking.dashboard_router import (
     admin_dashboard_router,
@@ -73,6 +75,8 @@ def create_app(
     app.include_router(owner_dashboard_router)
     app.include_router(stylist_dashboard_router)
     app.include_router(admin_dashboard_router)
+    app.include_router(billing_admin_router)
+    app.include_router(billing_partner_router)
     for module in (
         salons_router,
         catalog_router,

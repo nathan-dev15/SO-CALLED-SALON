@@ -1,0 +1,307 @@
+"""Plans and subscriptions routes — validation, access guards, and response shapes."""
+
+from decimal import Decimal
+from types import SimpleNamespace as Found
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.access import current_principal
+from app.api.scope import caller_database
+from app.core.permissions import Role
+from app.modules.billing import repository as billing_repo
+from app.modules.identity import actor as actor_module
+from tests.unit.fakes import actor
+
+ADMIN = "/api/v1/admin"
+PARTNER = "/api/v1/partner"
+
+
+@pytest.fixture
+def signed_in(app, monkeypatch):
+    monkeypatch.setattr(
+        actor_module, "record_event", lambda session, **event: None
+    )
+
+    def sign_in(role=Role.SUPER_ADMIN):
+        who = actor(role)
+        app.dependency_overrides[current_principal] = lambda: who.principal
+        app.dependency_overrides[caller_database] = lambda: who.db
+        client = TestClient(app)
+        client.who = who
+        return client
+
+    return sign_in
+
+
+@pytest.fixture
+def plans(monkeypatch):
+    """In-memory plan store."""
+    store: dict = {}
+
+    def _list(session):
+        return list(store.values())
+
+    def _add(session, *, name, price, billing_interval):
+        pid = uuid4()
+        store[pid] = Found(
+            id=pid, name=name, price=price, billing_interval=billing_interval
+        )
+        return pid
+
+    def _get(session, plan_id):
+        return store.get(plan_id)
+
+    def _update(session, plan_id, **values):
+        p = store.get(plan_id)
+        if p is None:
+            return None
+        vars(p).update(values)
+        return p
+
+    monkeypatch.setattr(billing_repo, "list_plans", _list)
+    monkeypatch.setattr(billing_repo, "add_plan", _add)
+    monkeypatch.setattr(billing_repo, "get_plan", _get)
+    monkeypatch.setattr(billing_repo, "update_plan", _update)
+    return store
+
+
+@pytest.fixture
+def subscriptions(monkeypatch, plans):
+    """In-memory tenant-subscription store."""
+    tenants: dict = {}
+
+    def _list(session):
+        return list(tenants.values())
+
+    def _assign(session, tenant_id, plan_id):
+        t = tenants.get(tenant_id)
+        if t is None:
+            return None
+        plan = plans.get(plan_id)
+        t.plan_id = plan_id
+        t.subscription_status = "active"
+        t.plan_name = plan.name if plan else ""
+        return t
+
+    def _owner_sub(session, tenant_id):
+        return tenants.get(tenant_id)
+
+    monkeypatch.setattr(billing_repo, "list_subscriptions", _list)
+    monkeypatch.setattr(billing_repo, "assign_plan", _assign)
+    monkeypatch.setattr(billing_repo, "tenant_subscription", _owner_sub)
+
+    # seed a tenant that the owner role test can use
+    tid = uuid4()
+    tenants[tid] = Found(
+        id=tid,
+        tenant_name="Happy Cuts",
+        plan_name="",
+        plan_id=None,
+        subscription_status="trial",
+        billing_interval="monthly",
+        price=Decimal("0"),
+    )
+    return tenants, tid
+
+
+# ── GET /admin/plans ───────────────────────────────────────────────────────
+
+
+def test_list_plans_empty(signed_in, plans):
+    client = signed_in()
+    r = client.get(f"{ADMIN}/plans")
+    assert r.status_code == 200
+    assert r.json() == {"rows": []}
+
+
+def test_list_plans_returns_rows(signed_in, plans):
+    plans[uuid4()] = Found(
+        id=uuid4(), name="Starter", price=Decimal("29.99"), billing_interval="monthly"
+    )
+    client = signed_in()
+    r = client.get(f"{ADMIN}/plans")
+    assert r.status_code == 200
+    rows = r.json()["rows"]
+    assert len(rows) == 1
+    assert rows[0]["values"]["name"] == "Starter"
+    assert rows[0]["values"]["billing_interval"] == "monthly"
+
+
+def test_list_plans_requires_auth(app):
+    r = TestClient(app).get(f"{ADMIN}/plans")
+    assert r.status_code == 401
+
+
+def test_list_plans_forbids_owner(signed_in, plans):
+    client = signed_in(Role.TENANT_ADMIN)
+    r = client.get(f"{ADMIN}/plans")
+    assert r.status_code == 403
+
+
+# ── POST /admin/plans ──────────────────────────────────────────────────────
+
+
+def test_create_plan(signed_in, plans):
+    client = signed_in()
+    r = client.post(
+        f"{ADMIN}/plans",
+        json={"values": {"name": "Pro", "price": "49.99", "billing_interval": "monthly"}},
+    )
+    assert r.status_code == 201
+    assert "id" in r.json()
+    assert len(plans) == 1
+
+
+def test_create_plan_missing_name(signed_in, plans):
+    client = signed_in()
+    r = client.post(
+        f"{ADMIN}/plans", json={"values": {"price": "10.00", "billing_interval": "monthly"}}
+    )
+    assert r.status_code == 422
+
+
+def test_create_plan_requires_auth(app):
+    r = TestClient(app).post(
+        f"{ADMIN}/plans",
+        json={"values": {"name": "X", "price": "9.99", "billing_interval": "monthly"}},
+    )
+    assert r.status_code == 401
+
+
+def test_create_plan_forbids_stylist(signed_in, plans):
+    client = signed_in(Role.STYLIST)
+    r = client.post(
+        f"{ADMIN}/plans",
+        json={"values": {"name": "X", "price": "9.99", "billing_interval": "monthly"}},
+    )
+    assert r.status_code == 403
+
+
+# ── PATCH /admin/plans ─────────────────────────────────────────────────────
+
+
+def test_patch_plan_name(signed_in, plans):
+    pid = uuid4()
+    plans[pid] = Found(id=pid, name="Old", price=Decimal("5"), billing_interval="monthly")
+    client = signed_in()
+    r = client.patch(
+        f"{ADMIN}/plans", json={"id": str(pid), "values": {"name": "New"}}
+    )
+    assert r.status_code == 200
+    assert r.json()["rows"][0]["values"]["name"] == "New"
+
+
+def test_patch_plan_not_found(signed_in, plans):
+    client = signed_in()
+    r = client.patch(
+        f"{ADMIN}/plans",
+        json={"id": str(uuid4()), "values": {"name": "X"}},
+    )
+    assert r.status_code == 404
+
+
+def test_patch_plan_requires_auth(app):
+    r = TestClient(app).patch(
+        f"{ADMIN}/plans", json={"id": str(uuid4()), "values": {"name": "Y"}}
+    )
+    assert r.status_code == 401
+
+
+# ── GET /admin/subscriptions ───────────────────────────────────────────────
+
+
+def test_list_subscriptions_empty(signed_in, subscriptions):
+    tenants, _ = subscriptions
+    tenants.clear()
+    client = signed_in()
+    r = client.get(f"{ADMIN}/subscriptions")
+    assert r.status_code == 200
+    assert r.json()["rows"] == []
+
+
+def test_list_subscriptions_returns_rows(signed_in, subscriptions):
+    client = signed_in()
+    r = client.get(f"{ADMIN}/subscriptions")
+    assert r.status_code == 200
+    rows = r.json()["rows"]
+    assert len(rows) == 1
+    assert rows[0]["values"]["tenant_name"] == "Happy Cuts"
+
+
+def test_list_subscriptions_requires_auth(app):
+    r = TestClient(app).get(f"{ADMIN}/subscriptions")
+    assert r.status_code == 401
+
+
+def test_list_subscriptions_forbids_stylist(signed_in, subscriptions):
+    client = signed_in(Role.STYLIST)
+    r = client.get(f"{ADMIN}/subscriptions")
+    assert r.status_code == 403
+
+
+# ── POST /admin/subscriptions ──────────────────────────────────────────────
+
+
+def test_assign_subscription(signed_in, subscriptions, plans):
+    tenants, tid = subscriptions
+    pid = uuid4()
+    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    client = signed_in()
+    r = client.post(
+        f"{ADMIN}/subscriptions",
+        json={"values": {"tenant_id": str(tid), "plan_id": str(pid)}},
+    )
+    assert r.status_code == 200
+    row = r.json()["rows"][0]
+    assert row["values"]["subscription_status"] == "active"
+    assert row["values"]["plan_name"] == "Starter"
+
+
+def test_assign_subscription_plan_not_found(signed_in, subscriptions):
+    _, tid = subscriptions
+    client = signed_in()
+    r = client.post(
+        f"{ADMIN}/subscriptions",
+        json={"values": {"tenant_id": str(tid), "plan_id": str(uuid4())}},
+    )
+    assert r.status_code == 404
+
+
+def test_assign_subscription_requires_auth(app):
+    r = TestClient(app).post(
+        f"{ADMIN}/subscriptions",
+        json={"values": {"tenant_id": str(uuid4()), "plan_id": str(uuid4())}},
+    )
+    assert r.status_code == 401
+
+
+# ── GET /partner/subscriptions ─────────────────────────────────────────────
+
+
+def test_owner_subscription_trial(app, monkeypatch, subscriptions):
+    tenants, tid = subscriptions
+    monkeypatch.setattr(actor_module, "record_event", lambda session, **event: None)
+
+    who = actor(Role.TENANT_ADMIN)
+    object.__setattr__(who.principal, "tenant_id", tid)
+    app.dependency_overrides[current_principal] = lambda: who.principal
+    app.dependency_overrides[caller_database] = lambda: who.db
+    client = TestClient(app)
+
+    r = client.get(f"{PARTNER}/subscriptions")
+    assert r.status_code == 200
+    row = r.json()["rows"][0]
+    assert row["values"]["subscription_status"] == "trial"
+
+
+def test_owner_subscription_requires_auth(app):
+    r = TestClient(app).get(f"{PARTNER}/subscriptions")
+    assert r.status_code == 401
+
+
+def test_owner_subscription_forbids_admin(signed_in, subscriptions):
+    client = signed_in(Role.SUPER_ADMIN)
+    r = client.get(f"{PARTNER}/subscriptions")
+    assert r.status_code == 403
