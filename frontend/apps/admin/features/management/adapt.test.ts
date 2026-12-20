@@ -48,3 +48,24 @@ describe('adaptAdminResponse', () => {
     });
   });
 });
+
+describe('reports slug', () => {
+  const day = (revenue: string, bookings: number, new_salons: number) => ({id: 'd', values: {period: '2026-12-01', revenue, bookings, new_salons}});
+
+  it('adds 30 day totals as metrics and keeps the rows', () => {
+    const raw = {rows: [day('100.50', 2, 1), day('50.25', 3, 0)]};
+    const result = adaptAdminResponse('reports', raw) as {rows: unknown[]; metrics: {label: string; value: string | number}[]};
+    expect(result.rows).toBe(raw.rows);
+    expect(result.metrics).toEqual([
+      {label: 'Revenue (30 days)', value: '150.75'},
+      {label: 'Bookings (30 days)', value: 5},
+      {label: 'New salons (30 days)', value: 1},
+    ]);
+  });
+
+  it('returns an empty report as zero totals and passes a non-object through', () => {
+    const empty = adaptAdminResponse('reports', {rows: []}) as {metrics: {value: unknown}[]};
+    expect(empty.metrics.map((m) => m.value)).toEqual(['0.00', 0, 0]);
+    expect(adaptAdminResponse('reports', null)).toBeNull();
+  });
+});
