@@ -122,7 +122,8 @@ _ADMIN_DASHBOARD_SQL = text(
     """
     WITH salon_stats AS (
         SELECT
-            COUNT(*) FILTER (WHERE approved_at IS NULL)                       AS pending,
+            COUNT(*) FILTER (WHERE approved_at IS NULL
+                               AND rejected_at IS NULL)                       AS pending,
             COUNT(*) FILTER (WHERE approved_at IS NOT NULL
                                AND subscription_status IN ('trial','active')) AS active,
             COUNT(*) FILTER (WHERE subscription_status = 'suspended')         AS suspended

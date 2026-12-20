@@ -32,8 +32,8 @@ def test_stylist_permissions():
 def test_super_admin_permissions():
     assert ROLE_PERMISSIONS[Role.SUPER_ADMIN] == expected(
         "super_admin",
-        ["dashboard", "users", "audit", "reports", "settings"],
-        ["tenants", "plans", "subscriptions", "categories"],
+        ["dashboard", "users", "audit", "reports"],
+        ["tenants", "plans", "subscriptions", "categories", "settings"],
     )
 
 

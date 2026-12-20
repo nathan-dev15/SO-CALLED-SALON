@@ -60,7 +60,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
                 "reports",
                 "settings",
             ),
-            write=("tenants", "plans", "subscriptions", "categories"),
+            write=("tenants", "plans", "subscriptions", "categories", "settings"),
         ),
     }
 )
