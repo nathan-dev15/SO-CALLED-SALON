@@ -108,6 +108,26 @@ export async function setApproval(id: string, approve: boolean, _previous: Salon
   });
 }
 
+const statusInput = z.enum(['active', 'rejected', 'suspended']);
+export type SalonStatus = z.infer<typeof statusInput>;
+const statusMessages: Record<SalonStatus, string> = {active: 'Salon is active.', rejected: 'Salon rejected.', suspended: 'Salon suspended.'};
+
+// PATCH /api/v1/admin/tenants/{id}/status. The backend allows pending to active or rejected, active to
+// suspended and suspended to active; anything else is a 422, shown as a state change that is not allowed.
+export async function changeStatus(id: string, status: SalonStatus, _previous: SalonResult): Promise<SalonResult> {
+  const token = await writerToken();
+  const parsed = statusInput.safeParse(status);
+  if (!salonId.safeParse(id).success || !parsed.success) return failed('Invalid request.');
+  return write(token, {
+    method: 'PATCH',
+    body: {status: parsed.data},
+    suffix: `/${id}/status`,
+    saved: statusMessages[parsed.data],
+    conflict: 'The salon changed in the meantime. Reload the page.',
+    refused: 'This salon cannot move to that status from its current one. Reload the page.',
+  });
+}
+
 export async function resendInvitation(id: string, _previous: SalonResult): Promise<SalonResult> {
   const token = await writerToken();
   if (!salonId.safeParse(id).success) return failed('Invalid request.');

@@ -1,6 +1,6 @@
 'use client';
 import {startTransition, useActionState, useEffect, useRef, useState, type FormEvent} from 'react';
-import {changeOwnerEmail, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
+import {changeOwnerEmail, changeStatus, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult, type SalonStatus} from './actions';
 
 type SalonRow = {id: string; values: Record<string, string | number | boolean | null>};
 
@@ -14,7 +14,7 @@ const emailField = ['owner_email', 'Owner email', 'email'] as const;
 const createFields = [editFields[0], ['owner_name', 'Owner name', 'text'], emailField, editFields[1], editFields[2]] as const;
 
 const value = (row: SalonRow, key: string) => String(row.values[key] ?? '');
-const approvalLabels: Record<string, string> = {approved: 'Approved', pending: 'Waiting for approval'};
+const approvalLabels: Record<string, string> = {approved: 'Approved', pending: 'Waiting for approval', suspended: 'Suspended', rejected: 'Rejected'};
 const ownerLabels: Record<string, string> = {invited: 'Invited, not yet accepted', active: 'Active'};
 
 export function Salons({rows, canWrite}: {rows: SalonRow[]; canWrite: boolean}) {
@@ -49,9 +49,7 @@ function Salon({row, canWrite}: {row: SalonRow; canWrite: boolean}) {
       </dl>
       {canWrite && (
         <>
-          {(status === 'pending' || status === 'approved') && (
-            <Approval id={row.id} name={value(row, 'name')} approved={status === 'approved'} />
-          )}
+          <StatusActions id={row.id} name={value(row, 'name')} status={status} />
           {owner === 'invited' && <SalonButton action={resendInvitation.bind(null, row.id)} label="Resend invitation" />}
           <details>
             <summary className="cursor-pointer underline">Edit details</summary>
@@ -83,48 +81,67 @@ function SalonButton({action, label}: {action: (previous: SalonResult) => Promis
   );
 }
 
-/**
- * One component for both directions, so the reply stays on screen when the salon changes state. Withdrawing
- * hides the salon from the public, so it takes a second, explicit click.
- */
-function Approval({id, name, approved}: {id: string; name: string; approved: boolean}) {
-  const [result, submit, pending] = useActionState(setApproval.bind(null, id, !approved), initial);
-  const [confirming, setConfirming] = useState(false);
-  const withdrawButton = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
+type Intent = SalonStatus | 'withdraw';
+const buttonLabels: Record<Intent, string> = {active: 'Approve', rejected: 'Reject', suspended: 'Suspend', withdraw: 'Withdraw approval'};
+const questions: Partial<Record<Intent, string>> = {
+  rejected: 'The owner will not be able to use it.',
+  suspended: 'It disappears from the public listing.',
+  withdraw: 'The public will no longer see this salon.',
+};
 
+/**
+ * Every status change of one salon (PATCH /admin/tenants/{id}/status; withdrawing approval still uses the
+ * tenant PATCH), in one component so the reply stays on screen when the salon changes state. Moves that hide
+ * the salon take a second, explicit click.
+ */
+function StatusActions({id, name, status}: {id: string; name: string; status: string}) {
+  const [result, submit, pending] = useActionState(
+    (previous: SalonResult, intent: Intent) => (intent === 'withdraw' ? setApproval(id, false, previous) : changeStatus(id, intent, previous)),
+    initial,
+  );
+  const [confirming, setConfirming] = useState<Intent | null>(null);
+  const openers = useRef<Partial<Record<Intent, HTMLButtonElement | null>>>({});
+  const opened = useRef<Intent | null>(null);
+  const restoreFocus = useRef(false);
   useEffect(() => {
-    if (!confirming && restoreFocus.current) {
+    if (confirming === null && restoreFocus.current) {
       restoreFocus.current = false;
-      withdrawButton.current?.focus();
+      if (opened.current) openers.current[opened.current]?.focus();
     }
   }, [confirming]);
 
-  const cancel = () => {
-    restoreFocus.current = true;
-    setConfirming(false);
+  const run = (intent: Intent) => {
+    setConfirming(null);
+    startTransition(() => submit(intent));
   };
-  // Inside a form action this update is applied together with the reply, so the question stays while waiting.
-  const withdraw = () => {
-    setConfirming(false);
-    submit();
-  };
+  const choices: Intent[] =
+    status === 'pending' ? ['active', 'rejected'] : status === 'approved' ? ['suspended', 'withdraw'] : status === 'suspended' ? ['active'] : [];
+  const label = (intent: Intent) => (status === 'suspended' && intent === 'active' ? 'Reactivate' : buttonLabels[intent]);
   return (
     <div className="grid justify-items-start gap-1">
-      {!approved ? (
-        <form action={submit}>
-          <button disabled={pending} className={button}>{pending ? 'Working…' : 'Approve'}</button>
-        </form>
-      ) : confirming ? (
-        <form action={withdraw} aria-label={`Confirm withdrawal for ${name}`} className="grid gap-2 rounded-xl border p-3">
-          <p>Withdraw approval of {name}? The public will no longer see this salon.</p>
+      {confirming ? (
+        <form action={() => run(confirming)} aria-label={`Confirm ${label(confirming).toLowerCase()} for ${name}`} className="grid gap-2 rounded-xl border p-3">
+          <p>{label(confirming)} {name}? {questions[confirming]}</p>
           <div className="flex flex-wrap gap-2">
-            <button disabled={pending} className={button}>{pending ? 'Working…' : 'Yes, withdraw'}</button>
-            <button type="button" autoFocus disabled={pending} onClick={cancel} className="rounded border p-2">Cancel</button>
+            <button disabled={pending} className={button}>{pending ? 'Working…' : `Yes, ${confirming === 'withdraw' ? 'withdraw' : label(confirming).toLowerCase()}`}</button>
+            <button type="button" autoFocus disabled={pending} onClick={() => { restoreFocus.current = true; setConfirming(null); }} className="rounded border p-2">Cancel</button>
           </div>
         </form>
       ) : (
-        <button ref={withdrawButton} type="button" disabled={pending} onClick={() => setConfirming(true)} className={button}>Withdraw approval</button>
+        <div className="flex flex-wrap gap-2">
+          {choices.map((intent) => (
+            <button
+              key={intent}
+              ref={(element) => { openers.current[intent] = element; }}
+              type="button"
+              disabled={pending}
+              onClick={() => { if (questions[intent]) { opened.current = intent; setConfirming(intent); } else run(intent); }}
+              className={button}
+            >
+              {pending ? 'Working…' : label(intent)}
+            </button>
+          ))}
+        </div>
       )}
       <p role="status">{result.message}</p>
     </div>
