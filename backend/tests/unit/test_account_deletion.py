@@ -1,5 +1,9 @@
 """`DELETE /api/v1/account`: who may call it, what it needs, and what it does in which order."""
 
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -20,12 +24,27 @@ def delete(client, body=CONFIRM):
     return client.request("DELETE", URL, json=body)
 
 
+def _switch(session, role, calls):
+    session.role = role
+    calls.append(f"role:{role.name}")
+
+
+def _booking(**values):
+    defaults = {
+        "appointment_id": uuid4(), "customer_id": uuid4(), "total": Decimal("450.00"),
+        "starts_at": datetime(2027, 1, 5, 10, 0, tzinfo=UTC),
+        "ends_at": datetime(2027, 1, 5, 10, 30, tzinfo=UTC),
+    }
+    return repository.Cancelled(**defaults | values)
+
+
 @pytest.fixture
 def steps(monkeypatch):
     """Replaces every database effect with a note in `steps.calls`; nothing real runs."""
     calls: list = []
     audit: list = []
-    state = {"anonymised": True, "cancelled": 2, "released": 1}
+    notices: list = []
+    state = {"anonymised": True, "cancelled": 2, "released": 1, "closed": []}
 
     monkeypatch.setattr(actor_module, "record_event", lambda session, **event: audit.append(event))
     monkeypatch.setattr(
@@ -35,7 +54,7 @@ def steps(monkeypatch):
         account_service, "set_scope", lambda s, scope: calls.append(f"scope:{scope.tenant_id}")
     )
     monkeypatch.setattr(
-        account_service, "switch_role", lambda s, role: calls.append(f"role:{role.name}")
+        account_service, "switch_role", lambda s, role: _switch(s, role, calls)
     )
 
     def cancel(session, *, customer_id):
@@ -52,6 +71,20 @@ def steps(monkeypatch):
 
     monkeypatch.setattr(account_service.booking, "cancel_future_bookings_for_user", cancel)
     monkeypatch.setattr(account_service.booking, "release_holds_for_user", release)
+    def closing(name):
+        def run(session):
+            calls.append(name)
+            return state["closed"]
+
+        return run
+
+    def notify(session, **notice):
+        calls.append(f"notify:{session.role.name}")
+        notices.append(notice)
+
+    monkeypatch.setattr(repository, "close_own_salon", closing("close_salon"))
+    monkeypatch.setattr(repository, "leave_as_stylist", closing("leave"))
+    monkeypatch.setattr(account_service.booking, "notify_cancelled_by_salon", notify)
     monkeypatch.setattr(repository, "anonymise_user", anonymise)
     monkeypatch.setattr(
         repository, "delete_credentials", lambda s, user_id: calls.append("credentials")
@@ -62,7 +95,9 @@ def steps(monkeypatch):
     monkeypatch.setattr(
         account_service.identity, "revoke_all_sessions", lambda s, user_id: calls.append("sessions")
     )
-    return type("Steps", (), {"calls": calls, "audit": audit, "state": state})
+    return type(
+        "Steps", (), {"calls": calls, "audit": audit, "state": state, "notices": notices}
+    )
 
 
 @pytest.fixture
@@ -174,4 +209,141 @@ def test_a_failure_while_cancelling_leaves_the_account_alone(signed_in, steps, m
     client = signed_in()
     assert delete(client).status_code == 409
     assert "anonymise" not in steps.calls
+    assert client.who.db.rolled_back == 1
+
+
+# -- owners and stylists --------------------------------------------------------------------
+
+OWNER_URL = "/api/v1/partner/account"
+STYLIST_URL = "/api/v1/stylist/account"
+STAFF = [(OWNER_URL, Role.TENANT_ADMIN), (STYLIST_URL, Role.STYLIST)]
+
+
+@pytest.mark.parametrize("url", [OWNER_URL, STYLIST_URL])
+def test_staff_routes_need_a_session(app, steps, url):
+    assert TestClient(app).request("DELETE", url, json=CONFIRM).status_code == 401
+    assert steps.calls == []
+
+
+@pytest.mark.parametrize(
+    ("url", "refused"),
+    [
+        (OWNER_URL, [Role.CUSTOMER, Role.STYLIST, Role.SUPER_ADMIN]),
+        (STYLIST_URL, [Role.CUSTOMER, Role.TENANT_ADMIN, Role.SUPER_ADMIN]),
+    ],
+)
+def test_each_staff_route_belongs_to_one_role(signed_in, steps, url, refused):
+    for role in refused:
+        r = signed_in(role).request("DELETE", url, json=CONFIRM)
+        assert r.status_code == 403, role
+    assert steps.calls == []
+
+
+@pytest.mark.parametrize("url", [OWNER_URL, STYLIST_URL])
+@pytest.mark.parametrize("body", [{}, {"confirm": False}, {"confirm": True, "tenant_id": "x"}])
+def test_staff_deletion_needs_the_explicit_confirmation(signed_in, steps, url, body):
+    role = Role.TENANT_ADMIN if url == OWNER_URL else Role.STYLIST
+    assert signed_in(role).request("DELETE", url, json=body).status_code == 422
+    assert steps.calls == []
+
+
+def test_closing_a_salon_empties_it_then_tells_customers_then_anonymises(signed_in, steps):
+    steps.state["closed"] = [_booking(), _booking()]
+    client = signed_in(Role.TENANT_ADMIN)
+    r = client.request("DELETE", OWNER_URL, json=CONFIRM)
+    assert r.status_code == 204
+    assert steps.calls == [
+        "lock:account",
+        "lock:catalog",
+        "close_salon",
+        "notify:TENANT",
+        "notify:TENANT",
+        "role:AUTH",
+        "anonymise",
+        "credentials",
+        "tokens",
+        "sessions",
+    ]
+    assert client.who.db.committed == 1
+
+
+def test_closing_a_salon_is_audited_for_the_salon_and_the_person(signed_in, steps):
+    steps.state["closed"] = [_booking()]
+    client = signed_in(Role.TENANT_ADMIN)
+    client.request("DELETE", OWNER_URL, json=CONFIRM)
+    salon = client.who.principal.tenant_id
+    user = client.who.principal.user_id
+    assert [(e["action"], e["entity_type"], e["entity_id"], e["tenant_id"], e["changes"])
+            for e in steps.audit] == [
+        ("tenant.closed", "tenant", salon, salon, {"cancelled_bookings": 1}),
+        ("account.deleted", "user", user, salon, {"cancelled_bookings": 1}),
+    ]
+
+
+def test_every_cancelled_customer_is_told_with_the_booking_details(signed_in, steps):
+    first, second = _booking(), _booking(total=Decimal("900.00"))
+    steps.state["closed"] = [first, second]
+    client = signed_in(Role.TENANT_ADMIN)
+    client.request("DELETE", OWNER_URL, json=CONFIRM)
+    assert steps.notices == [
+        {
+            "tenant_id": client.who.principal.tenant_id,
+            "customer_id": row.customer_id,
+            "appointment_id": row.appointment_id,
+            "starts_at": row.starts_at,
+            "ends_at": row.ends_at,
+            "total": row.total,
+        }
+        for row in (first, second)
+    ]
+
+
+def test_a_stylist_leaving_switches_to_the_salon_role_only_to_write_the_notices(
+    signed_in, steps
+):
+    steps.state["closed"] = [_booking()]
+    client = signed_in(Role.STYLIST)
+    r = client.request("DELETE", STYLIST_URL, json=CONFIRM)
+    assert r.status_code == 204
+    assert steps.calls == [
+        "lock:account",
+        "lock:catalog",
+        "leave",
+        "role:TENANT",
+        "notify:TENANT",
+        "role:AUTH",
+        "anonymise",
+        "credentials",
+        "tokens",
+        "sessions",
+    ]
+    [event] = steps.audit
+    assert (event["action"], event["actor_role"]) == ("account.deleted", "STYLIST")
+    assert event["changes"] == {"cancelled_bookings": 1}
+
+
+@pytest.mark.parametrize(("url", "role"), STAFF)
+def test_staff_deletion_with_nothing_booked_queues_no_email(signed_in, steps, url, role):
+    assert signed_in(role).request("DELETE", url, json=CONFIRM).status_code == 204
+    assert steps.notices == []
+
+
+@pytest.mark.parametrize(("url", "role"), STAFF)
+def test_staff_deletion_is_all_or_nothing(signed_in, steps, url, role):
+    steps.state["anonymised"] = False
+    client = signed_in(role)
+    assert client.request("DELETE", url, json=CONFIRM).status_code == 404
+    assert client.who.db.committed == 0
+    assert client.who.db.rolled_back == 1
+
+
+def test_a_database_refusal_to_close_the_salon_changes_nothing(signed_in, steps, monkeypatch):
+    def refused(session):
+        raise AppError(403)
+
+    monkeypatch.setattr(repository, "close_own_salon", refused)
+    client = signed_in(Role.TENANT_ADMIN)
+    assert client.request("DELETE", OWNER_URL, json=CONFIRM).status_code == 403
+    assert "anonymise" not in steps.calls
+    assert steps.audit == []
     assert client.who.db.rolled_back == 1
