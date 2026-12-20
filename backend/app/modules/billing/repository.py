@@ -1,0 +1,91 @@
+"""SQL for plans and subscriptions (salon_platform role)."""
+
+from collections.abc import Sequence
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import Row, select, update
+from sqlalchemy.orm import Session
+
+from app.db.models.catalogue import Plan
+from app.db.models.salon import Tenant  # noqa: F401 — imported for join
+
+# ── Plans ──────────────────────────────────────────────────────────────────
+
+
+def list_plans(session: Session) -> Sequence[Row]:
+    return session.execute(
+        select(Plan.id, Plan.name, Plan.price, Plan.billing_interval, Plan.active)
+        .where(Plan.active.is_(True))
+        .order_by(Plan.name)
+    ).all()
+
+
+def add_plan(session: Session, *, name: str, price: Decimal, billing_interval: str) -> UUID:
+    plan = Plan(name=name, price=price, billing_interval=billing_interval)
+    session.add(plan)
+    session.flush()
+    return plan.id
+
+
+def get_plan(session: Session, plan_id: UUID) -> Plan | None:
+    return session.get(Plan, plan_id)
+
+
+def update_plan(session: Session, plan_id: UUID, **values) -> Plan | None:
+    plan = session.get(Plan, plan_id)
+    if plan is None:
+        return None
+    for k, v in values.items():
+        setattr(plan, k, v)
+    session.flush()
+    return plan
+
+
+# ── Subscriptions ──────────────────────────────────────────────────────────
+
+
+def list_subscriptions(session: Session) -> Sequence[Row]:
+    return session.execute(
+        select(
+            Tenant.id,
+            Tenant.name.label("tenant_name"),
+            Plan.name.label("plan_name"),
+            Tenant.subscription_status,
+            Tenant.plan_id,
+        )
+        .outerjoin(Plan, Plan.id == Tenant.plan_id)
+        .order_by(Tenant.name)
+    ).all()
+
+
+def assign_plan(
+    session: Session, tenant_id: UUID, plan_id: UUID
+) -> Row | None:
+    result = session.execute(
+        update(Tenant)
+        .where(Tenant.id == tenant_id)
+        .values(plan_id=plan_id, subscription_status="active")
+        .returning(
+            Tenant.id,
+            Tenant.name.label("tenant_name"),
+            Plan.name.label("plan_name"),
+            Tenant.subscription_status,
+            Tenant.plan_id,
+        )
+    ).first()
+    return result
+
+
+def tenant_subscription(session: Session, tenant_id: UUID) -> Row | None:
+    return session.execute(
+        select(
+            Tenant.id,
+            Plan.name.label("plan_name"),
+            Plan.billing_interval,
+            Plan.price,
+            Tenant.subscription_status,
+        )
+        .outerjoin(Plan, Plan.id == Tenant.plan_id)
+        .where(Tenant.id == tenant_id)
+    ).first()
