@@ -1,5 +1,5 @@
 import 'server-only';
-import {cookies} from 'next/headers';import {notFound} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,getSession} from '../../lib/session';import {moduleFor,type Module} from './config';import {adaptOwnerResponse} from './adapt';
+import {cookies} from 'next/headers';import {notFound} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,getSession} from '../../lib/session';import {moduleFor,type Module} from './config';import {adaptOwnerResponse} from './adapt';import {adaptStylistResponse} from './adapt-stylist';
 const row=z.object({id:z.string().min(1),values:z.record(z.string(),z.union([z.string(),z.number(),z.boolean(),z.null()]))});
 const event=z.object({id:z.string(),title:z.string(),start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true}),stylist_id:z.string(),stylist_name:z.string(),status:z.string()});
 const dataSchema=z.object({rows:z.array(row).optional(),metrics:z.array(z.object({label:z.string(),value:z.union([z.string(),z.number()])})).optional(),events:z.array(event).optional(),next_cursor:z.string().nullable().optional()});
@@ -25,7 +25,7 @@ function parseData(mod:Module,slug:string,body:unknown){
   return {...data,rows:data.rows??[],metrics:data.metrics??[],events:data.events??[]};
 }
 export async function authorize(role:string,slug:string,write=false){const mod=moduleFor(role,slug);const token=(await cookies()).get(cookieName)?.value;const session=token?await getSession():null;if(!mod||!token||!session||session.role!==role||(role==='SUPER_ADMIN'&&!session.mfa_verified)||!session.permissions.includes(write?mod.writePermission:mod.permission)||(write&&!mod.editable))notFound();return {mod,token,session};}
-export async function readModule(role:string,slug:string,filters:Record<string,string>={}){const {mod,token}=await authorize(role,slug);try{const response=await backend(mod.endpoint,{method:'GET',headers:{Authorization:`Bearer ${token}`}},filters);if(!response.ok)return null;const raw=await response.json();return parseData(mod,slug,adaptOwnerResponse(slug,raw));}catch{return null;}}
+export async function readModule(role:string,slug:string,filters:Record<string,string>={}){const {mod,token}=await authorize(role,slug);try{const response=await backend(mod.endpoint,{method:'GET',headers:{Authorization:`Bearer ${token}`}},filters);if(!response.ok)return null;const raw=await response.json();const adapted=role==='TENANT_ADMIN'?adaptOwnerResponse(slug,raw):role==='STYLIST'?adaptStylistResponse(slug,raw):raw;return parseData(mod,slug,adapted);}catch{return null;}}
 
 // ---------------------------------------------------------------------------
 // Appointment status update (owner marks completed / no_show)
