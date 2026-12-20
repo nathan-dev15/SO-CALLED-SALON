@@ -15,6 +15,7 @@ const idle: DeleteState = {status: 'idle', message: ''};
 const confirmed = () => {
   const form = new FormData();
   form.set('confirmation', 'DELETE');
+  form.set('password', 'correct horse battery');
   return form;
 };
 // Response.json cannot carry a 204, so the delete answers are built here.
@@ -40,10 +41,10 @@ describe('closing one account', () => {
     ['CUSTOMER', '/ACCOUNT_DELETE_PATH'],
     ['TENANT_ADMIN', '/PARTNER_ACCOUNT_DELETE_PATH'],
     ['STYLIST', '/STYLIST_ACCOUNT_DELETE_PATH'],
-  ])('sends {"confirm": true} to the %s endpoint, clears the cookie and leaves', async (role, path) => {
+  ])('sends the confirmation and the password to the %s endpoint, clears the cookie and leaves', async (role, path) => {
     const fetchMock = deletes(204, role);
     await expect(deleteOwnAccount(idle, confirmed())).rejects.toThrow('REDIRECT /?account=closed');
-    expect(deleteCall(fetchMock)).toEqual({path, body: {confirm: true}, auth: 'Bearer test-token'});
+    expect(deleteCall(fetchMock)).toEqual({path, body: {confirm: true, password: 'correct horse battery'}, auth: 'Bearer test-token'});
     expect(jar.delete).toHaveBeenCalledWith('salon_session');
   });
 
@@ -51,8 +52,23 @@ describe('closing one account', () => {
     const fetchMock = deletes(204, 'CUSTOMER');
     const form = new FormData();
     form.set('confirmation', typed);
+    form.set('password', 'correct horse battery');
     expect((await deleteOwnAccount(idle, form)).status).toBe('error');
     expect(deleteCall(fetchMock)).toBeUndefined();
+  });
+
+  it('does not call the backend without a password', async () => {
+    const fetchMock = deletes(204, 'CUSTOMER');
+    const form = new FormData();
+    form.set('confirmation', 'DELETE');
+    expect((await deleteOwnAccount(idle, form)).message).toMatch(/password/);
+    expect(deleteCall(fetchMock)).toBeUndefined();
+  });
+
+  it('never puts the password in the message it returns', async () => {
+    deletes(403, 'CUSTOMER');
+    const state = await deleteOwnAccount(idle, confirmed());
+    expect(JSON.stringify(state)).not.toContain('correct horse battery');
   });
 
   it('does nothing without a session', async () => {
@@ -70,7 +86,8 @@ describe('closing one account', () => {
 
   it.each([
     [401, /session has ended/],
-    [403, /permission/],
+    [403, /password is not correct/],
+    [409, /Close your salon/],
     [429, /Too many/],
     [500, /Nothing was changed/],
   ])('keeps the cookie and says so when the backend answers %i', async (status, message) => {
