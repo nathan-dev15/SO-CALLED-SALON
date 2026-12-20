@@ -173,6 +173,12 @@ export const modules = {
       "label": "Customers",
       "fields": [],
       "editable": false,
+      "columns": [
+        {"name": "name", "type": "text"},
+        {"name": "email", "type": "text"},
+        {"name": "appointment_count", "type": "number"},
+        {"name": "last_appointment_at", "type": "text"}
+      ],
       "endpoint": "TENANT_ADMIN_CUSTOMERS_PATH",
       "permission": "tenant_admin.customers.read",
       "writePermission": "tenant_admin.customers.write"
@@ -189,6 +195,14 @@ export const modules = {
       "label": "Appointments",
       "fields": [],
       "editable": false,
+      "columns": [
+        {"name": "starts_at", "type": "text"},
+        {"name": "ends_at", "type": "text"},
+        {"name": "status", "type": "text"},
+        {"name": "stylist_name", "type": "text"},
+        {"name": "customer_name", "type": "text"},
+        {"name": "total", "type": "text"}
+      ],
       "endpoint": "TENANT_ADMIN_APPOINTMENTS_PATH",
       "permission": "tenant_admin.appointments.read",
       "writePermission": "tenant_admin.appointments.write"
@@ -293,7 +307,7 @@ type Column={name:string;type:string;options?:readonly string[];maxLength?:numbe
 export type Module={label:string;fields:readonly Column[];columns?:readonly Column[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
 // Screens whose endpoints exist (Phase 3). The others are neither linked nor served until their phase.
 const released:Record<string,readonly string[]>={
-  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','holidays','stylist-day-off'],
+  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','holidays','stylist-day-off','dashboard','appointments','calendar','stylist-calendar','customers'],
   STYLIST:['availability','day-off','profile'],
 };
 export function moduleFor(role:string,slug:string):Module|undefined {if(typeof role!=='string'||typeof slug!=='string'||!Object.hasOwn(modules,role)||!released[role]?.includes(slug))return undefined;const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return Object.hasOwn(group,slug)?group[slug]:undefined;}
