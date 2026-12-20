@@ -15,6 +15,11 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.modules.availability import router as availability_router
 from app.modules.booking import router as booking_router
+from app.modules.booking.dashboard_router import (
+    admin_dashboard_router,
+    owner_dashboard_router,
+    stylist_dashboard_router,
+)
 from app.modules.booking.router import customer_router
 from app.modules.catalog import router as catalog_router
 from app.modules.customer import router as customer_account_router
@@ -61,6 +66,9 @@ def create_app(
     app.include_router(public_router.router)
     app.include_router(customer_router)
     app.include_router(customer_account_router.router)
+    app.include_router(owner_dashboard_router)
+    app.include_router(stylist_dashboard_router)
+    app.include_router(admin_dashboard_router)
     for module in (
         salons_router,
         catalog_router,
