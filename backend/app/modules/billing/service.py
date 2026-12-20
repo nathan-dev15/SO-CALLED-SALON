@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.core.errors import AppError
 from app.core.schemas import ModuleData, Row
+from app.db.session import advisory_lock
 from app.modules.billing import repository
 from app.modules.identity.actor import Actor
 
@@ -75,9 +76,15 @@ def assign_subscription(actor: Actor, tenant_id: UUID, plan_id: UUID) -> ModuleD
         plan = repository.get_plan(session, plan_id)
         if plan is None:
             raise AppError(404, message="Plan not found")
+        # The same lock as a status change, so the two cannot interleave.
+        advisory_lock(session, "catalog", tenant_id)
         row = repository.assign_plan(session, tenant_id, plan_id)
         if row is None:
-            raise AppError(404, message="Tenant not found")
+            if not repository.tenant_exists(session, tenant_id):
+                raise AppError(404, message="Tenant not found")
+            raise AppError(
+                409, message="A suspended, closed or rejected salon cannot be given a plan"
+            )
         actor.audit(
             session,
             "subscription.assigned",

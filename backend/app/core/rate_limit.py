@@ -33,6 +33,10 @@ LOGIN_IP = Limit("login.ip", 30, _QUARTER_HOUR)
 LOGIN_ACCOUNT = Limit("login.account", 20, _QUARTER_HOUR)
 ADMIN_LOGIN_ACCOUNT = Limit("admin_login.account", 5, _QUARTER_HOUR)
 
+# Closing an account asks for the password again, so a stolen session cannot guess it.
+# Counted before the check and given back on success, as at sign-in.
+ACCOUNT_CLOSURE = Limit("account.closure", 5, _QUARTER_HOUR)
+
 # Every signed-in request, per account.
 ACCOUNT_READS = Limit("account.read", 300, 60)
 ACCOUNT_WRITES = Limit("account.write", 60, 60)

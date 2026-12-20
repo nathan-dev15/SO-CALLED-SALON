@@ -17,6 +17,7 @@ def _tenants():
             Tenant.name,
             Tenant.approved_at,
             Tenant.rejected_at,
+            Tenant.closed_at,
             Tenant.subscription_status,
             User.name.label("owner_name"),
             User.email.label("owner_email"),

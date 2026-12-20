@@ -7,7 +7,9 @@ from fastapi import APIRouter, Depends, Response
 
 from app.api.access import allow
 from app.api.actor import get_actor
+from app.api.services import get_limiter
 from app.core.permissions import Role
+from app.core.rate_limit import RateLimiter
 from app.modules.account import service
 from app.modules.account.schemas import ConfirmDeletion
 from app.modules.identity.actor import Actor
@@ -22,7 +24,12 @@ def _only(role: Role):
 @router.delete(
     "/account", status_code=204, response_class=Response, dependencies=_only(Role.CUSTOMER)
 )
-def delete_account(body: ConfirmDeletion, actor: Actor = Depends(get_actor)) -> Response:
+def delete_account(
+    body: ConfirmDeletion,
+    actor: Actor = Depends(get_actor),
+    limiter: RateLimiter = Depends(get_limiter),
+) -> Response:
+    service.confirm_password(actor, limiter, body.password)
     service.delete_customer(actor)
     return Response(status_code=204)
 
@@ -33,7 +40,12 @@ def delete_account(body: ConfirmDeletion, actor: Actor = Depends(get_actor)) -> 
     response_class=Response,
     dependencies=_only(Role.TENANT_ADMIN),
 )
-def close_salon_account(body: ConfirmDeletion, actor: Actor = Depends(get_actor)) -> Response:
+def close_salon_account(
+    body: ConfirmDeletion,
+    actor: Actor = Depends(get_actor),
+    limiter: RateLimiter = Depends(get_limiter),
+) -> Response:
+    service.confirm_password(actor, limiter, body.password)
     service.delete_owner(actor)
     return Response(status_code=204)
 
@@ -44,6 +56,11 @@ def close_salon_account(body: ConfirmDeletion, actor: Actor = Depends(get_actor)
     response_class=Response,
     dependencies=_only(Role.STYLIST),
 )
-def delete_stylist_account(body: ConfirmDeletion, actor: Actor = Depends(get_actor)) -> Response:
+def delete_stylist_account(
+    body: ConfirmDeletion,
+    actor: Actor = Depends(get_actor),
+    limiter: RateLimiter = Depends(get_limiter),
+) -> Response:
+    service.confirm_password(actor, limiter, body.password)
     service.delete_stylist(actor)
     return Response(status_code=204)

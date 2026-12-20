@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Row, select, update
+from sqlalchemy import Row, case, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.catalogue import Plan
@@ -62,10 +62,24 @@ def list_subscriptions(session: Session) -> Sequence[Row]:
 def assign_plan(
     session: Session, tenant_id: UUID, plan_id: UUID
 ) -> Row | None:
+    """Only for a salon that can trade: not rejected, not suspended (which includes closed).
+
+    A trial becomes active; an active salon keeps its status and just changes plan.
+    """
     result = session.execute(
         update(Tenant)
-        .where(Tenant.id == tenant_id)
-        .values(plan_id=plan_id, subscription_status="active")
+        .where(
+            Tenant.id == tenant_id,
+            Tenant.rejected_at.is_(None),
+            Tenant.subscription_status != "suspended",
+        )
+        .values(
+            plan_id=plan_id,
+            subscription_status=case(
+                (Tenant.subscription_status == "trial", "active"),
+                else_=Tenant.subscription_status,
+            ),
+        )
         .returning(
             Tenant.id,
             Tenant.name.label("tenant_name"),
@@ -75,6 +89,10 @@ def assign_plan(
         )
     ).first()
     return result
+
+
+def tenant_exists(session: Session, tenant_id: UUID) -> bool:
+    return session.execute(select(Tenant.id).where(Tenant.id == tenant_id)).first() is not None
 
 
 def tenant_subscription(session: Session, tenant_id: UUID) -> Row | None:

@@ -17,6 +17,8 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.rate_limit import ACCOUNT_CLOSURE, RateLimiter
+from app.core.security import verify_password
 from app.db.roles import DbRole
 from app.db.session import Scope, advisory_lock, set_scope, switch_role
 from app.modules.account import repository
@@ -50,10 +52,35 @@ def _tell_customers(
         )
 
 
+def confirm_password(actor: Actor, limiter: RateLimiter, password: str) -> None:
+    """The person must prove it is them, not just hold a session. Guesses are rate limited.
+
+    Counted before the check and given back on success, as at sign-in. Runs before the
+    deletion transaction, so the slow hash check holds no locks.
+    """
+    user_id = actor.principal.user_id
+    attempt = limiter.count([(ACCOUNT_CLOSURE, str(user_id))])
+    with actor.db.transaction() as session:
+        switch_role(session, DbRole.AUTH)
+        stored = repository.password_hash(session, user_id)
+    if not verify_password(password, stored):
+        raise AppError(403, message="The password is not correct")
+    limiter.give_back(attempt)
+
+
 def delete_customer(actor: Actor) -> None:
     user_id = actor.principal.user_id
     with actor.db.transaction() as session:
         advisory_lock(session, "account", user_id)
+        # Someone who runs or works at a salon signs in as a customer too. Erasing them here
+        # would leave the salon open with nobody to manage it, so they close it or leave first.
+        switch_role(session, DbRole.AUTH)
+        if repository.has_active_membership(session, user_id):
+            raise AppError(
+                409,
+                message="Close your salon or leave it as a stylist before deleting this account",
+            )
+        switch_role(session, DbRole.CUSTOMER)
         cancelled = booking.cancel_future_bookings_for_user(session, customer_id=user_id)
         released = booking.release_holds_for_user(session, customer_id=user_id)
         # The bookings were cancelled under each salon's scope; the audit row has none.
