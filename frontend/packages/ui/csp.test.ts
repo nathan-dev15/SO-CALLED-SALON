@@ -16,12 +16,15 @@ describe('shared Content-Security-Policy', () => {
       "base-uri 'self'",
       "form-action 'self'",
       "frame-ancestors 'none'",
+      'upgrade-insecure-requests',
     ]);
   });
 
   it('adds eval in development only, which React needs there', () => {
     vi.stubEnv('NODE_ENV', 'development');
-    expect(directives(contentSecurityPolicy('abc'))).toContain("script-src 'self' 'nonce-abc' 'strict-dynamic' 'unsafe-eval'");
+    const policy = directives(contentSecurityPolicy('abc'));
+    expect(policy).toContain("script-src 'self' 'nonce-abc' 'strict-dynamic' 'unsafe-eval'");
+    expect(policy).not.toContain('upgrade-insecure-requests'); // http://localhost must keep working
   });
 
   it('makes a new nonce on every call', () => {
