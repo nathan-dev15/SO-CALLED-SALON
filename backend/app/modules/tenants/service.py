@@ -17,6 +17,15 @@ from app.modules.tenants import repository
 from app.modules.tenants.schemas import NewTenant, TenantChanges
 
 
+def _state(found) -> str:
+    """Same order as the admin status endpoint: rejected, then suspended, then approval."""
+    if getattr(found, "rejected_at", None) is not None:
+        return "rejected"
+    if getattr(found, "subscription_status", None) == "suspended":
+        return "suspended"
+    return "approved" if found.approved_at else "pending"
+
+
 def _row(found) -> Row:
     return Row(
         id=str(found.id),
@@ -26,7 +35,7 @@ def _row(found) -> Row:
             "owner_email": found.owner_email or "",
             "city": found.city or "",
             "area": found.area or "",
-            "status": "approved" if found.approved_at else "pending",
+            "status": _state(found),
             "owner_status": "active" if found.owner_status == "active" else "invited",
         },
     )
