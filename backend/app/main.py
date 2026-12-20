@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.modules.account import router as account_router
 from app.modules.availability import router as availability_router
 from app.modules.booking import router as booking_router
 from app.modules.booking.dashboard_router import (
@@ -68,6 +69,7 @@ def create_app(
     app.include_router(public_router.router)
     app.include_router(customer_router)
     app.include_router(customer_account_router.router)
+    app.include_router(account_router.router)
     app.include_router(owner_router)
     app.include_router(booking_stylist_router)
     app.include_router(owner_dashboard_router)

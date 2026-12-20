@@ -802,3 +802,8 @@ def cancel_future_bookings_for_user(
     now = datetime.now(UTC)
     cancelled = repo.cancel_future_appointments_for_user(session, customer_id, now)
     return len(cancelled)
+
+
+def release_holds_for_user(session: Session, *, customer_id: UUID) -> int:
+    """Account deletion: no hold of the customer stays active. Returns how many were released."""
+    return repo.release_holds_for_user(session, customer_id)
