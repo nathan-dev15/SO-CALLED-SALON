@@ -1,9 +1,10 @@
-"""Migration 0015: a closed salon stays closed, closing ends everyone's access, and the
+"""Migrations 0015 and 0016: a closed salon stays closed, closing ends everyone's access, and the
 anonymise policy only reaches the session's own non-admin person."""
 
 import pytest
 from psycopg.errors import CheckViolation
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.db.roles import DbRole
 from app.db.session import Scope
@@ -58,8 +59,12 @@ def test_an_admin_suspended_salon_can_still_be_reactivated(data):
 
 def test_a_person_can_anonymise_only_themselves(api, data):
     me, someone_else = data.user(), data.user()
+    # Refused outright, not skipped: the broad update policy still lets the row be selected,
+    # so it is the anonymise policy's WITH CHECK (migration 0016) that has to refuse it.
+    with pytest.raises(DBAPIError):
+        with api.transaction(DbRole.AUTH, Scope(user_id=me)) as session:
+            session.execute(text(ANONYMISE), {"id": someone_else})
     with api.transaction(DbRole.AUTH, Scope(user_id=me)) as session:
-        assert session.execute(text(ANONYMISE), {"id": someone_else}).rowcount == 0
         assert session.execute(text(ANONYMISE), {"id": me}).rowcount == 1
     status = _scalar(data, "SELECT status FROM identity.users WHERE id = %s", someone_else)
     assert status == "active"
