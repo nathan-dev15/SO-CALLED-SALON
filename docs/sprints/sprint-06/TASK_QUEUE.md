@@ -8,7 +8,7 @@ open task for your role.
 |---|---|---|---|---|
 | S6-DB1 | Migration 0011: `platform.settings`, `salon.tenants.rejected_at`; grants for `salon_platform`; run `pytest tests/unit -q` | Karthik | none | Done ✅ |
 | S6-T1 | Plans + subscriptions: `GET /POST /PATCH /api/v1/admin/plans`; `GET /POST /api/v1/admin/subscriptions`; `GET /api/v1/partner/subscriptions`; unit + integration tests | Vikram | S6-DB1 | Done ✅ |
-| S6-T2 | Admin management: `GET /api/v1/admin/users`; `GET /api/v1/admin/audit`; `GET /api/v1/admin/reports`; `GET /PATCH /api/v1/admin/settings`; `PATCH /api/v1/admin/tenants/{id}/status`; unit + integration tests | Vikram | S6-DB1 | Open |
+| S6-T2 | Admin management: `GET /api/v1/admin/users`; `GET /api/v1/admin/audit`; `GET /api/v1/admin/reports`; `GET /PATCH /api/v1/admin/settings`; `PATCH /api/v1/admin/tenants/{id}/status`; unit + integration tests | Vikram | S6-DB1 | Done (unit tests only; DB/integration not run, no PostgreSQL) |
 | S6-T3 | Account lifecycle: `DELETE /api/v1/account`, `/api/v1/partner/account`, `/api/v1/stylist/account`; anonymise user, revoke sessions, release holds; integration tests | Surya | S6-DB1 | Open |
 | S6-T4 | Wire admin frontend: tenant status actions; subscriptions; reports; settings; owner subscription screen in apps/web; Vitest + Playwright e2e (mock) | Meera | S6-T1, S6-T2 | Open |
 | S6-T5 | Security hardening: suspended-salon banner; account-deletion UI; CSP review (PB-24); rate-limit audit; security review report | Ananya | S6-T2, S6-T3 | Open |

@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.modules.admin import router as admin_router
 from app.modules.availability import router as availability_router
 from app.modules.billing.router import admin_router as billing_admin_router
 from app.modules.billing.router import partner_router as billing_partner_router
@@ -83,6 +84,7 @@ def create_app(
         staff_router,
         availability_router,
         tenants_router,
+        admin_router,
         booking_router,
     ):
         app.include_router(module.router)
