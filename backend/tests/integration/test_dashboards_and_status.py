@@ -1,9 +1,9 @@
-"""Integration tests for S5-T2: dashboards, appointment status update, customer list.
+﻿"""Integration tests for S5-T2: dashboards, appointment status update, customer list.
 
 Covers:
   - 401 / 403 guards for all five new routes
   - Owner dashboard: zeroes when empty, then correct metric counts
-  - Appointment status update: future → 409, wrong state → 409, past confirmed → 200
+  - Appointment status update: future â†’ 409, wrong state â†’ 409, past confirmed â†’ 200
   - Owner customer list: empty, then populated, tenant isolation
   - Stylist dashboard: today and next-7-days counts
   - Admin dashboard: salon_stats, total_customers, bookings_last_30_days
@@ -140,17 +140,17 @@ def _appt_at(
 
 
 def test_owner_dashboard_401(client):
-    assert client.get("/api/v1/owner/dashboard").status_code == 401
+    assert client.get("/api/v1/partner/dashboard").status_code == 401
 
 
 def test_owner_dashboard_403_stylist(client, stylist_tok):
-    assert client.get("/api/v1/owner/dashboard", headers=bearer(stylist_tok)).status_code == 403
+    assert client.get("/api/v1/partner/dashboard", headers=bearer(stylist_tok)).status_code == 403
 
 
 def test_status_update_401(client):
     assert (
         client.patch(
-            f"/api/v1/owner/appointments/{uuid4()}/status",
+            f"/api/v1/partner/appointments/{uuid4()}/status",
             json={"status": "completed"},
         ).status_code
         == 401
@@ -159,7 +159,7 @@ def test_status_update_401(client):
 
 def test_status_update_403_stylist(client, stylist_tok):
     r = client.patch(
-        f"/api/v1/owner/appointments/{uuid4()}/status",
+        f"/api/v1/partner/appointments/{uuid4()}/status",
         json={"status": "completed"},
         headers=bearer(stylist_tok),
     )
@@ -167,11 +167,11 @@ def test_status_update_403_stylist(client, stylist_tok):
 
 
 def test_owner_customers_401(client):
-    assert client.get("/api/v1/owner/customers").status_code == 401
+    assert client.get("/api/v1/partner/customers").status_code == 401
 
 
 def test_owner_customers_403_stylist(client, stylist_tok):
-    assert client.get("/api/v1/owner/customers", headers=bearer(stylist_tok)).status_code == 403
+    assert client.get("/api/v1/partner/customers", headers=bearer(stylist_tok)).status_code == 403
 
 
 def test_stylist_dashboard_401(client):
@@ -193,12 +193,12 @@ def test_admin_dashboard_403_owner(client, owner_tok):
 
 
 # ---------------------------------------------------------------------------
-# Owner dashboard — empty then with appointments
+# Owner dashboard â€” empty then with appointments
 # ---------------------------------------------------------------------------
 
 
 def test_owner_dashboard_empty(client, owner_tok):
-    r = client.get("/api/v1/owner/dashboard", headers=bearer(owner_tok))
+    r = client.get("/api/v1/partner/dashboard", headers=bearer(owner_tok))
     assert r.status_code == 200
     body = r.json()
     assert body["today_count"] == 0
@@ -208,14 +208,14 @@ def test_owner_dashboard_empty(client, owner_tok):
 
 def test_owner_dashboard_counts_next7(client, su, salon, owner_tok, customer):
     _appt_at(su, salon, customer.id, +1)   # future within 7 days
-    r = client.get("/api/v1/owner/dashboard", headers=bearer(owner_tok))
+    r = client.get("/api/v1/partner/dashboard", headers=bearer(owner_tok))
     assert r.status_code == 200
     assert r.json()["next_7_days_count"] >= 1
 
 
 def test_owner_dashboard_counts_completed(client, su, salon, owner_tok, customer):
     _appt_at(su, salon, customer.id, -2, status="completed")
-    r = client.get("/api/v1/owner/dashboard", headers=bearer(owner_tok))
+    r = client.get("/api/v1/partner/dashboard", headers=bearer(owner_tok))
     assert r.status_code == 200
     assert r.json()["month_completed"] >= 1
 
@@ -228,7 +228,7 @@ def test_owner_dashboard_counts_completed(client, su, salon, owner_tok, customer
 def test_status_update_invalid_value_422(client, su, salon, owner_tok, customer):
     appt_id = _appt_at(su, salon, customer.id, -2)
     r = client.patch(
-        f"/api/v1/owner/appointments/{appt_id}/status",
+        f"/api/v1/partner/appointments/{appt_id}/status",
         json={"status": "confirmed"},  # not a permitted transition value
         headers=bearer(owner_tok),
     )
@@ -238,7 +238,7 @@ def test_status_update_invalid_value_422(client, su, salon, owner_tok, customer)
 def test_status_update_future_appointment_409(client, su, salon, owner_tok, customer):
     appt_id = _appt_at(su, salon, customer.id, +2)  # ends_at > now
     r = client.patch(
-        f"/api/v1/owner/appointments/{appt_id}/status",
+        f"/api/v1/partner/appointments/{appt_id}/status",
         json={"status": "completed"},
         headers=bearer(owner_tok),
     )
@@ -248,7 +248,7 @@ def test_status_update_future_appointment_409(client, su, salon, owner_tok, cust
 def test_status_update_already_non_confirmed_409(client, su, salon, owner_tok, customer):
     appt_id = _appt_at(su, salon, customer.id, -1, status="completed")
     r = client.patch(
-        f"/api/v1/owner/appointments/{appt_id}/status",
+        f"/api/v1/partner/appointments/{appt_id}/status",
         json={"status": "no_show"},
         headers=bearer(owner_tok),
     )
@@ -258,7 +258,7 @@ def test_status_update_already_non_confirmed_409(client, su, salon, owner_tok, c
 def test_status_update_marks_completed(client, su, salon, owner_tok, customer):
     appt_id = _appt_at(su, salon, customer.id, -2)
     r = client.patch(
-        f"/api/v1/owner/appointments/{appt_id}/status",
+        f"/api/v1/partner/appointments/{appt_id}/status",
         json={"status": "completed"},
         headers=bearer(owner_tok),
     )
@@ -269,7 +269,7 @@ def test_status_update_marks_completed(client, su, salon, owner_tok, customer):
 def test_status_update_marks_no_show(client, su, salon, owner_tok, customer):
     appt_id = _appt_at(su, salon, customer.id, -3)
     r = client.patch(
-        f"/api/v1/owner/appointments/{appt_id}/status",
+        f"/api/v1/partner/appointments/{appt_id}/status",
         json={"status": "no_show"},
         headers=bearer(owner_tok),
     )
@@ -278,10 +278,10 @@ def test_status_update_marks_no_show(client, su, salon, owner_tok, customer):
 
 
 def test_status_update_cannot_reach_other_tenant(client, su, salon, salon2, owner_tok, customer):
-    """Owner of salon cannot mark salon2's appointment — RLS returns not-found (409)."""
+    """Owner of salon cannot mark salon2's appointment â€” RLS returns not-found (409)."""
     appt_id = _appt_at(su, salon2, customer.id, -1)
     r = client.patch(
-        f"/api/v1/owner/appointments/{appt_id}/status",
+        f"/api/v1/partner/appointments/{appt_id}/status",
         json={"status": "completed"},
         headers=bearer(owner_tok),
     )
@@ -294,14 +294,14 @@ def test_status_update_cannot_reach_other_tenant(client, su, salon, salon2, owne
 
 
 def test_owner_customers_empty(client, owner_tok):
-    r = client.get("/api/v1/owner/customers", headers=bearer(owner_tok))
+    r = client.get("/api/v1/partner/customers", headers=bearer(owner_tok))
     assert r.status_code == 200
     assert r.json() == []
 
 
 def test_owner_customers_shows_booking_customer(client, su, salon, owner_tok, customer):
     _appt_at(su, salon, customer.id, -1, status="completed")
-    r = client.get("/api/v1/owner/customers", headers=bearer(owner_tok))
+    r = client.get("/api/v1/partner/customers", headers=bearer(owner_tok))
     assert r.status_code == 200
     ids = [row["id"] for row in r.json()]
     assert str(customer.id) in ids
@@ -311,7 +311,7 @@ def test_owner_customers_excludes_other_tenant_customer(
     client, su, salon, salon2, owner_tok, customer
 ):
     _appt_at(su, salon2, customer.id, -1)
-    r = client.get("/api/v1/owner/customers", headers=bearer(owner_tok))
+    r = client.get("/api/v1/partner/customers", headers=bearer(owner_tok))
     assert r.status_code == 200
     assert r.json() == []
 
@@ -380,3 +380,4 @@ def test_admin_dashboard_returns_metrics(client, settings, operator, su, salon):
     assert "salons_suspended" in body
     assert "total_customers" in body
     assert body["bookings_last_30_days"] >= 0
+

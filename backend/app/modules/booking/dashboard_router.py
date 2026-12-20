@@ -19,7 +19,7 @@ from app.modules.identity.principal import Principal
 
 _ALLOWED_STATUSES = frozenset({"completed", "no_show"})
 
-owner_dashboard_router = APIRouter(prefix="/api/v1/owner")
+owner_dashboard_router = APIRouter(prefix="/api/v1/partner")
 stylist_dashboard_router = APIRouter(prefix="/api/v1/stylist")
 admin_dashboard_router = APIRouter(prefix="/api/v1/admin")
 
