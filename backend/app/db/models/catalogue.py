@@ -10,6 +10,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, created_at, updated_at, uuid_key
 
 
+class Settings(Base):
+    """Platform singleton — one row (id='platform') holds global defaults."""
+
+    __tablename__ = "settings"
+    __table_args__ = {"schema": "platform"}
+
+    id: Mapped[str] = mapped_column(primary_key=True, server_default=text("'platform'"))
+    hold_minutes: Mapped[int] = mapped_column(server_default=text("15"))
+    max_sessions: Mapped[int] = mapped_column(server_default=text("5"))
+    updated_at: Mapped[datetime] = updated_at()
+
+
 class Category(Base):
     __tablename__ = "categories"
     __table_args__ = (

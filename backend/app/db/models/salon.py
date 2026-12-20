@@ -88,6 +88,7 @@ class Tenant(Base):
     phone: Mapped[str] = mapped_column(server_default=text("''"))
     description: Mapped[str] = mapped_column(server_default=text("''"))
     approved_at: Mapped[datetime | None]
+    rejected_at: Mapped[datetime | None]
     plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("platform.plans.id"))
     subscription_status: Mapped[str] = mapped_column(server_default=text("'trial'"))
     created_at: Mapped[datetime] = created_at()
