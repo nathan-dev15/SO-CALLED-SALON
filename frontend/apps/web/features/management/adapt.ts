@@ -15,7 +15,26 @@ const DASHBOARD_LABELS: Record<string, string> = {
   month_booked_value: 'Month revenue (₹)',
 };
 
+const SUBSCRIPTION_LABELS: [key: string, label: string][] = [
+  ['plan_name', 'Plan'],
+  ['price', 'Price (₹)'],
+  ['billing_interval', 'Billing'],
+  ['subscription_status', 'Status'],
+];
+
+/** GET /api/v1/partner/subscriptions returns one row; show its fields as the screen's summary tiles. */
+export function subscriptionMetrics(raw: unknown): unknown {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const rows = (raw as {rows?: unknown}).rows;
+  const first: unknown = Array.isArray(rows) ? rows[0] : undefined;
+  const values = first !== null && typeof first === 'object' ? (first as {values?: Record<string, unknown>}).values : undefined;
+  if (!values) return raw;
+  const metrics = SUBSCRIPTION_LABELS.filter(([key]) => values[key] !== undefined && values[key] !== '').map(([key, label]) => ({label, value: values[key] as string | number}));
+  return {...raw, metrics};
+}
+
 export function adaptOwnerResponse(slug: string, raw: unknown): unknown {
+  if (slug === 'subscriptions') return subscriptionMetrics(raw);
   if (slug === 'dashboard' && raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
     const d = raw as Record<string, unknown>;
     const metrics = Object.entries(DASHBOARD_LABELS)

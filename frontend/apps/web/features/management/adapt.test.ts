@@ -135,3 +135,26 @@ describe('adaptOwnerResponse — passthrough for known Phase 3 slugs', () => {
     expect(adaptOwnerResponse('services', body)).toBe(body);
   });
 });
+
+describe('owner subscription (GET /api/v1/partner/subscriptions)', () => {
+  const raw = {rows: [{id: 's1', values: {plan_name: 'Starter', billing_interval: 'monthly', price: '999.00', subscription_status: 'active'}}]};
+
+  it('shows the plan, price, billing interval and status as metrics and keeps the row', () => {
+    const result = adaptOwnerResponse('subscriptions', raw) as {rows: unknown[]; metrics: {label: string; value: string}[]};
+    expect(result.rows).toBe(raw.rows);
+    expect(result.metrics).toEqual([
+      {label: 'Plan', value: 'Starter'},
+      {label: 'Price (₹)', value: '999.00'},
+      {label: 'Billing', value: 'monthly'},
+      {label: 'Status', value: 'active'},
+    ]);
+  });
+
+  it('leaves out an empty plan name (a trial has no plan) and passes other shapes through', () => {
+    const trial = {rows: [{id: 's1', values: {plan_name: '', billing_interval: '', price: '0', subscription_status: 'trial'}}]};
+    const result = adaptOwnerResponse('subscriptions', trial) as {metrics: {label: string}[]};
+    expect(result.metrics.map((m) => m.label)).toEqual(['Price (₹)', 'Status']);
+    expect(adaptOwnerResponse('subscriptions', null)).toBeNull();
+    expect(adaptOwnerResponse('subscriptions', {rows: []})).toEqual({rows: []});
+  });
+});
