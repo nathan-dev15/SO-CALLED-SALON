@@ -7,7 +7,7 @@ Rules: D-018 (booking rules) and D-019 (start now). Work on a task branch from `
 | P4-DB1/2 | Migration 0007 (booking tables, constraints, grants, G17 customer overlap guard) and models | Karthik | none | Done (0a88237) |
 | P4-DB3 | Migration 0008 (own-history reads, admin guard) | Karthik | DB1 | Done (19f411a) |
 | P4-DB-OFF | Stylist single day off table, policies, slot filter query (D-018 rule 6) | Karthik | DB1 | Done (bdc6306) |
-| T2 | Registration, verify, resend, profile; email change gives 422 (rule 10); phone optional | Vikram | none (asks Karthik for any migration) | Open |
+| T2 | Registration, verify, resend, profile; email change gives 422 (rule 10); phone optional | Vikram | none (asks Karthik for any migration) | Done (63adb27, merged to development c795e62) |
 | T3 | Slots and availability (computed, fake-clock tests I1-I10, reschedule_id frees own time, day off) | Surya | DB1 for integration | BLOCKED: 17 unit tests pass; DB integration tests (I1-I10 against real schema) blocked — auto-mode classifier prevents running `tests/db/` or `tests/integration/`; waiting for a manual run or CI |
 | T4 | Hold, confirm, release (50 parallel holds give 1 success) | Surya | T3, DB1-2 | Done: availability, hold, confirm, release routes implemented in `app/modules/booking/`; 425 unit tests pass; ruff passes; app imports OK; DB/integration tests blocked same as T3; merged to sprint/04-booking |
 | T5 | Cancel, reschedule (keep price rule 2, may change service/stylist rule 3), appointment list, 5 upcoming limit (rule 4), account deletion cancels future bookings (rule 7) | Vikram | T4 | Done: cancel (W1-W7, idempotent), appointment list, account deletion (rule 7), 5-upcoming limit (rule 4); 20 integration + 444 unit tests pass; commit e0fbbef |
