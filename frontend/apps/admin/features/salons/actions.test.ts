@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {changeOwnerEmail, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
+import {changeOwnerEmail, changeStatus, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 const revalidatePath = vi.hoisted(() => vi.fn());
@@ -41,6 +41,7 @@ const every = {
   update: () => updateSalon('tenant-1', none, data()),
   approve: () => setApproval('tenant-1', true, none),
   resend: () => resendInvitation('tenant-1', none),
+  'change status': () => changeStatus('tenant-1', 'suspended', none),
   'change owner email': () => changeOwnerEmail('tenant-1', none, data({owner_email: 'new@example.test'})),
 };
 
@@ -185,5 +186,35 @@ describe('salon writes', () => {
     const fetchMock = backendWith();
     await expect(setApproval('tenant-1', 'yes' as unknown as boolean, none)).resolves.toMatchObject({message: 'Invalid request.'});
     expect(writes(fetchMock)).toEqual([]);
+  });
+});
+
+describe('changeStatus', () => {
+  it.each([
+    ['active', 'Salon is active.'],
+    ['rejected', 'Salon rejected.'],
+    ['suspended', 'Salon suspended.'],
+  ] as const)('sends PATCH {status: %s} to the status path', async (status, message) => {
+    const fetchMock = backendWith();
+    expect(await changeStatus('tenant-1', status, none)).toEqual({ok: true, message});
+    expect(writes(fetchMock)).toEqual([{method: 'PATCH', path: '/api/v1/admin/tenants/tenant-1/status', body: {status}}]);
+    expect(revalidatePath).toHaveBeenCalled();
+  });
+
+  it('refuses an unknown status and a bad id before the backend', async () => {
+    const fetchMock = backendWith();
+    expect(await changeStatus('tenant-1', 'deleted' as never, none)).toEqual({ok: false, message: 'Invalid request.'});
+    expect(await changeStatus('../x', 'active', none)).toEqual({ok: false, message: 'Invalid request.'});
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it.each([
+    [404, 'This salon was not found. Reload the page.'],
+    [422, 'This salon cannot move to that status from its current one. Reload the page.'],
+    [429, 'Too many requests. Wait a few minutes and try again.'],
+    [500, 'Service unavailable. Try again.'],
+  ])('maps a %s answer to a message', async (status, message) => {
+    backendWith(status);
+    expect(await changeStatus('tenant-1', 'active', none)).toEqual({ok: false, message});
   });
 });

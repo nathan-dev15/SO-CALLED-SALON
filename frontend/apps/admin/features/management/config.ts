@@ -47,8 +47,18 @@ export const modules = {
     },
     "subscriptions": {
       "label": "Subscriptions",
-      "fields": [],
-      "editable": false,
+      "fields": [
+        {
+          "name": "tenant_id",
+          "type": "uuid"
+        },
+        {
+          "name": "plan_id",
+          "type": "uuid"
+        }
+      ],
+      "editable": true,
+      "edit": false,
       "endpoint": "SUPER_ADMIN_SUBSCRIPTIONS_PATH",
       "permission": "super_admin.subscriptions.read",
       "writePermission": "super_admin.subscriptions.write"
@@ -88,15 +98,25 @@ export const modules = {
     },
     "settings": {
       "label": "Platform settings",
-      "fields": [],
-      "editable": false,
+      "fields": [
+        {
+          "name": "booking_hold_minutes",
+          "type": "number"
+        },
+        {
+          "name": "max_sessions",
+          "type": "number"
+        }
+      ],
+      "editable": true,
+      "create": false,
       "endpoint": "SUPER_ADMIN_SETTINGS_PATH",
       "permission": "super_admin.settings.read",
       "writePermission": "super_admin.settings.write"
     }
   }
 } as const;
-export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;endpoint:string;permission:string;writePermission:string};
+export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;create?:boolean;edit?:boolean;endpoint:string;permission:string;writePermission:string};
 // The Overview's endpoint arrives in a later phase: it is neither linked nor served until then.
 const released:Record<string,readonly string[]>={
   SUPER_ADMIN:['dashboard','tenants','users','plans','subscriptions','categories','audit','reports','settings'],

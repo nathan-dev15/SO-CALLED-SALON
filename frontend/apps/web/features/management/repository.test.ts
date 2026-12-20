@@ -113,3 +113,31 @@ describe('response shapes of the Phase 3 screens', () => {
     await expect(read('TENANT_ADMIN', 'services', body)).resolves.toBeNull();
   });
 });
+
+describe('owner subscription screen', () => {
+  beforeEach(() => {
+    jar.get.mockReturnValue({value: 'test-token'});
+  });
+
+  const permissions = ['tenant_admin.subscriptions.read'];
+  const stubSubscription = (reply: {body: unknown; status?: number}) =>
+    stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions}}, TENANT_ADMIN_SUBSCRIPTIONS_PATH: reply});
+
+  it('reads the one subscription row and its summary tiles', async () => {
+    const rows = [{id: 's1', values: {plan_name: 'Starter', billing_interval: 'monthly', price: '999.00', subscription_status: 'active'}}];
+    stubSubscription({body: {rows}});
+    const data = await readModule('TENANT_ADMIN', 'subscriptions');
+    expect(data?.rows).toEqual(rows);
+    expect(data?.metrics.map((m) => m.label)).toEqual(['Plan', 'Price (\u20b9)', 'Billing', 'Status']);
+  });
+
+  it('shows an empty screen, not a failure, when the salon has no subscription yet (404)', async () => {
+    stubSubscription({body: {}, status: 404});
+    await expect(readModule('TENANT_ADMIN', 'subscriptions')).resolves.toEqual({rows: [], metrics: [], events: []});
+  });
+
+  it('still treats a server error as a failed load', async () => {
+    stubSubscription({body: {}, status: 500});
+    await expect(readModule('TENANT_ADMIN', 'subscriptions')).resolves.toBeNull();
+  });
+});

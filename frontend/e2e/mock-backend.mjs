@@ -35,7 +35,19 @@ const salons = [
 /** Salons seen by the Super Admin. Tests add their own, under unique names. */
 const tenants = [];
 
+/** PATCH /api/v1/admin/tenants/{id}/status: the same moves the backend allows. The list shows `approved` for an active salon. */
+const moves = new Set(['pending>active', 'pending>rejected', 'active>suspended', 'suspended>active']);
+function statusRoute(path, body) {
+  const tenant = tenants.find((item) => path === `/api/v1/admin/tenants/${item.id}/status`);
+  if (!tenant) return [404, {}];
+  const before = tenant.values.status === 'approved' ? 'active' : tenant.values.status;
+  if (!moves.has(`${before}>${body?.status}`)) return [422, {error: {code: 'validation_error'}}];
+  tenant.values.status = body.status === 'active' ? 'approved' : body.status;
+  return [200, {status: body.status}];
+}
+
 function tenantRoutes(method, path, body) {
+  if (method === 'PATCH' && path.endsWith('/status')) return statusRoute(path, body);
   if (method === 'GET') return [200, {rows: tenants}];
   if (method === 'POST' && path.endsWith('/invite')) {
     const tenant = tenants.find((item) => path === `/api/v1/admin/tenants/${item.id}/invite`);
@@ -164,6 +176,32 @@ function dayOffResponse(method, path, body, token, role) {
   return [405, {}];
 }
 
+/** Sprint 6 admin screens (settings, subscriptions, reports) and the owner's subscription. */
+const platformSettings = {booking_hold_minutes: 10, max_sessions: 5};
+const assigned = [];
+function sprint6Routes(method, path, body, role) {
+  if (role === 'TENANT_ADMIN' && path === '/api/v1/partner/subscriptions' && method === 'GET') {
+    return [200, {rows: [{id: 'sub-1', values: {plan_name: 'Starter', billing_interval: 'monthly', price: '999.00', subscription_status: 'active'}}]}];
+  }
+  if (role !== 'SUPER_ADMIN') return undefined;
+  if (path === '/api/v1/admin/settings') {
+    if (method === 'PATCH') {
+      if (body?.id !== 'platform') return [422, {}];
+      Object.assign(platformSettings, body.values);
+    }
+    return [200, {rows: [{id: 'platform', values: {...platformSettings}}]}];
+  }
+  if (path === '/api/v1/admin/subscriptions' && method === 'POST') {
+    assigned.push({id: randomUUID(), values: {tenant_name: 'Assigned salon', plan_name: 'Starter', subscription_status: 'active', plan_id: body.values.plan_id}});
+    return [200, {rows: assigned.slice(-1)}];
+  }
+  if (path === '/api/v1/admin/subscriptions' && method === 'GET') return [200, {rows: assigned}];
+  if (path === '/api/v1/admin/reports' && method === 'GET') {
+    return [200, {rows: [{id: '2026-12-19', values: {period: '2026-12-19', revenue: '1200.50', bookings: 4, new_salons: 1}}, {id: '2026-12-20', values: {period: '2026-12-20', revenue: '300.25', bookings: 2, new_salons: 0}}]}];
+  }
+  return undefined;
+}
+
 function handle(method, path, body, token) {
   if (path === '/__health') return [200, {ok: true}];
   if (path === '/__requests') return [200, received];
@@ -226,6 +264,9 @@ function handle(method, path, body, token) {
   if (full.has(token) && method === 'GET' && area && path.startsWith(area)) {
     return [200, path.endsWith('/dashboard') ? {metrics: fullMetrics} : {rows: fullRows[path] ?? []}];
   }
+
+  const sprint6 = sprint6Routes(method, path, body, role);
+  if (sprint6) return sprint6;
 
   if (role === 'SUPER_ADMIN' && path.startsWith('/api/v1/admin/tenants')) return tenantRoutes(method, path, body);
 

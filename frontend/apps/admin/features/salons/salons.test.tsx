@@ -1,10 +1,10 @@
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {changeOwnerEmail, createSalon, resendInvitation, setApproval, updateSalon} from './actions';
+import {changeOwnerEmail, changeStatus, createSalon, resendInvitation, setApproval, updateSalon} from './actions';
 import {Salons} from './salons';
 
-vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), createSalon: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), resendInvitation: vi.fn()}));
+vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), createSalon: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), changeStatus: vi.fn(), resendInvitation: vi.fn()}));
 
 const row = (id: string, name: string, status: string, ownerStatus: string) => ({
   id,
@@ -21,7 +21,7 @@ const fillAndCreate = async () => {
 };
 
 beforeEach(() => {
-  for (const action of [changeOwnerEmail, createSalon, updateSalon, setApproval, resendInvitation]) {
+  for (const action of [changeOwnerEmail, createSalon, updateSalon, setApproval, changeStatus, resendInvitation]) {
     vi.mocked(action as typeof setApproval).mockResolvedValue({ok: true, message: 'Done.'});
   }
 });
@@ -97,7 +97,7 @@ describe('salons screen', () => {
   });
 
   it('keeps the reply on screen when the salon changes state', async () => {
-    vi.mocked(setApproval).mockResolvedValue({ok: true, message: 'Salon approved.'});
+    vi.mocked(changeStatus).mockResolvedValue({ok: true, message: 'Salon approved.'});
     const {rerender} = render(<Salons rows={rows} canWrite />);
     await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Approve'}));
     await screen.findByText('Salon approved.');
@@ -132,11 +132,34 @@ describe('salons screen', () => {
   it('approves, withdraws and resends the salon that was clicked', async () => {
     render(<Salons rows={rows} canWrite />);
     await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Approve'}));
-    expect(vi.mocked(setApproval).mock.lastCall!.slice(0, 2)).toEqual(['one', true]);
+    await vi.waitFor(() => expect(vi.mocked(changeStatus).mock.lastCall!.slice(0, 2)).toEqual(['one', 'active']));
     await userEvent.click(salon('Ivory Spa').getByRole('button', {name: 'Withdraw approval'}));
     await userEvent.click(salon('Ivory Spa').getByRole('button', {name: 'Yes, withdraw'}));
     await vi.waitFor(() => expect(vi.mocked(setApproval).mock.lastCall!.slice(0, 2)).toEqual(['two', false]));
     await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Resend invitation'}));
     await vi.waitFor(() => expect(vi.mocked(resendInvitation).mock.lastCall![0]).toBe('one'));
+  });
+
+  it('rejects a pending salon only after a confirmation', async () => {
+    render(<Salons rows={rows} canWrite />);
+    await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Reject'}));
+    expect(changeStatus).not.toHaveBeenCalled();
+    await userEvent.click(salon('Lime Studio').getByRole('button', {name: 'Yes, reject'}));
+    await vi.waitFor(() => expect(vi.mocked(changeStatus).mock.lastCall!.slice(0, 2)).toEqual(['one', 'rejected']));
+  });
+
+  it('suspends an approved salon and reactivates a suspended one', async () => {
+    render(<Salons rows={[rows[1], row('three', 'Jade Salon', 'suspended', 'active')]} canWrite />);
+    expect(salon('Jade Salon').getByText('Suspended')).toBeInTheDocument();
+    await userEvent.click(salon('Ivory Spa').getByRole('button', {name: 'Suspend'}));
+    await userEvent.click(salon('Ivory Spa').getByRole('button', {name: 'Yes, suspend'}));
+    await vi.waitFor(() => expect(vi.mocked(changeStatus).mock.lastCall!.slice(0, 2)).toEqual(['two', 'suspended']));
+    await userEvent.click(salon('Jade Salon').getByRole('button', {name: 'Reactivate'}));
+    await vi.waitFor(() => expect(vi.mocked(changeStatus).mock.lastCall!.slice(0, 2)).toEqual(['three', 'active']));
+  });
+
+  it('offers no status buttons to a read-only admin', () => {
+    render(<Salons rows={rows} canWrite={false} />);
+    for (const name of ['Approve', 'Reject', 'Suspend', 'Reactivate']) expect(screen.queryByRole('button', {name})).not.toBeInTheDocument();
   });
 });

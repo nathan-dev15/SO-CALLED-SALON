@@ -84,3 +84,47 @@ describe('admin management action arguments', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({id});
   });
 });
+
+describe('settings and subscriptions (Sprint 6)', () => {
+  const formOf = (values: Record<string, string>) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(values)) form.set(name, value);
+    return form;
+  };
+  const backendFor = (slug: 'settings' | 'subscriptions') =>
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: [`super_admin.${slug}.write`]}},
+      SUPER_ADMIN_SETTINGS_PATH: {body: {}},
+      SUPER_ADMIN_SUBSCRIPTIONS_PATH: {body: {}},
+    });
+  const sent = (fetchMock: ReturnType<typeof backendFor>) => {
+    const [url, init] = fetchMock.mock.calls[1] as unknown as Call;
+    return {path: url.pathname.slice(1), method: init.method, body: JSON.parse(String(init.body))};
+  };
+
+  it('patches the one settings row called platform with whole numbers', async () => {
+    const fetchMock = backendFor('settings');
+    await expect(call('SUPER_ADMIN', 'settings', 'platform', formOf({booking_hold_minutes: '15', max_sessions: '5'}))).resolves.toBe('Saved.');
+    expect(sent(fetchMock)).toEqual({path: 'SUPER_ADMIN_SETTINGS_PATH', method: 'PATCH', body: {id: 'platform', values: {booking_hold_minutes: 15, max_sessions: 5}}});
+  });
+
+  it.each([['1.5', '5'], ['0', '5'], ['15', '0'], ['x', '5']])('refuses settings %s / %s before the backend', async (hold, sessions) => {
+    const fetchMock = backendFor('settings');
+    const result = await call('SUPER_ADMIN', 'settings', 'platform', formOf({booking_hold_minutes: hold, max_sessions: sessions}));
+    expect(result).toBe('Invalid number.');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('assigns a plan with POST {values: {tenant_id, plan_id}}', async () => {
+    const fetchMock = backendFor('subscriptions');
+    const values = {tenant_id: '3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0c3a', plan_id: '4a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0c3b'};
+    await expect(call('SUPER_ADMIN', 'subscriptions', undefined, formOf(values))).resolves.toBe('Saved.');
+    expect(sent(fetchMock)).toMatchObject({path: 'SUPER_ADMIN_SUBSCRIPTIONS_PATH', method: 'POST', body: {values}});
+  });
+
+  it('refuses an identifier that is not a UUID', async () => {
+    const fetchMock = backendFor('subscriptions');
+    await expect(call('SUPER_ADMIN', 'subscriptions', undefined, formOf({tenant_id: 'nope', plan_id: 'nope'}))).resolves.toBe('Invalid identifier.');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});

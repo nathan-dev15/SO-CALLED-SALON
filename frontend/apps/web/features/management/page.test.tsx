@@ -181,7 +181,6 @@ describe('screens of later phases', () => {
     ['TENANT_ADMIN', 'customers'],
     ['TENANT_ADMIN', 'calendar'],
     ['TENANT_ADMIN', 'stylist-calendar'],
-    ['TENANT_ADMIN', 'subscriptions'],
     ['STYLIST', 'dashboard'],
     ['STYLIST', 'appointments'],
     ['STYLIST', 'calendar'],
