@@ -1,5 +1,7 @@
 """Request and response bodies, in the frontend's shapes (API_CONTRACT.md, Authentication)."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.permissions import Role
@@ -59,3 +61,6 @@ class SessionInfo(BaseModel):
     permissions: list[str]
     display_name: str | None = None
     mfa_verified: bool | None = None
+    # A stylist's own salon: "suspended" is the cue for the portal's warning banner. Left out for
+    # every other role, and when it cannot be read.
+    salon_status: Literal["active", "suspended"] | None = None

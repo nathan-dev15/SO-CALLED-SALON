@@ -18,7 +18,7 @@ from app.db.models.identity import (
     UserStatus,
 )
 from app.db.models.identity import Session as SessionRow
-from app.db.models.salon import Membership
+from app.db.models.salon import Membership, Tenant
 
 _now = func.clock_timestamp
 
@@ -369,3 +369,7 @@ def replace_admin_secrets(
         .execution_options(synchronize_session=False)
     )
 
+
+def salon_subscription_status(session: Session, tenant_id: UUID) -> str | None:
+    """The salon's subscription status as `salon_stylist` may read it: its own row only."""
+    return session.scalar(select(Tenant.subscription_status).where(Tenant.id == tenant_id))
