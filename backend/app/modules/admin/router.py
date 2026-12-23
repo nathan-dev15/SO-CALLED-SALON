@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends
 
 from app.api.access import allow
 from app.api.actor import get_actor
+from app.api.services import get_limiter
 from app.core.paging import Page, page
 from app.core.permissions import Role
+from app.core.rate_limit import ADMIN_REPORTS, RateLimiter
 from app.core.schemas import ModuleData
 from app.modules.admin import service
 from app.modules.admin.schemas import SettingsUpdate, StatusChange, StatusChanged
@@ -31,7 +33,10 @@ def audit(actor: Actor = Depends(get_actor), paging: Page = Depends(page)) -> Mo
 
 
 @router.get("/reports", dependencies=_admin("reports.read"), response_model_exclude_none=True)
-def reports(actor: Actor = Depends(get_actor)) -> ModuleData:
+def reports(
+    actor: Actor = Depends(get_actor), limiter: RateLimiter = Depends(get_limiter)
+) -> ModuleData:
+    limiter.count([(ADMIN_REPORTS, str(actor.principal.user_id))])
     return service.report(actor)
 
 

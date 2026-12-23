@@ -10,7 +10,10 @@ from fastapi.testclient import TestClient
 
 from app.api.access import current_principal
 from app.api.scope import caller_database
+from app.api.services import get_limiter
+from app.core.errors import AppError
 from app.core.permissions import Role
+from app.core.rate_limit import ADMIN_REPORTS
 from app.modules.admin import repository
 from app.modules.admin import service as admin_service
 from app.modules.identity import actor as actor_module
@@ -28,13 +31,21 @@ def signed_in(app, monkeypatch):
         actor_module, "record_event", lambda session, **event: events.append(event)
     )
     locks = switching(monkeypatch, admin_service)
+    counted: list = []
+
+    class Limiter:
+        def count(self, checks):
+            counted.extend(checks)
+            return []
 
     def sign_in(role=Role.SUPER_ADMIN):
         who = actor(role)
         app.dependency_overrides[current_principal] = lambda: who.principal
         app.dependency_overrides[caller_database] = lambda: who.db
+        app.dependency_overrides[get_limiter] = lambda: Limiter()
         client = TestClient(app)
-        client.events, client.locks = events, locks
+        client.events, client.locks, client.counted = events, locks, counted
+        client.who = who
         return client
 
     return sign_in
@@ -192,6 +203,27 @@ def test_report_has_one_row_per_day(signed_in, monkeypatch):
         "values": {"period": "2026-12-20", "revenue": "1250.50", "bookings": 4, "new_salons": 1},
     }
     assert rows[1]["values"]["revenue"] == "0.00"
+
+
+def test_report_is_rate_limited_per_admin(signed_in, monkeypatch):
+    monkeypatch.setattr(repository, "daily_report", lambda s: [])
+    client = signed_in()
+    assert client.get(f"{ADMIN}/reports").status_code == 200
+    assert client.counted == [(ADMIN_REPORTS, str(client.who.principal.user_id))]
+
+
+def test_report_answers_429_when_the_limit_is_full(app, signed_in, monkeypatch):
+    monkeypatch.setattr(repository, "daily_report", lambda s: [])
+
+    class Full:
+        def count(self, checks):
+            raise AppError(429, headers={"Retry-After": "30"})
+
+    client = signed_in()
+    app.dependency_overrides[get_limiter] = lambda: Full()
+    response = client.get(f"{ADMIN}/reports")
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "30"
 
 
 # -- settings -------------------------------------------------------------------------------

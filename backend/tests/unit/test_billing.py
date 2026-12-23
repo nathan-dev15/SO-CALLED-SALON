@@ -173,6 +173,39 @@ def test_create_plan_missing_name(signed_in, plans):
     assert r.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"name": "Pro", "price": "NaN"},
+        {"name": "Pro", "price": "Infinity"},
+        {"name": "Pro", "price": "-1"},
+        {"name": "Pro", "price": "123456789012"},
+        {"name": "Pro", "price": "10.001"},
+        {"name": "Pro", "price": "10", "billing_interval": "weekly"},
+    ],
+)
+def test_create_plan_refuses_values_the_database_would_reject(signed_in, plans, values):
+    r = signed_in().post(f"{ADMIN}/plans", json={"values": values})
+    assert r.status_code == 422
+    assert not plans
+
+
+def test_patch_plan_refuses_a_bad_interval(signed_in, plans):
+    r = signed_in().patch(
+        f"{ADMIN}/plans", json={"id": str(uuid4()), "values": {"billing_interval": "weekly"}}
+    )
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize("body", [
+    {"tenant_id": "nope", "plan_id": str(uuid4())},
+    {"tenant_id": str(uuid4()), "plan_id": "nope"},
+])
+def test_assign_subscription_refuses_malformed_ids_with_422_not_500(signed_in, subscriptions, body):
+    r = signed_in().post(f"{ADMIN}/subscriptions", json={"values": body})
+    assert r.status_code == 422
+
+
 def test_create_plan_requires_auth(app):
     r = TestClient(app).post(
         f"{ADMIN}/plans",

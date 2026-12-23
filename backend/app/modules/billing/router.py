@@ -1,7 +1,5 @@
 """`/api/v1/admin/plans`, `/api/v1/admin/subscriptions`, `/api/v1/partner/subscriptions`."""
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends
 
 from app.api.access import allow
@@ -70,8 +68,8 @@ def assign_subscription(
 ) -> ModuleData:
     return service.assign_subscription(
         actor,
-        tenant_id=UUID(body.values.tenant_id),
-        plan_id=UUID(body.values.plan_id),
+        tenant_id=body.values.tenant_id,
+        plan_id=body.values.plan_id,
     )
 
 
