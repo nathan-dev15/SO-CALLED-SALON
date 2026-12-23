@@ -87,6 +87,22 @@ describe('registration form', () => {
   });
 });
 
+describe('browser autofill (WCAG 1.3.5, identify input purpose)', () => {
+  it.each([
+    ['name', 'name'],
+    ['email', 'email'],
+    ['phone', 'tel'],
+  ])('names the purpose of the %s field as "%s"', (label, token) => {
+    render(<ProfileForm register />);
+    expect(field(label)).toHaveAttribute('autocomplete', token);
+  });
+
+  it('keeps a new password out of saved-password autofill', () => {
+    render(<ProfileForm register />);
+    expect(field('Password')).toHaveAttribute('autocomplete', 'new-password');
+  });
+});
+
 describe('email address (D-018 rule 10)', () => {
   it('is read only on the profile and explained, but still sent unchanged', async () => {
     vi.mocked(updateProfile).mockResolvedValue('Profile updated.');
