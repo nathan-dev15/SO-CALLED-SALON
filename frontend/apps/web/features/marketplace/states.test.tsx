@@ -60,6 +60,17 @@ describe('empty catalogue and no match', () => {
   });
 });
 
+describe('result count', () => {
+  it.each([
+    [1, '1 result'],
+    [2, '2 results'],
+  ])('is plural only when it has to be (%i salon)', async (count, text) => {
+    serve(Array.from({length: count}, (_, index) => ({...salon, id: `salon-${index}`, name: `Salon ${index}`})));
+    await discover();
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+});
+
 describe('unavailable salon data', () => {
   it.each([
     ['discover', () => discover(), '/discover'],

@@ -7,7 +7,7 @@ test('a visitor searches from the home page and opens a salon and a stylist', as
   await page.getByRole('button', {name: 'Find salons'}).click();
 
   await expect(page).toHaveURL(/\/discover\?q=Haircut/);
-  await expect(page.getByText('1 results')).toBeVisible();
+  await expect(page.getByText('1 result', {exact: true})).toBeVisible();
   await expect(page.getByText('Ivory Test Spa')).toHaveCount(0);
 
   await page.getByRole('link', {name: 'View salon'}).click();
