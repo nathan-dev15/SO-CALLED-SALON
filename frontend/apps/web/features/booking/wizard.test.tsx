@@ -128,6 +128,23 @@ describe('hold flow rules (M7 to M9)', () => {
     await toReview();
     expect(screen.getByText('Confirm appointment')).toBeEnabled();
   });
+
+  it('counts down in a timer, which a screen reader does not read out every second', async () => {
+    vi.mocked(availability).mockResolvedValue(slots);
+    vi.mocked(createHold).mockResolvedValue(held);
+    await toReview();
+    expect(screen.getByRole('timer')).toHaveTextContent(/^Hold expires in \d+s$/);
+    expect(document.querySelector('[aria-live="polite"]')).toBeNull();
+    expect(screen.queryByText('Hold expired. Refresh availability.')).not.toBeInTheDocument();
+  });
+
+  it('announces the expiry once, as a status message, in place of the timer', async () => {
+    vi.mocked(availability).mockResolvedValue(slots);
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {...held.data, expires_at: '2000-01-01T00:00:00+05:30'}});
+    await toReview();
+    expect(screen.getByText('Hold expired. Refresh availability.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+  });
 });
 
 describe('confirmation', () => {
