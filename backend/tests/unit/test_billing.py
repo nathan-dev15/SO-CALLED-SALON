@@ -220,6 +220,15 @@ def test_patch_plan_requires_auth(app):
     assert r.status_code == 401
 
 
+@pytest.mark.parametrize("role", [Role.TENANT_ADMIN, Role.STYLIST, Role.CUSTOMER])
+def test_only_the_super_admin_may_change_a_plan(signed_in, plans, role):
+    pid = uuid4()
+    plans[pid] = Found(id=pid, name="Old", price=Decimal("5"), billing_interval="monthly")
+    r = signed_in(role).patch(f"{ADMIN}/plans", json={"id": str(pid), "values": {"name": "New"}})
+    assert r.status_code == 403
+    assert plans[pid].name == "Old"
+
+
 # ── GET /admin/subscriptions ───────────────────────────────────────────────
 
 
@@ -315,6 +324,16 @@ def test_assign_subscription_plan_not_found(signed_in, subscriptions):
         json={"values": {"tenant_id": str(tid), "plan_id": str(uuid4())}},
     )
     assert r.status_code == 404
+
+
+@pytest.mark.parametrize("role", [Role.TENANT_ADMIN, Role.STYLIST, Role.CUSTOMER])
+def test_only_the_super_admin_may_assign_a_plan(signed_in, subscriptions, plans, role):
+    tenants, tid = subscriptions
+    pid = uuid4()
+    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    r = _assign_to(signed_in(role), tid, pid)
+    assert r.status_code == 403
+    assert tenants[tid].plan_id is None
 
 
 def test_assign_subscription_requires_auth(app):

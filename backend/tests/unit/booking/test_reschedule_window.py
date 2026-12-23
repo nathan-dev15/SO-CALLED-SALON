@@ -7,15 +7,8 @@ These use mocks so no database is needed.
 """
 
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
-from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
-import pytest
-
-from app.core.errors import AppError
-from app.modules.booking import service
-from app.modules.booking.service import _can_cancel, _can_reschedule
+from app.modules.booking.service import _can_cancel
 
 
 def utc(*args):

@@ -5,15 +5,8 @@ All tests use a fake clock; no database is required.
 """
 
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
-from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
-import pytest
-
-from app.core.errors import AppError
 from app.modules.booking.service import _can_cancel, _can_reschedule
-
 
 # ---------------------------------------------------------------------------
 # Helpers
