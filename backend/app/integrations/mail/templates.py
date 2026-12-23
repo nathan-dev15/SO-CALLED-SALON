@@ -66,6 +66,54 @@ def email_verification(*, to: str, name: str, url: str, valid_for: timedelta) ->
     )
 
 
+def salon_rejected(*, to: str, name: str, salon_name: str | None) -> OutgoingEmail:
+    salon = _one_line(salon_name or "") or "your salon"
+    return _notice(
+        to=to,
+        subject=f"Your registration of {salon} was not approved",
+        name=name,
+        body=(
+            f"Thank you for registering {salon} on SO-CALLED SALON. After review, we are "
+            "not able to approve it at this time, so it will not appear in the marketplace."
+        ),
+        closing=(
+            "If you think this is a mistake, or you would like to register again with "
+            "different details, please contact the SO-CALLED SALON team."
+        ),
+    )
+
+
+def account_exists(*, to: str, name: str) -> OutgoingEmail:
+    return _notice(
+        to=to,
+        subject="Someone tried to register with your email",
+        name=name,
+        body=(
+            "Someone just tried to create a SO-CALLED SALON account with this email "
+            "address. You already have one, so nothing was changed."
+        ),
+        closing=(
+            "If it was you, sign in, or choose \"Forgot password\" if you cannot remember it. "
+            "If it was not you, you can ignore this email."
+        ),
+    )
+
+
+def _notice(*, to: str, subject: str, name: str, body: str, closing: str) -> OutgoingEmail:
+    """A message with no link and no token, so nothing in it can be used by someone else."""
+    name = _one_line(name)
+    greeting = f"Hello {name}," if name else "Hello,"
+    text = f"{greeting}\n\n{body}\n\n{closing}\n"
+    html = (
+        "<!doctype html>\n<html>\n<body>\n"
+        f"<p>{escape(greeting)}</p>\n"
+        f"<p>{escape(body)}</p>\n"
+        f"<p>{escape(closing)}</p>\n"
+        "</body>\n</html>\n"
+    )
+    return OutgoingEmail(to=to, subject=subject, text=text, html=html)
+
+
 def _message(
     *, to: str, subject: str, name: str, intro: str, action: str, url: str, closing: str
 ) -> OutgoingEmail:

@@ -41,6 +41,8 @@ BOOKING_KINDS = frozenset(
         EmailKind.BOOKING_CANCELLED,
     }
 )
+# Messages with no link: nothing to store or expire, only text to send.
+NOTICE_KINDS = frozenset({EmailKind.ACCOUNT_EXISTS, EmailKind.SALON_REJECTED})
 # How long a claimed row is hidden from other workers: well above the time one send can take.
 LEASE = timedelta(minutes=5)
 POLL_SECONDS = 5.0
@@ -106,7 +108,7 @@ class EmailWorker:
 
     def _deliver(self, email: ClaimedEmail, token: str) -> tuple[Outcome, str]:
         is_booking = email.kind in BOOKING_KINDS
-        if not is_booking and email.kind not in LINK_LIFETIMES:
+        if not is_booking and email.kind not in LINK_LIFETIMES and email.kind not in NOTICE_KINDS:
             return "failed", "unsupported_kind"
         if not is_booking and email.token_used:
             return "skipped", "token_used"
@@ -150,6 +152,12 @@ class EmailWorker:
                 salon_name=email.salon_name,
                 snapshot=email.snapshot,
             )
+        if email.kind == EmailKind.SALON_REJECTED:
+            return templates.salon_rejected(
+                to=recipient, name=email.recipient_name, salon_name=email.salon_name
+            )
+        if email.kind == EmailKind.ACCOUNT_EXISTS:
+            return templates.account_exists(to=recipient, name=email.recipient_name)
         valid_for = LINK_LIFETIMES[email.kind]
         if email.kind == EmailKind.INVITATION:
             return templates.invitation(

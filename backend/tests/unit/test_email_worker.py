@@ -188,6 +188,45 @@ def test_booking_email_is_sent_without_a_token(kind):
     assert "2026-12-20" in msg.text or "Haircut" in msg.text or "500" in msg.text
 
 
+REJECTED = replace(
+    INVITATION, kind="salon_rejected", recipient_status="active", salon_name="Glow"
+)
+ACCOUNT_EXISTS = replace(
+    INVITATION, kind="account_exists", recipient_status="active", salon_name=None
+)
+
+
+def test_a_rejection_names_the_salon_and_carries_no_link():
+    _, sender, outcome, _ = handle(REJECTED)
+    assert outcome == "sent"
+    [message] = sender.sent
+    assert message.to == ADDRESS
+    assert "Glow" in message.subject and "not approved" in message.subject
+    assert "http" not in message.text and "token" not in message.text.lower()
+    assert "<a " not in message.html
+
+
+def test_a_rejection_with_html_in_the_salon_name_is_escaped():
+    _, sender, _, _ = handle(replace(REJECTED, salon_name="<b>Glow</b>\nBcc: x@evil.test"))
+    [message] = sender.sent
+    assert "<b>" not in message.html
+    assert "\n" not in message.subject  # no header injection
+
+
+def test_account_exists_is_sent_instead_of_failing_as_an_unsupported_kind():
+    _, sender, outcome, _ = handle(ACCOUNT_EXISTS)
+    assert outcome == "sent"
+    assert "already have" in sender.sent[0].text
+    assert "http" not in sender.sent[0].text
+
+
+@pytest.mark.parametrize("row", [REJECTED, ACCOUNT_EXISTS])
+def test_notices_are_not_sent_to_a_gone_recipient(row):
+    for gone in (replace(row, recipient=None), replace(row, recipient_status="anonymised")):
+        _, sender, outcome, _ = handle(gone)
+        assert outcome == "skipped" and not sender.sent
+
+
 def test_a_resend_after_a_crash_carries_a_new_token():
     """The worker dies between sending and recording; the row is claimed again."""
     sender = FakeSender()
