@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import {DashboardShell} from '@salon/ui';
 import {signOut} from '../../lib/actions';
-import {authorize, readModule} from './repository';
+import {SuspendedBanner} from '../account/suspended-banner';
+import {authorize, readModule, stylistSalonSuspended} from './repository';
 import {listDayOff} from './day-off';
 import {DayOffManager} from './day-off-manager';
 import {navItems, screenPath, shellTitle} from './nav';
@@ -54,6 +55,7 @@ export async function DayOffPage({role, query}: {role: 'STYLIST' | 'TENANT_ADMIN
 
   return (
     <DashboardShell title={shellTitle(role)} name={session.display_name} items={navItems(role, session.permissions)} signOut={signOut}>
+      {stylistSalonSuspended(session) && <SuspendedBanner audience="stylist" />}
       <h1 className="mb-5 text-3xl font-bold">{mod.label}</h1>
       {body}
     </DashboardShell>

@@ -244,3 +244,32 @@ describe('day off screens', () => {
     await expect(DayOffPage({role: 'STYLIST', query: {}})).rejects.toThrow('NOT_FOUND');
   });
 });
+
+describe('suspended salon banner on the day off screen', () => {
+  const headline = 'This salon is suspended.';
+
+  it('warns a stylist whose session says the salon is suspended, and the screen still works', async () => {
+    backend({...stylistSession, salon_status: 'suspended'}, []);
+    render(await DayOffPage({role: 'STYLIST', query: {}}));
+    const banner = screen.getByText(headline).closest('[role="alert"]');
+    expect(banner).toHaveTextContent('This salon is suspended. Bookings are paused.');
+    expect(banner).toHaveTextContent('Please contact the salon owner for details.');
+    expect(screen.getByRole('button', {name: 'Add day off'})).toBeInTheDocument();
+  });
+
+  it.each([
+    ['active', {salon_status: 'active'}],
+    ['null', {salon_status: null}],
+    ['absent', {}],
+  ])('shows a stylist nothing when the salon status is %s', async (_label, status) => {
+    backend({...stylistSession, ...status}, []);
+    render(await DayOffPage({role: 'STYLIST', query: {}}));
+    expect(screen.queryByText(headline)).not.toBeInTheDocument();
+  });
+
+  it('never gives the stylist wording to an owner, even if the session carried a status', async () => {
+    backend({...ownerSession, salon_status: 'suspended'}, []);
+    render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+    expect(screen.queryByText(/Bookings are paused/)).not.toBeInTheDocument();
+  });
+});

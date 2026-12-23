@@ -207,3 +207,66 @@ describe('the portal menus', () => {
     expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(links);
   });
 });
+
+describe('suspended salon banner', () => {
+  const headline = 'This salon is suspended.';
+  const banner = () => screen.getByText(headline).closest('[role="alert"]');
+  const subscription = (subscription_status: string) => ({rows: [{id: 'sub', values: {subscription_status}}]});
+
+  /** `plan` is what the owner's subscription endpoint says; a stylist's page must never ask it. */
+  async function openAs(role: 'STYLIST' | 'TENANT_ADMIN', slug: string, {session = {}, plan = 'suspended'}: {session?: object; plan?: string} = {}) {
+    const mod = moduleFor(role, slug)!;
+    const fetchMock = stubBackend({
+      SESSION_ENDPOINT: {body: {role, permissions: [mod.permission, mod.writePermission], ...session}},
+      [mod.endpoint]: {body: {rows: [], metrics: [], events: []}},
+      TENANT_ADMIN_SUBSCRIPTIONS_PATH: {body: subscription(plan)},
+    });
+    render(await ManagementPage({role, slug, query: {}}));
+    return fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname);
+  }
+
+  describe('for a stylist', () => {
+    it.each(['dashboard', 'appointments', 'calendar', 'availability', 'profile'])('warns on the %s screen when the session says the salon is suspended', async slug => {
+      await openAs('STYLIST', slug, {session: {salon_status: 'suspended'}});
+      expect(banner()).toHaveTextContent('This salon is suspended. Bookings are paused.');
+      expect(banner()).toHaveTextContent('Please contact the salon owner for details.');
+      expect(banner()).not.toHaveTextContent(/support|platform team/i);
+      expect(screen.getByRole('main')).toContainElement(banner() as HTMLElement);
+      expect(screen.getByRole('heading', {level: 1})).toBeInTheDocument(); // the screen itself still loads
+    });
+
+    it.each([
+      ['active', {salon_status: 'active'}],
+      ['null', {salon_status: null}],
+      ['absent', {}],
+    ])('shows nothing when the salon status is %s', async (_label, session) => {
+      await openAs('STYLIST', 'availability', {session});
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+    });
+
+    it('takes the status from the session alone: the owner\'s subscription is neither read nor believed', async () => {
+      const calls = await openAs('STYLIST', 'availability', {session: {salon_status: 'active'}, plan: 'suspended'});
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+      expect(calls.filter(path => path !== '/SESSION_ENDPOINT')).toEqual(['/STYLIST_AVAILABILITY_PATH']);
+    });
+  });
+
+  describe('for an owner, which is unchanged', () => {
+    it('still shows the owner wording while the subscription says suspended', async () => {
+      const calls = await openAs('TENANT_ADMIN', 'salon', {plan: 'suspended'});
+      expect(banner()).toHaveTextContent('until the platform team reinstates it. Contact support if you did not expect this.');
+      expect(banner()).not.toHaveTextContent(/salon owner/i);
+      expect(calls).toContain('/TENANT_ADMIN_SUBSCRIPTIONS_PATH');
+    });
+
+    it('shows nothing for an active salon', async () => {
+      await openAs('TENANT_ADMIN', 'salon', {plan: 'active'});
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+    });
+
+    it('takes no notice of a salon status on the session: the subscription alone decides', async () => {
+      await openAs('TENANT_ADMIN', 'salon', {session: {salon_status: 'suspended'}, plan: 'active'});
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+    });
+  });
+});
