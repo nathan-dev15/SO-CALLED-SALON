@@ -1,22 +1,30 @@
 """Request body shapes for billing routes."""
 
 from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import Field
 
 from app.core.schemas import Input, Name
+
+# Fits numeric(10,2); NaN and infinity pass the database CHECK (price >= 0) and are refused here.
+Price = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2, allow_inf_nan=False)]
+BillingInterval = Literal["monthly", "yearly"]
 
 
 class PlanValues(Input):
     name: Name
-    price: Decimal
-    billing_interval: str = "monthly"
+    price: Price
+    billing_interval: BillingInterval = "monthly"
 
 
 class PlanPatch(Input):
     name: Name | None = None
-    price: Decimal | None = None
-    billing_interval: str | None = None
+    price: Price | None = None
+    billing_interval: BillingInterval | None = None
 
 
 class SubscriptionAssign(Input):
-    tenant_id: str
-    plan_id: str
+    tenant_id: UUID
+    plan_id: UUID

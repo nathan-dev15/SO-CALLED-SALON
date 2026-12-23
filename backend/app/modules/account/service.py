@@ -52,6 +52,28 @@ def _tell_customers(
         )
 
 
+def _end_own_bookings(actor: Actor, session: Session, user_id: UUID) -> None:
+    """Staff may also have booked as a customer at other salons (L-7).
+
+    Without this their future appointments would stay confirmed for a person who no longer
+    exists. Runs after the salon work and before the person is anonymised.
+    """
+    switch_role(session, DbRole.CUSTOMER)
+    cancelled = booking.cancel_future_bookings_for_user(session, customer_id=user_id)
+    released = booking.release_holds_for_user(session, customer_id=user_id)
+    set_scope(session, Scope(user_id=user_id))
+    if cancelled or released:
+        # The customer role only audits as a customer; the sign-in role takes any row.
+        switch_role(session, DbRole.AUTH)
+        actor.audit(
+            session,
+            "account.own_bookings_cancelled",
+            "user",
+            user_id,
+            changes={"cancelled_bookings": cancelled, "released_holds": released},
+        )
+
+
 def confirm_password(actor: Actor, limiter: RateLimiter, password: str) -> None:
     """The person must prove it is them, not just hold a session. Guesses are rate limited.
 
@@ -107,6 +129,7 @@ def delete_owner(actor: Actor) -> None:
         actor.audit(session, "account.deleted", "user", user_id, tenant_id=tenant_id,
                     changes=changes)
         _tell_customers(session, tenant_id, cancelled)
+        _end_own_bookings(actor, session, user_id)
         _anonymise(session, user_id)
 
 
@@ -121,4 +144,5 @@ def delete_stylist(actor: Actor) -> None:
         # A stylist may not write to the outbox; the salon's role may, for this salon only.
         switch_role(session, DbRole.TENANT)
         _tell_customers(session, tenant_id, cancelled)
+        _end_own_bookings(actor, session, user_id)
         _anonymise(session, user_id)

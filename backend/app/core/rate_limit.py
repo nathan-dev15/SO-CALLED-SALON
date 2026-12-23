@@ -37,6 +37,9 @@ ADMIN_LOGIN_ACCOUNT = Limit("admin_login.account", 5, _QUARTER_HOUR)
 # Counted before the check and given back on success, as at sign-in.
 ACCOUNT_CLOSURE = Limit("account.closure", 5, _QUARTER_HOUR)
 
+# The report aggregates every appointment on the platform; a few runs a minute are plenty.
+ADMIN_REPORTS = Limit("admin.reports", 6, 60)
+
 # Every signed-in request, per account.
 ACCOUNT_READS = Limit("account.read", 300, 60)
 ACCOUNT_WRITES = Limit("account.write", 60, 60)

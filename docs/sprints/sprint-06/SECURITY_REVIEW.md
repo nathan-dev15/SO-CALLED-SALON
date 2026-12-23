@@ -62,6 +62,19 @@ Fix: in a replacement `close_own_salon`, disable all memberships of the tenant (
 
 **L-8. Possible residual PII after erasure.** Queued `messaging.email_outbox` rows for the old address, and `audit.events.source_ip`, are not cleared by `service._anonymise` (`service.py:77-84`). `delete_one_time_tokens` cascades the token emails only. UNVERIFIED which columns the outbox keeps. Fix: have the worker purge outbox rows for an anonymised user, and set a retention period for `source_ip`.
 
+### Low findings: status (2026-12-23, branch `fix/S6-low-findings`)
+
+| # | Status | How |
+|---|---|---|
+| L-1 | Fixed | `SubscriptionAssign` ids are `UUID`; a malformed value is 422 |
+| L-2 | Fixed | `Price` refuses NaN, infinity, negatives and more than numeric(10,2); interval is `monthly` or `yearly` |
+| L-3 | Fixed in code, 0017 | Row security forced on `identity.rate_limits` with one policy per command per role; catalogue test no longer excepts it. Not yet applied to the dev database |
+| L-4 | Fixed | Account closure already had `ACCOUNT_CLOSURE` (M-2 fix); `GET /admin/reports` now 6 a minute per admin. No report cache: the limit bounds the cost |
+| L-5 | Accepted | Defence in depth only; reachable by the two definer functions and migrations, whose bodies narrow it. A trigger can be added later |
+| L-6 | Resolved by reading | `API_ROLES` allows `TENANT` and `CUSTOMER`, and the stylist uses the API database. Hand test of `leave_as_stylist` on the dev database passed earlier |
+| L-7 | Fixed | Owner and stylist deletion now cancel their own future bookings as a customer and release holds, audited as `account.own_bookings_cancelled` under the sign-in role |
+| L-8 | Partly | The outbox stores a user id and non-personal booking values, no address, and the email worker already skips anonymised accounts. `audit.events.source_ip` retention is a policy decision for the Product Owner and is not changed |
+
 ### Info
 
 - **I-1.** SQL injection: none found. `admin/repository.py:204-237` (`_REPORT`) is a constant string with no interpolation and no parameters. `account/repository.py:59-62` builds SQL with an f-string, but only from two constants; consider two explicit statements so the pattern is not copied. Every other query in the admin and billing modules uses SQLAlchemy expressions.
