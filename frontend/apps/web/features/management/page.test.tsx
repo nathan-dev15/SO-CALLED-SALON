@@ -1,6 +1,7 @@
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {ownerAppointments} from '../../../../test/backend-rows';
 import {stubBackend} from '../../../../test/stub-backend';
 import {moduleFor, modules} from './config';
 import {ManagementPage} from './page';
@@ -137,6 +138,25 @@ describe('empty list and failed load', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(failed);
     expect(screen.queryByText('No records found.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
+  });
+});
+
+describe('owner list screens with the answers of the real backend', () => {
+  // Bare arrays of flat rows, every field of the response model present.
+  async function openOwnerList(slug: string, body: unknown) {
+    const mod = moduleFor('TENANT_ADMIN', slug)!;
+    stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: [mod.permission]}}, [mod.endpoint]: {body}});
+    render(await ManagementPage({role: 'TENANT_ADMIN', slug, query: {}}));
+  }
+
+  it('shows every appointment, with its services, and no error', async () => {
+    await openOwnerList('appointments', ownerAppointments);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    expect(table.getAllByRole('row')).toHaveLength(1 + ownerAppointments.length);
+    expect(table.getByRole('cell', {name: 'Haircut, Colour'})).toBeInTheDocument();
+    expect(table.getByRole('cell', {name: 'Haircut'})).toBeInTheDocument();
+    expect(table.getByRole('cell', {name: 'Deleted account'})).toBeInTheDocument();
   });
 });
 

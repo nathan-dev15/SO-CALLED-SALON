@@ -55,14 +55,18 @@ describe('adaptOwnerResponse — dashboard', () => {
 // ---------------------------------------------------------------------------
 
 describe('adaptOwnerResponse — appointments', () => {
+  // Every field of OwnerAppointmentRow (backend/app/modules/booking/owner_schemas.py).
   const appt = {
     id: 'uuid-1',
     starts_at: '2024-01-15T10:00:00+05:30',
     ends_at: '2024-01-15T11:00:00+05:30',
     status: 'confirmed',
     total: '300.00',
+    currency: 'INR',
     stylist_name: 'Asha',
     customer_name: 'Alice',
+    customer_email: 'alice@example.com',
+    services: ['Haircut', 'Colour'],
   };
 
   it('wraps each item in {id, values}', () => {
@@ -70,6 +74,52 @@ describe('adaptOwnerResponse — appointments', () => {
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0].id).toBe('uuid-1');
     expect(result.rows[0].values).toMatchObject({starts_at: '2024-01-15T10:00:00+05:30', status: 'confirmed'});
+  });
+
+  it('joins the services array into one text and keeps every other value', () => {
+    const result = adaptOwnerResponse('appointments', [appt]) as {rows: unknown[]};
+    expect(result.rows[0]).toEqual({
+      id: 'uuid-1',
+      values: {
+        starts_at: '2024-01-15T10:00:00+05:30',
+        ends_at: '2024-01-15T11:00:00+05:30',
+        status: 'confirmed',
+        total: '300.00',
+        currency: 'INR',
+        stylist_name: 'Asha',
+        customer_name: 'Alice',
+        customer_email: 'alice@example.com',
+        services: 'Haircut, Colour',
+      },
+    });
+  });
+
+  it.each([
+    [[], ''],
+    [['Haircut'], 'Haircut'],
+    [['Haircut', 'Colour', 'Spa'], 'Haircut, Colour, Spa'],
+  ])('writes the services %j as %j', (services, text) => {
+    const result = adaptOwnerResponse('appointments', [{...appt, services}]) as {rows: {values: Record<string, unknown>}[]};
+    expect(result.rows[0].values.services).toBe(text);
+  });
+
+  it('leaves only scalar values, which is all a row may hold', () => {
+    const result = adaptOwnerResponse('appointments', [appt, {...appt, id: 'uuid-2', customer_email: null, services: []}]) as {
+      rows: {values: Record<string, unknown>}[];
+    };
+    const scalar = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
+    expect(result.rows.flatMap(({values}) => Object.values(values)).filter(value => !scalar(value))).toEqual([]);
+  });
+
+  it('keeps a missing customer email (a deleted account) as null', () => {
+    const result = adaptOwnerResponse('appointments', [{...appt, customer_email: null}]) as {rows: {values: Record<string, unknown>}[]};
+    expect(result.rows[0].values.customer_email).toBeNull();
+  });
+
+  it('does not change the response it was given', () => {
+    const body = [structuredClone(appt)];
+    adaptOwnerResponse('appointments', body);
+    expect(body).toEqual([appt]);
   });
 
   it('produces an empty rows array for an empty list', () => {

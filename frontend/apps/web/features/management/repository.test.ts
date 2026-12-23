@@ -1,4 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {ownerAppointments} from '../../../../test/backend-rows';
 import {stubBackend} from '../../../../test/stub-backend';
 import {moduleFor, type modules} from './config';
 import {authorize, readModule, salonSuspended} from './repository';
@@ -139,6 +140,31 @@ describe('owner subscription screen', () => {
   it('still treats a server error as a failed load', async () => {
     stubSubscription({body: {}, status: 500});
     await expect(readModule('TENANT_ADMIN', 'subscriptions')).resolves.toBeNull();
+  });
+});
+
+describe('owner lists as the real backend sends them', () => {
+  beforeEach(() => {
+    jar.get.mockReturnValue({value: 'test-token'});
+  });
+
+  // The routes answer a bare array of flat rows, not {rows: [{id, values}]}.
+  const readOwner = (slug: string, body: unknown) => {
+    const mod = moduleFor('TENANT_ADMIN', slug)!;
+    stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: [mod.permission]}}, [mod.endpoint]: {body}});
+    return readModule('TENANT_ADMIN', slug);
+  };
+
+  it('keeps every appointment, each with its services as one text', async () => {
+    const data = await readOwner('appointments', ownerAppointments);
+    expect(data).not.toBeNull();
+    expect(data?.rows.map(row => row.id)).toEqual(ownerAppointments.map(appointment => appointment.id));
+    expect(data?.rows.map(row => row.values.services)).toEqual(['Haircut, Colour', 'Haircut']);
+  });
+
+  it('keeps the appointment of a deleted account, whose customer email is null', async () => {
+    const data = await readOwner('appointments', ownerAppointments);
+    expect(data?.rows[1].values).toMatchObject({customer_name: 'Deleted account', customer_email: null});
   });
 });
 
