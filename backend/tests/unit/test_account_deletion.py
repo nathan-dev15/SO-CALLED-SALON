@@ -355,6 +355,8 @@ def test_a_stylist_leaving_switches_to_the_salon_role_only_to_write_the_notices(
         "lock:account",
         "lock:catalog",
         "leave",
+        "role:AUTH",  # a stylist who still holds another membership is refused here
+        "membership_check",
         "role:TENANT",
         "notify:TENANT",
         *OWN_BOOKINGS,
@@ -453,6 +455,24 @@ def test_someone_who_still_staffs_a_salon_cannot_delete_through_the_customer_rou
     assert client.who.db.rolled_back == 1
 
 
+def test_an_owner_who_is_also_a_stylist_cannot_delete_through_the_stylist_route(
+    signed_in, steps
+):
+    steps.state["staff"] = True  # the owner membership is still active after leaving as a stylist
+    steps.state["closed"] = [_booking()]
+    client = signed_in(Role.STYLIST)
+    r = client.request("DELETE", STYLIST_URL, json=CONFIRM)
+    assert r.status_code == 409
+    assert "close your salon" in r.json()["error"]["message"].lower()
+    # It stops before anyone is told, anything is anonymised or any session is revoked.
+    assert steps.calls[-3:] == ["leave", "role:AUTH", "membership_check"]
+    assert steps.notices == []
+    assert not {"anonymise", "credentials", "tokens", "sessions"} & set(steps.calls)
+    # One transaction: the password read committed, the leaving and its audit row rolled back.
+    assert client.who.db.committed == 1
+    assert client.who.db.rolled_back == 1
+
+
 @pytest.mark.parametrize(
     ("role", "url"), [(Role.TENANT_ADMIN, OWNER_URL), (Role.STYLIST, STYLIST_URL)]
 )
@@ -463,7 +483,8 @@ def test_staff_own_customer_bookings_are_cancelled_and_audited(signed_in, steps,
     assert steps.calls.index("cancel") < steps.calls.index("anonymise")
     own = [e for e in steps.audit if e["action"] == "account.own_bookings_cancelled"]
     assert [e["changes"] for e in own] == [{"cancelled_bookings": 3, "released_holds": 1}]
-    assert steps.calls.count("role:AUTH") == 3  # password read, audit row, anonymise
+    # The password read, the audit row, the anonymising; a stylist's membership check as well.
+    assert steps.calls.count("role:AUTH") == (4 if role is Role.STYLIST else 3)
 
 
 @pytest.mark.parametrize(
