@@ -13,6 +13,7 @@ from app.core.permissions import Role
 from tests.db.salon_data import make_salon
 
 from .conftest import (
+    PASSWORD,
     People,
     bearer,
     caller_headers,
@@ -479,7 +480,7 @@ def _delete_account(client, settings, token, body=None):
     return client.request(
         "DELETE",
         "/api/v1/account",
-        json={"confirm": True} if body is None else body,
+        json={"confirm": True, "password": PASSWORD} if body is None else body,
         headers={**_bff(settings), **bearer(token)},
     )
 
@@ -555,8 +556,16 @@ def test_rule14_delete_account_audits_without_personal_data(
 def test_rule14_delete_account_needs_the_explicit_confirmation(
     client, su, settings, customer, tok
 ):
-    for body in ({}, {"confirm": False}):
+    for body in ({}, {"confirm": False}, {"confirm": True}, {"confirm": True, "password": ""}):
         assert _delete_account(client, settings, tok, body).status_code == 422
+    assert su.execute(
+        "SELECT status FROM identity.users WHERE id = %s", (customer.id,)
+    ).fetchone()[0] == "active"
+
+
+def test_rule14_a_wrong_password_deletes_nothing(client, su, settings, customer, tok):
+    body = {"confirm": True, "password": "not the password"}
+    assert _delete_account(client, settings, tok, body).status_code == 403
     assert su.execute(
         "SELECT status FROM identity.users WHERE id = %s", (customer.id,)
     ).fetchone()[0] == "active"
@@ -575,7 +584,8 @@ def test_rule14_deleting_one_account_leaves_another_customer_alone(
 
 
 def test_rule7_401_without_token(client, settings):
-    r = client.request("DELETE", "/api/v1/account", json={"confirm": True}, headers=_bff(settings))
+    body = {"confirm": True, "password": PASSWORD}
+    r = client.request("DELETE", "/api/v1/account", json=body, headers=_bff(settings))
     assert r.status_code == 401
 
 

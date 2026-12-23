@@ -136,7 +136,7 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       framed('owner-working-hours', '/partner/working-hours', ownerMenu, save),
       framed('owner-holidays', '/partner/holidays', ownerMenu, save),
       framed('owner-stylist-day-off', '/partner/stylist-day-off', ownerMenu, addDayOff),
-      {name: 'owner-unreleased', path: '/partner/dashboard', reach: all(link('Discover salons'))},
+      {name: 'owner-not-found', path: '/partner/secrets', reach: all(link('Discover salons'))},
     ],
   },
   {
@@ -204,7 +204,7 @@ async function check(page: Page, screen: Screen, width: number) {
   await page.goto(screen.path);
   await expect(page.getByRole('heading').first()).toBeVisible();
   // The password form appears only once the script has read the token from the address.
-  if (screen.path.includes('#token=')) await expect(page.getByLabel('New password')).toBeVisible();
+  if (/^\/(password\/reset|invitation\/accept)#token=/.test(screen.path)) await expect(page.getByLabel('New password')).toBeVisible();
   await screen.prepare?.(page);
   await page.waitForLoadState('networkidle');
   // The caret is left alone: hiding it adds a style to inputs, which React reports if it has not hydrated yet.

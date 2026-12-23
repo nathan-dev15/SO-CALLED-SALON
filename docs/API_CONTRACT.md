@@ -1,6 +1,6 @@
 # API Contract (as the frontend expects it)
 
-**Status: every endpoint here is Unverified.** No backend or OpenAPI document is in the workspace. This file records what the frontend sends and accepts, so that a backend can be checked against it. Audit date: 2026-12-13.
+**Status: the sections below were written from the frontend in the 2026-12-13 audit; the backend now exists and implements them, but only unit tests have run against it (no database tests have run in the QA gate).** The Sprint 6 endpoints below are written from the merged backend. This file records what the frontend sends and accepts, so that a backend can be checked against it. Audit date: 2026-12-13.
 
 Paths are the defaults from [frontend/apps/web/.env.example](../frontend/apps/web/.env.example) and [frontend/apps/admin/.env.example](../frontend/apps/admin/.env.example). Each is set by the environment variable shown, so paths can change without code edits; methods and shapes cannot.
 
@@ -164,13 +164,31 @@ To edit a row, `values` must include every editable field name, or the form open
 | tenants | `tenants` | `TENANTS` | read only |
 | users | `users` | `USERS` | read only |
 | plans | `plans` | `PLANS` | `name`, `price` (number), `billing_interval` (free text) |
-| subscriptions | `subscriptions` | `SUBSCRIPTIONS` | read only |
+| subscriptions | `subscriptions` | `SUBSCRIPTIONS` | assign only: `tenant_id`, `plan_id` (UUIDs), `POST`; see [Sprint 6 endpoints](#sprint-6-endpoints) |
 | categories | `categories` | `CATEGORIES` | `name`, `description` |
 | audit | `audit` | `AUDIT` | read only |
-| reports | `reports` | `REPORTS` | read only |
-| settings | `settings` | `SETTINGS` | read only |
+| reports | `reports` | `REPORTS` | read only; one row per day for the last 30 days |
+| settings | `settings` | `SETTINGS` | `booking_hold_minutes` (1 to 60), `max_sessions` (1 to 20); one row, id `platform` |
 
 Permission names are `<prefix><screen>.read` and `<prefix><screen>.write`, for example `tenant_admin.working-hours.write`. They were chosen by the frontend and are not confirmed.
+
+## Sprint 6 endpoints
+
+Added after the audit; the backend implements and tests them (unit level).
+
+| Endpoint | Role | Body | Answer and errors |
+|---|---|---|---|
+| `PATCH /api/v1/admin/tenants/{id}/status` | SUPER_ADMIN | `{"status": "active" \| "suspended" \| "rejected"}` | `200 {"status"}`. Allowed moves: pending to active or rejected, active to suspended, suspended to active. Anything else is `422`. A salon its owner closed has no way back. |
+| `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. |
+| `POST /api/v1/admin/subscriptions` | SUPER_ADMIN | `{"values": {"tenant_id", "plan_id"}}` | `200`; `404` unknown salon or plan; `409` if the salon is suspended, closed or rejected. A trial becomes active. |
+| `GET /api/v1/admin/settings`, `PATCH` | SUPER_ADMIN | `{"id": "platform", "values": {...}}` | The one settings row. |
+| `PATCH /api/v1/partner/appointments/{id}/status` | TENANT_ADMIN | `{"status": "completed" \| "no_show"}` | `200 {"status"}`; `409` when the appointment is not found, not yet finished or not confirmed. |
+| `DELETE /api/v1/account` | CUSTOMER | `{"confirm": true, "password": "..."}` | `204`. `403` wrong password; `409` while the person still has an active salon membership (close the salon or leave first); `429` after 5 wrong tries in 15 minutes. |
+| `DELETE /api/v1/partner/account` | TENANT_ADMIN | same | `204`. Suspends and closes the salon for good, ends every membership in it, cancels future bookings and emails those customers. |
+| `DELETE /api/v1/stylist/account` | STYLIST | same | `204`. Ends the stylist's record, cancels their future bookings and emails those customers. |
+
+An account deletion always acts on the session's own account: the request carries no id.
+It signs the person out everywhere and anonymises them. The body accepts nothing else.
 
 ## Required server-side checks
 
@@ -184,4 +202,4 @@ The client controls every id and can edit the role and screen arguments of a ser
 
 ## Not yet defined
 
-No contract exists for: deleting records, appointment status changes, staff-created bookings, permissions assignment, tenant approval or suspension, owner sign-up, password reset, email verification, MFA enrollment, payments, notifications, reviews, report export, image upload, or location search.
+No contract exists for: deleting records other than a person's own account, staff-created bookings, permissions assignment, owner sign-up, password reset, email verification, MFA enrollment, payments, notifications, reviews, report export, image upload, or location search.
