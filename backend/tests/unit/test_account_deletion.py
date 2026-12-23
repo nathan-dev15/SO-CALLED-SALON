@@ -28,6 +28,10 @@ def delete(client, body=CONFIRM):
     return client.request("DELETE", URL, json=body)
 
 
+# What a person who is staff and also booked elsewhere as a customer has ended (L-7).
+OWN_BOOKINGS = ["role:CUSTOMER", "cancel", "release", "scope:None"]
+
+
 def _switch(session, role, calls):
     session.role = role
     calls.append(f"role:{role.name}")
@@ -296,6 +300,8 @@ def test_closing_a_salon_empties_it_then_tells_customers_then_anonymises(signed_
         "close_salon",
         "notify:TENANT",
         "notify:TENANT",
+        *OWN_BOOKINGS,
+        "role:AUTH",  # the audit row of those bookings
         "role:AUTH",
         "anonymise",
         "credentials",
@@ -307,6 +313,7 @@ def test_closing_a_salon_empties_it_then_tells_customers_then_anonymises(signed_
 
 def test_closing_a_salon_is_audited_for_the_salon_and_the_person(signed_in, steps):
     steps.state["closed"] = [_booking()]
+    steps.state["cancelled"] = steps.state["released"] = 0  # no bookings of their own
     client = signed_in(Role.TENANT_ADMIN)
     client.request("DELETE", OWNER_URL, json=CONFIRM)
     salon = client.who.principal.tenant_id
@@ -350,13 +357,15 @@ def test_a_stylist_leaving_switches_to_the_salon_role_only_to_write_the_notices(
         "leave",
         "role:TENANT",
         "notify:TENANT",
+        *OWN_BOOKINGS,
+        "role:AUTH",  # the audit row of those bookings
         "role:AUTH",
         "anonymise",
         "credentials",
         "tokens",
         "sessions",
     ]
-    [event] = steps.audit
+    event = steps.audit[0]
     assert (event["action"], event["actor_role"]) == ("account.deleted", "STYLIST")
     assert event["changes"] == {"cancelled_bookings": 1}
 
@@ -442,3 +451,25 @@ def test_someone_who_still_staffs_a_salon_cannot_delete_through_the_customer_rou
     assert "cancel" not in steps.calls and "anonymise" not in steps.calls
     assert steps.audit == []
     assert client.who.db.rolled_back == 1
+
+
+@pytest.mark.parametrize(
+    ("role", "url"), [(Role.TENANT_ADMIN, OWNER_URL), (Role.STYLIST, STYLIST_URL)]
+)
+def test_staff_own_customer_bookings_are_cancelled_and_audited(signed_in, steps, role, url):
+    steps.state.update(closed=[], cancelled=3, released=1)
+    client = signed_in(role)
+    assert client.request("DELETE", url, json=CONFIRM).status_code == 204
+    assert steps.calls.index("cancel") < steps.calls.index("anonymise")
+    own = [e for e in steps.audit if e["action"] == "account.own_bookings_cancelled"]
+    assert [e["changes"] for e in own] == [{"cancelled_bookings": 3, "released_holds": 1}]
+    assert steps.calls.count("role:AUTH") == 3  # password read, audit row, anonymise
+
+
+@pytest.mark.parametrize(
+    ("role", "url"), [(Role.TENANT_ADMIN, OWNER_URL), (Role.STYLIST, STYLIST_URL)]
+)
+def test_staff_without_bookings_of_their_own_get_no_extra_audit_row(signed_in, steps, role, url):
+    steps.state.update(closed=[], cancelled=0, released=0)
+    signed_in(role).request("DELETE", url, json=CONFIRM)
+    assert [e["action"] for e in steps.audit if "own_bookings" in e["action"]] == []

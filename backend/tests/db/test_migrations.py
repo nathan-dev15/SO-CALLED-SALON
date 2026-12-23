@@ -39,7 +39,6 @@ TABLES = {
     "salon.tenants",
     "salon.working_hours",
 }
-WITHOUT_ROW_SECURITY = {"identity.rate_limits"}  # design 2.1: keyed hashes and counts only
 
 
 def _leftovers(connection) -> list[str]:
@@ -111,10 +110,7 @@ def test_every_table_has_forced_row_security_and_a_policy(su):
     assert {row[0] for row in rows} == TABLES
     for table, enabled, forced, owner, policies in rows:
         assert owner == "salon_owner", table
-        if table in WITHOUT_ROW_SECURITY:
-            assert not enabled, table
-        else:
-            assert enabled and forced and policies > 0, table
+        assert enabled and forced and policies > 0, table
 
 
 def test_no_role_is_superuser_or_bypasses_row_security(su):
