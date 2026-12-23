@@ -199,7 +199,7 @@ secret=""
 # --- 4. The throw-away database. ----------------------------------------------------------
 
 if ! docker_cli image inspect "$IMAGE" >/dev/null 2>&1; then
-  say "Pulling ${IMAGE}. This happens once; later runs reuse the image."
+  say "Pulling ${IMAGE}. This happens once and can take several minutes; later runs reuse the image."
   docker_cli pull -q "$IMAGE" >/dev/null \
     || fail "$EX_DOCKER" "Could not pull ${IMAGE}. Check the network and that Docker is signed in if the registry asks."
 fi
@@ -268,11 +268,12 @@ fi
 "$PYTHON_BIN" "$HELPER" check-env "$PORT" >/dev/null || exit "$?"
 
 say "Running pytest. Output follows."
+started=$SECONDS
 set +e
 "$PYTHON_BIN" -m pytest ${targets[@]+"${targets[@]}"} -q --junitxml="$junit_report" "$@"
 pytest_status=$?
 set -e
 
 "$PYTHON_BIN" "$HELPER" summary "$junit_report" || true
-say "pytest exit code: ${pytest_status}"
+say "pytest exit code: ${pytest_status} after $((SECONDS - started)) seconds"
 exit "$pytest_status"
