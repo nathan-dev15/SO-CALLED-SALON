@@ -166,6 +166,21 @@ def test_a_setting_left_to_the_env_file_is_seen(tmp_path):
     ]
 
 
+def test_a_file_full_of_remote_settings_is_harmless_when_the_process_sets_every_one(tmp_path):
+    """The main working tree: backend/.env holds the real connection strings."""
+    remote = {
+        variable: _url(role, host=REMOTE, port=5432) for role, variable in LOGIN_ROLES.items()
+    }
+    remote.update(POSTGRES_HOST=REMOTE, POSTGRES_PORT="5432", MFA_ENCRYPTION_KEY="whatever")
+    env_file = tmp_path / "fake.env"
+    env_file.write_text("".join(f"{k}={v}\n" for k, v in remote.items()), encoding="utf-8")
+
+    resolved = {**read_env_file(env_file), **_local_env()}
+
+    assert _check(resolved) == []
+    assert resolved["MFA_ENCRYPTION_KEY"] == "whatever"  # a setting that is no URL is left alone
+
+
 def test_the_script_covers_every_login_role_of_the_application():
     script = (SCRIPTS / "run-db-tests.sh").read_text(encoding="utf-8")
     listed = dict(re.findall(r'^\s+"(salon_\w+):(\w+)"$', script, re.MULTILINE))
