@@ -27,7 +27,7 @@ Updated 2026-12-14. P0 blocks real use, P1 is needed before launch, P2 follows. 
 | PB-21 | P2 | Subscriptions and payments | SUB, PAY | | Business decisions |
 | PB-22 | P2 | Notifications | NTF | | Business decisions |
 | PB-23 | P2 | Deployment of both apps and the API | ADM-1 | | PB-01 |
-| PB-24 | P1 | Nonce-based script policy for the public web app (rest of SEC-07) | S1-08 review | | |
+| PB-24 | P1 | Nonce-based script policy for the public web app (rest of SEC-07) | S1-08 review | | Done. Scripts: nonce plus `strict-dynamic` since Sprint 3. Styles: no `unsafe-inline` in production since 2026-12-23 |
 | PB-25 | P2 | Sign-in form likely clears the typed email after a failure (seen in code, not reproduced) | QA-2 review | | |
 | FE3-05 | P0 | Run the prepared browser journey for real onboarding and public listing | [Sprint 3 live check](sprints/sprint-03/LIVE_EXIT.md) | 3 | Disposable integration stack and local file worker |
 | D-017 concurrency | P1 | Verify the merged invitation update on PostgreSQL | `56df5af` and [R16](RISK_REGISTER.md) | 3 review | Disposable PostgreSQL |

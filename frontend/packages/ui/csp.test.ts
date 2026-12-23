@@ -9,7 +9,7 @@ describe('shared Content-Security-Policy', () => {
     expect(directives(contentSecurityPolicy('abc'))).toEqual([
       "default-src 'self'",
       "script-src 'self' 'nonce-abc' 'strict-dynamic'",
-      "style-src 'self' 'unsafe-inline'",
+      "style-src 'self'",
       "img-src 'self' data: blob:",
       "font-src 'self'",
       "object-src 'none'",
@@ -25,6 +25,13 @@ describe('shared Content-Security-Policy', () => {
     const policy = directives(contentSecurityPolicy('abc'));
     expect(policy).toContain("script-src 'self' 'nonce-abc' 'strict-dynamic' 'unsafe-eval'");
     expect(policy).not.toContain('upgrade-insecure-requests'); // http://localhost must keep working
+    expect(policy).toContain("style-src 'self' 'unsafe-inline'"); // hot reload injects styles
+  });
+
+  it('allows no inline styles in production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(directives(contentSecurityPolicy('abc'))).not.toContain("style-src 'self' 'unsafe-inline'");
+    expect(contentSecurityPolicy('abc')).not.toContain('unsafe-inline');
   });
 
   it('makes a new nonce on every call', () => {
