@@ -122,6 +122,36 @@ describe('empty text', () => {
   });
 });
 
+describe('a salon with no services or stylists listed yet', () => {
+  const empty = {...salon, services: [], stylists: []};
+
+  it('says there are no services and shows no empty stylists heading', async () => {
+    serve([empty]);
+    await salonPage();
+    expect(screen.getByRole('heading', {name: 'Services and prices'})).toBeInTheDocument();
+    expect(screen.getByText('No services are listed yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {name: 'Meet the stylists'})).not.toBeInTheDocument();
+    expect(screen.getByText('Online booking is not open yet.')).toBeInTheDocument();
+  });
+
+  it('offers no booking, and promises no availability, even while booking is on', async () => {
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    serve([empty]);
+    await salonPage();
+    expect(screen.queryByRole('link', {name: 'Book appointment'})).not.toBeInTheDocument();
+    expect(screen.queryByText(/availability is checked/)).not.toBeInTheDocument();
+  });
+
+  it('keeps both headings and the booking link for a salon that has them', async () => {
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    serve([salon]);
+    await salonPage();
+    expect(screen.getByRole('heading', {name: 'Meet the stylists'})).toBeInTheDocument();
+    expect(screen.queryByText('No services are listed yet.')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Book appointment'})).toHaveAttribute('href', '/book/salon-1');
+  });
+});
+
 describe('stylist address', () => {
   const second = {...salon, id: 'salon-2', name: 'Second Salon'};
 
