@@ -65,7 +65,11 @@ def assign_plan(
     """Only for a salon that can trade: not rejected, not suspended (which includes closed).
 
     A trial becomes active; an active salon keeps its status and just changes plan.
+
+    The answer names the plan, so its name is read by a subquery: PostgreSQL refuses a RETURNING
+    column of a table the statement does not read ("missing FROM-clause entry for table").
     """
+    plan_name = select(Plan.name).where(Plan.id == plan_id).scalar_subquery()
     result = session.execute(
         update(Tenant)
         .where(
@@ -83,10 +87,12 @@ def assign_plan(
         .returning(
             Tenant.id,
             Tenant.name.label("tenant_name"),
-            Plan.name.label("plan_name"),
+            plan_name.label("plan_name"),
             Tenant.subscription_status,
             Tenant.plan_id,
         )
+        # Rows are read from the answer, not from objects held by the session.
+        .execution_options(synchronize_session=False)
     ).first()
     return result
 
