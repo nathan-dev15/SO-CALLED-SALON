@@ -102,6 +102,7 @@ Both apps already send a nonce-based CSP from `proxy.ts` through `packages/ui/cs
 - Good: `script-src 'self' 'nonce-...' 'strict-dynamic'`, no `unsafe-inline` for scripts, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, new nonce per request.
 - Nonces only reach dynamically rendered pages. `next build` output for both apps shows every page as dynamic (`ƒ`) except `/robots.txt` in admin, so no page is prerendered without nonces today. A future static page would have its scripts blocked: keep it this way or add `export const dynamic = 'force-dynamic'`.
 - **Low:** `style-src 'self' 'unsafe-inline'` (comment cites the built-in Next.js not-found page). Style injection is a weaker risk than script injection but allows CSS-based data exfiltration. Fix: nonce styles, or provide a custom `not-found.tsx` and drop `unsafe-inline`.
+  - **Fixed 2026-12-23 (`feat/PB-24-nonce-csp`).** Production now sends `style-src 'self'`; `'unsafe-inline'` stays in development only, where hot reload injects styles. The admin app got its own `not-found.tsx` (the web app already had one); no app code writes inline styles. Checked on production builds of both apps in Chromium: 8 pages including the three 404 pages, 0 CSP violations, and an injected `<style>` block does not apply.
 - Changed in this task: production adds `upgrade-insecure-requests`; both apps add `Cross-Origin-Opener-Policy: same-origin`. Tests updated.
 - Not done: a `report-to` endpoint, because the backend has no CSP-report route.
 
