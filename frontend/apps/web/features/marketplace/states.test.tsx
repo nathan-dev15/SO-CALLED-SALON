@@ -60,6 +60,15 @@ describe('empty catalogue and no match', () => {
   });
 });
 
+describe('salon cards', () => {
+  it('put each salon name under a heading, so a screen reader can move from salon to salon', async () => {
+    serve([salon, {...salon, id: 'salon-2', name: 'Second Salon'}]);
+    await discover();
+    expect(screen.getByRole('heading', {level: 1, name: 'Discover salons'})).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', {level: 2}).map((heading) => heading.textContent)).toEqual(['Test Salon', 'Second Salon']);
+  });
+});
+
 describe('result count', () => {
   it.each([
     [1, '1 result'],
