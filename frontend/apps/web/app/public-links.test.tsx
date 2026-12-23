@@ -122,10 +122,23 @@ describe.each([
     if (state === 'off') for (const link of links) expect(hidden.some((page) => page.test(link)), `${link} is hidden while booking is off`).toBe(false);
   });
 
+  it.each(always)('%s has one main landmark and one top-level heading', async (_name, open, prepare) => {
+    prepare?.();
+    const {container} = render(<>{await open()}</>);
+    expect(container.querySelectorAll('main')).toHaveLength(1);
+    expect(container.querySelectorAll('h1')).toHaveLength(1);
+  });
+
   if (flag) {
     it.each(bookingOnly)('%s links only to pages that exist', async (_name, open) => {
       const {container} = render(<>{await open()}</>);
       for (const link of linksOf(container)) expect(exists(link), link).toBe(true);
+    });
+
+    it.each(bookingOnly)('%s has one main landmark and one top-level heading', async (_name, open) => {
+      const {container} = render(<>{await open()}</>);
+      expect(container.querySelectorAll('main')).toHaveLength(1);
+      expect(container.querySelectorAll('h1')).toHaveLength(1);
     });
   } else {
     it.each([
