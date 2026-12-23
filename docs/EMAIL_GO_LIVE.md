@@ -188,7 +188,7 @@ Use mailboxes you control, and test accounts that clearly say they are tests. Do
 
 ### 5.1 Test the provider connection alone
 
-This sends one fixed test message through the same settings loader and sender the worker uses. It does not touch the database (the settings loader only needs `WORKER_DATABASE_URL` to be present and well formed). It prints only `sent` or a short reason code, never the message, the address or a secret.
+This sends one fixed test message through the same settings loader and sender the worker uses. It does not touch the database (the settings loader only needs `WORKER_DATABASE_URL` to be present). It prints only `sent` or a short reason code, never the message, the address or a secret.
 
 Run it on the host that runs the worker, in `backend/`, with the same environment as the worker. Replace the address with your own mailbox.
 
@@ -301,7 +301,7 @@ On Linux `dig TXT _dmarc.example.com +short` does the same. Replace `selector1` 
 
 ### 7.1 Read-only queries
 
-The outbox table is protected by row security. Only the `salon_worker` login can read it: other application logins are refused or see no rows, which would wrongly look like an empty queue. The database administrator login can read it too.
+The outbox table is protected by row security. Only the `salon_worker` login can read it: other application logins are refused or see no rows, which would wrongly look like an empty queue. A database superuser can read it too.
 
 Connect with `psql` using the worker's connection URL. `psql` does not know the `+psycopg` part, so change the start of the URL from `postgresql+psycopg://` to `postgresql://`. The URL contains the password: never paste it into chat, tickets or logs. These queries select no address, name or token. **NOT RUN against a database.**
 
