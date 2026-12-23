@@ -2,7 +2,7 @@ import Link from 'next/link';
 import {DashboardShell} from '@salon/ui';
 import {signOut} from '../../lib/actions';
 import {SuspendedBanner} from '../account/suspended-banner';
-import {authorize, readModule, stylistSalonSuspended} from './repository';
+import {authorize, readModule, salonSuspended, stylistSalonSuspended} from './repository';
 import {listDayOff} from './day-off';
 import {DayOffManager} from './day-off-manager';
 import {navItems, screenPath, shellTitle} from './nav';
@@ -14,7 +14,9 @@ const unavailable = <p role="alert">Service unavailable or invalid response. No 
 export async function DayOffPage({role, query}: {role: 'STYLIST' | 'TENANT_ADMIN'; query: Record<string, string | string[] | undefined>}) {
   const owner = role === 'TENANT_ADMIN';
   const slug = owner ? 'stylist-day-off' : 'day-off';
-  const {mod, session} = await authorize(role, slug);
+  const {mod, session, token} = await authorize(role, slug);
+  // As on the other owner screens: read from the subscription, and any failure shows no banner.
+  const suspended = owner && (await salonSuspended(token));
   const today = todayIST();
 
   let body;
@@ -55,6 +57,7 @@ export async function DayOffPage({role, query}: {role: 'STYLIST' | 'TENANT_ADMIN
 
   return (
     <DashboardShell title={shellTitle(role)} name={session.display_name} items={navItems(role, session.permissions)} signOut={signOut}>
+      {suspended && <SuspendedBanner />}
       {stylistSalonSuspended(session) && <SuspendedBanner audience="stylist" />}
       <h1 className="mb-5 text-3xl font-bold">{mod.label}</h1>
       {body}
