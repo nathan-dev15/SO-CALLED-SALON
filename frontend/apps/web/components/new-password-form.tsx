@@ -8,8 +8,11 @@ const field = 'block w-full rounded border p-3';
 
 const initial: AccountState = {status: 'idle', message: ''};
 
-/** The token stays in memory: it is never rendered, and travels to the server action inside the form data. */
-export function NewPasswordForm({kind}: {kind: 'reset' | 'invitation'}) {
+/**
+ * The token stays in memory: it is never rendered, and travels to the server action inside the form data.
+ * `customerSignIn` adds a customer link to the final screen; the page sets it only while customer booking is on.
+ */
+export function NewPasswordForm({kind, customerSignIn = false}: {kind: 'reset' | 'invitation'; customerSignIn?: boolean}) {
   const token = useLinkToken();
   const [state, submit, pending] = useActionState(setNewPassword.bind(null, kind), initial);
 
@@ -17,6 +20,7 @@ export function NewPasswordForm({kind}: {kind: 'reset' | 'invitation'}) {
     return (
       <div role="status" className="grid gap-3">
         <p>Your password is set. You can now sign in.</p>
+        {customerSignIn && <Link className="tap underline" href="/login">Customer sign in</Link>}
         <Link className="tap underline" href="/partner/login">Salon owner sign in</Link>
         <Link className="tap underline" href="/stylist/login">Stylist sign in</Link>
       </div>

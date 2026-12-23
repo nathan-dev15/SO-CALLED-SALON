@@ -10,10 +10,10 @@ vi.mock('../lib/account-actions', () => ({setNewPassword: vi.fn()}));
 const TOKEN = 'T'.repeat(43);
 const PASSWORD = 'a-test-only-password';
 
-const open = (hash: string, kind: 'reset' | 'invitation' = 'reset') => {
+const open = (hash: string, kind: 'reset' | 'invitation' = 'reset', customerSignIn = false) => {
   window.history.replaceState(null, '', `/password/reset${hash}`);
   // Strict mode runs effects twice, as `next dev` does; the token must survive that.
-  return render(<StrictMode><NewPasswordForm kind={kind} /></StrictMode>);
+  return render(<StrictMode><NewPasswordForm kind={kind} customerSignIn={customerSignIn} /></StrictMode>);
 };
 const submit = async () => {
   await userEvent.type(await screen.findByLabelText('New password'), PASSWORD);
@@ -43,6 +43,20 @@ describe('new password form', () => {
     const [kind, , form] = vi.mocked(setNewPassword).mock.lastCall!;
     expect(kind).toBe('invitation');
     expect(Object.fromEntries(form)).toEqual({token: TOKEN, password: PASSWORD, confirm: PASSWORD});
+  });
+
+  it.each([
+    [true, 'links a customer to /login after a reset while customer sign-in exists'],
+    [false, 'leaves the customer link out when customer sign-in is hidden'],
+  ])('%s: %s', async (customerSignIn) => {
+    vi.mocked(setNewPassword).mockResolvedValue({status: 'done', message: ''});
+    open(`#token=${TOKEN}`, 'reset', customerSignIn);
+    await submit();
+    expect(await screen.findByText(/Your password is set/, {}, {timeout: 10_000})).toBeInTheDocument();
+    const link = screen.queryByRole('link', {name: 'Customer sign in'});
+    if (customerSignIn) expect(link).toHaveAttribute('href', '/login');
+    else expect(link).not.toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Salon owner sign in'})).toBeInTheDocument();
   });
 
   it('keeps the form and shows the message when the save fails', async () => {
