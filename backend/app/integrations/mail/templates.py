@@ -3,15 +3,20 @@
 Link-email tokens are in the URL fragment, which browsers do not send to a server.
 """
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from html import escape
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.integrations.mail.sender import OutgoingEmail
 
 INVITATION_PATH = "/invitation/accept"
 PASSWORD_RESET_PATH = "/password/reset"
 EMAIL_VERIFICATION_PATH = "/verify-email"
+
+INDIA = ZoneInfo("Asia/Kolkata")  # every salon books in India time (app/booking/slots.py)
+_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def link(web_base_url: str, path: str, token: str) -> str:
@@ -107,7 +112,7 @@ def _notice(*, to: str, subject: str, name: str, body: str, closing: str) -> Out
     html = (
         "<!doctype html>\n<html>\n<body>\n"
         f"<p>{escape(greeting)}</p>\n"
-        f"<p>{escape(body)}</p>\n"
+        f"{_paragraphs(body)}"
         f"<p>{escape(closing)}</p>\n"
         "</body>\n</html>\n"
     )
@@ -135,22 +140,20 @@ def booking_confirmed(
     *, to: str, name: str, salon_name: str | None, snapshot: dict[str, Any]
 ) -> OutgoingEmail:
     salon = _one_line(salon_name or "") or "the salon"
-    starts_at = snapshot.get("starts_at", "")
+    starts_at = _when(snapshot.get("starts_at", ""))
     services = snapshot.get("services", [])
     total = snapshot.get("total", "")
     service_list = ", ".join(services) if services else "your service"
-    return _message(
+    return _notice(
         to=to,
         subject=f"Your booking at {salon} is confirmed",
         name=name,
-        intro=(
+        body=(
             f"Your appointment at {salon} is confirmed.\n\n"
             f"Service: {service_list}\n"
             f"When: {starts_at}\n"
             f"Total: {total}"
         ),
-        action="View your booking",
-        url="",
         closing="If you need to cancel or reschedule, please contact the salon.",
     )
 
@@ -159,24 +162,22 @@ def booking_rescheduled(
     *, to: str, name: str, salon_name: str | None, snapshot: dict[str, Any]
 ) -> OutgoingEmail:
     salon = _one_line(salon_name or "") or "the salon"
-    starts_at = snapshot.get("starts_at", "")
-    previous = snapshot.get("previous_starts_at", "")
+    starts_at = _when(snapshot.get("starts_at", ""))
+    previous = _when(snapshot.get("previous_starts_at", ""))
     services = snapshot.get("services", [])
     total = snapshot.get("total", "")
     service_list = ", ".join(services) if services else "your service"
     previous_line = f"\nPrevious time: {previous}" if previous else ""
-    return _message(
+    return _notice(
         to=to,
         subject=f"Your booking at {salon} has been rescheduled",
         name=name,
-        intro=(
+        body=(
             f"Your appointment at {salon} has been rescheduled.\n\n"
             f"Service: {service_list}\n"
             f"New time: {starts_at}{previous_line}\n"
             f"Total: {total}"
         ),
-        action="View your booking",
-        url="",
         closing="If you need to cancel or reschedule again, please contact the salon.",
     )
 
@@ -185,21 +186,47 @@ def booking_cancelled(
     *, to: str, name: str, salon_name: str | None, snapshot: dict[str, Any]
 ) -> OutgoingEmail:
     salon = _one_line(salon_name or "") or "the salon"
-    starts_at = snapshot.get("starts_at", "")
+    starts_at = _when(snapshot.get("starts_at", ""))
     services = snapshot.get("services", [])
     service_list = ", ".join(services) if services else "your service"
-    return _message(
+    return _notice(
         to=to,
         subject=f"Your booking at {salon} has been cancelled",
         name=name,
-        intro=(
+        body=(
             f"Your appointment at {salon} has been cancelled.\n\n"
             f"Service: {service_list}\n"
             f"Was scheduled for: {starts_at}"
         ),
-        action="Book again",
-        url="",
         closing="We hope to see you again soon.",
+    )
+
+
+def _when(value: object) -> str:
+    """A snapshot time (ISO 8601, kept in UTC) as the customer reads it: India time, zone named.
+
+    A value that cannot be read is shown as it is: the mail stays true, only plainer.
+    """
+    text = str(value)
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return _one_line(text)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    local = moment.astimezone(INDIA)
+    meridiem = "AM" if local.hour < 12 else "PM"
+    return (
+        f"{_DAYS[local.weekday()]} {local.day} {_MONTHS[local.month - 1]} {local.year}, "
+        f"{local.hour % 12 or 12}:{local.minute:02d} {meridiem} IST"
+    )
+
+
+def _paragraphs(text: str) -> str:
+    """HTML for a body: blank lines start a paragraph, single line breaks stay line breaks."""
+    return "".join(
+        "<p>" + "<br>\n".join(escape(line) for line in block.split("\n")) + "</p>\n"
+        for block in text.split("\n\n")
     )
 
 
