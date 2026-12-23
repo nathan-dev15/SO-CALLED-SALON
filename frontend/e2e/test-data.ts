@@ -8,6 +8,9 @@ export const ADMIN_ENTRY = '0123456789abcdef'.repeat(4);
 /** A link token the mock backend accepts, and one it reports as expired. */
 export const LINK_TOKEN = 'T'.repeat(43);
 export const EXPIRED_LINK_TOKEN = 'E'.repeat(43);
+/** A second good token, for the screen-fit checks. They run in parallel with the flow specs, and the mock backend keeps
+ *  one list of requests, so sharing LINK_TOKEN made a flow spec that counts its own calls see the other spec's. */
+export const PAGE_CHECK_TOKEN = 'R'.repeat(43);
 export const accounts = {
   customer: 'customer@example.test',
   owner: 'owner@example.test',

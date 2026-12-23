@@ -114,6 +114,8 @@ const stuck = new Set();
 const stylistChanges = new Map();
 /** Every request received, so a test can prove that a refused action never reached the backend. */
 const received = [];
+/** The link tokens the mock accepts: see test-data.ts. */
+const GOOD_TOKENS = new Set(['T'.repeat(43), 'R'.repeat(43)]);
 
 function session(role) {
   const prefix = role.toLowerCase();
@@ -222,13 +224,13 @@ function handle(method, path, body, token) {
 
   if (path === '/api/v1/auth/password/forgot') return [202, {accepted: true}];
   if (path === '/api/v1/auth/email/verify') {
-    // LINK_TOKEN in test-data.ts is the only good one.
-    return body?.token === 'T'.repeat(43) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
+    // LINK_TOKEN and PAGE_CHECK_TOKEN in test-data.ts are the only good ones.
+    return GOOD_TOKENS.has(body?.token) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
   }
   if (path === '/api/v1/auth/email/resend') return body?.email === 'limited@example.test' ? [429, {error: {code: 'rate_limited'}}] : [202, {accepted: true}];
   if (path === '/api/v1/auth/password/reset' || path === '/api/v1/auth/invitations/accept') {
-    // LINK_TOKEN in test-data.ts is the only good one.
-    return body?.token === 'T'.repeat(43) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
+    // LINK_TOKEN and PAGE_CHECK_TOKEN in test-data.ts are the only good ones.
+    return GOOD_TOKENS.has(body?.token) ? [204, {}] : [422, {error: {code: 'invalid_link'}}];
   }
 
   const role = sessions.get(token);
