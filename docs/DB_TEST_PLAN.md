@@ -4,16 +4,46 @@ Owner: Karthik. The cases are defined in [DATABASE_DESIGN.md section 9](DATABASE
 
 ## Running
 
-From `backend/`, against a real PostgreSQL with PostGIS and `btree_gist` available:
+### The database and integration tests: one command
+
+`backend/scripts/run-db-tests.sh` starts a PostgreSQL 16 + PostGIS container that exists only for the run, runs `tests/db` and `tests/integration` (about 900 tests) against it and removes the container at the end, also after a failure or Ctrl+C. It needs Docker with Linux containers, Python 3.12 or newer and the backend requirements: `python -m pip install -r requirements-dev.txt` and also `schemathesis`, which `tests/integration/test_schemathesis.py` imports but no requirements file lists. No PostgreSQL on the machine and no `backend/.env` are needed.
 
 ```
-python -m app.db.bootstrap --write-env --database socalled_dev   # once per machine
+bash backend/scripts/run-db-tests.sh                               # all of tests/db and tests/integration
+bash backend/scripts/run-db-tests.sh -x -k isolation               # other arguments go to pytest
+bash backend/scripts/run-db-tests.sh tests/db/test_migrations.py   # only the paths you name (relative to backend/)
+```
+
+Use Git Bash on Windows or bash on Linux. From PowerShell, `powershell -NoProfile -ExecutionPolicy Bypass -File backend\scripts\run-db-tests.ps1 [arguments]` finds Git Bash itself (a plain `bash` there is often the one of WSL, which the script does not expect). Start Docker Desktop first and wait until it reports that the engine is running: otherwise the script says so, starts nothing and exits with 10.
+
+| Setting | Value |
+|---|---|
+| Image | `postgis/postgis:16-3.5`, the one `docker-compose.yml` uses. Override with `SALON_TEST_DB_IMAGE` |
+| Address | `127.0.0.1:55432` only. `SALON_TEST_DB_PORT` accepts 55432 to 55436, the range kept for test databases |
+| Data | memory only, `fsync` off, 200 connections: the server is thrown away |
+| Passwords | random for every run, held in the environment of the run only: never printed, never written to a file |
+
+**The run cannot reach any other database.** `load_env()` in `app/db/envfile.py` completes the process environment from `backend/.env`, which in the main working tree holds the real development connection strings, so a setting the runner forgot would silently come from there. The runner therefore sets every setting the tests read itself (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and the five URLs of `LOGIN_ROLES`), removes the libpq variables (`PGHOST`, `PGHOSTADDR` and the rest) from the environment, and refuses to go on (exit 13) unless the settings, resolved with the same `load_env()` as the tests use, lead to 127.0.0.1 or localhost on the container's port only. The check runs before the container is created and again just before pytest. It also refuses a URL that is missing, has query options or logs in as another role, and any other variable that holds a database URL for another host. It names variables and never prints a value. `backend/tests/unit/test_db_test_runner.py` tests the check (no database needed) and fails if a login role is added to `LOGIN_ROLES` but not to the script.
+
+Exit codes: 0 all passed; 1 to 5 as pytest (1: some tests failed); 10 Docker not usable; 11 port in use; 12 database not ready; 13 refused for safety; 14 Python setup problem. After pytest's own summary line the script prints passed, failed, error and skipped counts per directory, counted from a junit report that it keeps in a temporary folder.
+
+If a run is killed hard (not Ctrl+C), the container stays. Its name starts with `socalled-dbtest-` and is printed at the start of every run; remove it with `docker rm -f <name>`. While it is there the port is held, so the next run stops with exit 11 and names the containers that publish it. The database tests of two runs would otherwise drop each other's `socalled_test` database ([S3-QA-04](sprints/sprint-03/BUG_REPORT.md)); with one container per run that cannot happen.
+
+### Without Docker: your own server
+
+Only against a PostgreSQL 16 with PostGIS and `btree_gist` that you own and whose administrator login you may use. The tests create the login roles and set their passwords, then create and drop `socalled_test` and `socalled_test_migrations`: never point them at a shared, cloud or development database. Put `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and the five role URLs (`DATABASE_URL`, `ADMIN_DATABASE_URL`, `MIGRATION_DATABASE_URL`, `WORKER_DATABASE_URL`, `OPERATOR_DATABASE_URL`) in the environment. Every one you leave out is read from `backend/.env`; that is how a sprint 2 test run reached a container it should not have touched ([DEVELOPER_REPORTS.md](sprints/sprint-02/DEVELOPER_REPORTS.md)). Do not run two test runs against one server at the same time: they use the same database names.
+
+```
+python -m pytest -q tests/db tests/integration   # from backend/
+python -m pytest -q tests/unit                   # no database needed
+```
+
+### Development database (not needed for the tests)
+
+```
+python -m app.db.bootstrap --write-env --database socalled_dev   # once per machine; writes backend/.env
 alembic -c migrations/alembic.ini upgrade head                   # development database
-python -m pytest -q                                              # unit and database tests
-python -m pytest -q tests/unit                                   # without a database
 ```
-
-The administrator settings (`POSTGRES_*`) come from the environment or `backend/.env`. The database tests create `socalled_test` and `socalled_test_migrations`, and drop them afterwards. Roles are shared by the whole server. Do not run two test runs against one server at the same time: they use the same database names.
 
 ## Coverage after S2-07 (tables of migrations 0001 to 0004)
 
