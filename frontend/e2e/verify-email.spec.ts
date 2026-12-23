@@ -3,7 +3,8 @@ import {backendRequests, expect, hydrated, signInAs, submitSignIn, test} from '.
 import {EXPIRED_LINK_TOKEN, LINK_TOKEN, accounts} from './test-data';
 
 const VERIFY = '/api/v1/auth/email/verify';
-const verifyCalls = async (page: Page) => (await backendRequests(page)).filter((request) => request.path === VERIFY);
+// Only this spec's token: other specs run in parallel and call the same endpoint.
+const verifyCalls = async (page: Page) => (await backendRequests(page)).filter((request) => request.path === VERIFY && request.body?.token === LINK_TOKEN);
 
 test('a good link verifies the email and leaves the address bar clean', async ({page}) => {
   await page.goto(`/verify-email#token=${LINK_TOKEN}`);

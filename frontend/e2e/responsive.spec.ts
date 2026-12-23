@@ -1,6 +1,6 @@
 import type {Locator, Page} from '@playwright/test';
 import {adminSignInUrl, expect, hydrated, submitSignIn, test} from './fixtures';
-import {ADMIN_URL, LINK_TOKEN, OTP, PASSWORD, accounts} from './test-data';
+import {ADMIN_URL, OTP, PAGE_CHECK_TOKEN, PASSWORD, accounts} from './test-data';
 
 // Every screen of both apps at phone, tablet and desktop widths: viewport meta, no sideways page scroll, nothing
 // cut off, 44px tap targets on phones, and the navigation and main action within reach. The `test` fixture also
@@ -73,16 +73,16 @@ const publicScreens: Screen[] = [
   {name: 'register', path: '/register', reach: all(button('Register'), link(/Sign in/))},
   {name: 'owner-login', path: '/partner/login', reach: all(button('Sign in'), link('Forgot password?'), link('Home'))},
   {name: 'stylist-login', path: '/stylist/login', reach: all(button('Sign in'), link('Forgot password?'), link('Home'))},
-  {name: 'verify-email', path: `/verify-email#token=${LINK_TOKEN}`, reach: all(button('Verify email'), link('Home'))},
+  {name: 'verify-email', path: `/verify-email#token=${PAGE_CHECK_TOKEN}`, reach: all(button('Verify email'), link('Home'))},
   {name: 'verify-email-bad-link', path: '/verify-email', reach: all(link('Send a new verification email'), link('Home'))},
-  {name: 'verify-email-done', path: `/verify-email#token=${LINK_TOKEN}`, prepare: verify, reach: all(link('Sign in'))},
+  {name: 'verify-email-done', path: `/verify-email#token=${PAGE_CHECK_TOKEN}`, prepare: verify, reach: all(link('Sign in'))},
   {name: 'verify-resend', path: '/verify-email/resend', reach: all(button('Send verification email'), link('Home'))},
   {name: 'password-forgot', path: '/password/forgot', reach: all(button('Send reset link'), link('Home'))},
-  {name: 'password-reset', path: `/password/reset#token=${LINK_TOKEN}`, reach: all(button('Set password'), link('Home'))},
+  {name: 'password-reset', path: `/password/reset#token=${PAGE_CHECK_TOKEN}`, reach: all(button('Set password'), link('Home'))},
   {name: 'password-forgot-sent', path: '/password/forgot', prepare: askForReset, reach: all(link('Home'))},
-  {name: 'password-reset-done', path: `/password/reset#token=${LINK_TOKEN}`, prepare: setPassword, reach: all(link('Salon owner sign in'), link('Stylist sign in'))},
+  {name: 'password-reset-done', path: `/password/reset#token=${PAGE_CHECK_TOKEN}`, prepare: setPassword, reach: all(link('Salon owner sign in'), link('Stylist sign in'))},
   {name: 'password-reset-bad-link', path: '/password/reset', reach: all(link('Request a new link'), link('Home'))},
-  {name: 'invitation-accept', path: `/invitation/accept#token=${LINK_TOKEN}`, reach: all(button('Set password'), link('Home'))},
+  {name: 'invitation-accept', path: `/invitation/accept#token=${PAGE_CHECK_TOKEN}`, reach: all(button('Set password'), link('Home'))},
   {name: 'invitation-bad-link', path: '/invitation/accept', reach: all(link('Home'))},
   {name: 'sign-out-unconfirmed', path: '/login/sign-out-unconfirmed', reach: all(link('Home'))},
   {name: 'admin-signed-out', path: `${ADMIN_URL}/signed-out`, reach: () => []},
