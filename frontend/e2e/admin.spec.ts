@@ -30,11 +30,10 @@ test('a web session does not open administration', async ({page}) => {
   expect(await status(page, '/dashboard/tenants')).toBe(404);
 });
 
-test('the unreleased Overview is not linked or served', async ({page}) => {
+test('a screen that does not exist is not served', async ({page}) => {
   await signInAsAdmin(page);
   await expect(page.getByRole('link', {name: 'Salons & tenants'})).toBeVisible();
-  await expect(page.getByRole('link', {name: 'Overview'})).toHaveCount(0);
-  expect(await status(page, '/dashboard')).toBe(404);
+  expect(await status(page, '/dashboard/secrets')).toBe(404);
 });
 
 test('the Super Admin signs in with a separate cookie, saves a plan and signs out', async ({page, context}) => {

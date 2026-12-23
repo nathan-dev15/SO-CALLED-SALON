@@ -136,7 +136,7 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       framed('owner-working-hours', '/partner/working-hours', ownerMenu, save),
       framed('owner-holidays', '/partner/holidays', ownerMenu, save),
       framed('owner-stylist-day-off', '/partner/stylist-day-off', ownerMenu, addDayOff),
-      {name: 'owner-unreleased', path: '/partner/dashboard', reach: all(link('Discover salons'))},
+      {name: 'owner-not-found', path: '/partner/secrets', reach: all(link('Discover salons'))},
     ],
   },
   {
