@@ -5,6 +5,8 @@ from uuid import UUID
 from app.core.errors import AppError
 from app.core.paging import Page
 from app.core.schemas import ModuleData, Row
+from app.db.models.messaging import EmailKind
+from app.db.outbox import enqueue_email
 from app.db.session import advisory_lock
 from app.modules.admin import repository
 from app.modules.admin.schemas import StatusChanged
@@ -135,6 +137,15 @@ def change_tenant_status(actor: Actor, tenant_id: UUID, status: str) -> StatusCh
             raise AppError(422, message=f"A salon that is {before} cannot become {status}")
         if status == "rejected":
             repository.reject_tenant(session, tenant_id)
+            # The salon id is the event id, so a repeat of this step cannot send it twice.
+            for owner_id in repository.owner_user_ids(session, tenant_id):
+                enqueue_email(
+                    session,
+                    kind=EmailKind.SALON_REJECTED,
+                    event_id=tenant_id,
+                    user_id=owner_id,
+                    tenant_id=tenant_id,
+                )
         elif before == "pending":
             repository.approve_tenant(session, tenant_id)
         elif status == "suspended":

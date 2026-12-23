@@ -98,6 +98,8 @@ def test_a_reschedule_can_state_the_old_time(api, data):
         ("kind, status", "'account_exists', 'cancelled'"),
         ("kind, status", "'account_exists', 'sent'"),  # sent without a time
         ("kind, attempts", "'account_exists', 6"),
+        ("kind, appointment_id", "'salon_rejected', gen_random_uuid()"),  # 0018: no appointment
+        ("kind, snapshot", "'salon_rejected', %(s)s"),  # and an empty snapshot
     ],
 )
 def test_inconsistent_rows_are_refused(su, data, columns, values):
@@ -239,3 +241,27 @@ def test_a_skipped_row_is_finished_and_exposes_no_recipient(api, worker, data):
         due = select(EmailOutbox).where(EmailOutbox.status == EmailStatus.PENDING)
         assert session.scalars(due).all() == []
         assert session.execute(text("SELECT id FROM identity.users")).all() == []
+
+
+def test_the_platform_may_queue_a_rejection_but_no_other_kind_than_an_invitation(
+    admin, api, data
+):
+    """0018: the Super Admin's salon decision may queue `salon_rejected`; nothing else new."""
+    user, tenant = data.user(), data.tenant()
+    scope = Scope(user_id=data.user(), tenant_id=tenant)
+    with admin.transaction(DbRole.PLATFORM, scope) as session:
+        enqueue_email(
+            session, kind=EmailKind.SALON_REJECTED, event_id=tenant, user_id=user, tenant_id=tenant
+        )
+    assert count(data) == 1
+    with admin.transaction(DbRole.PLATFORM, scope) as session:  # the same event again
+        enqueue_email(
+            session, kind=EmailKind.SALON_REJECTED, event_id=tenant, user_id=user, tenant_id=tenant
+        )
+    assert count(data) == 1
+    for kind in (EmailKind.ACCOUNT_EXISTS, EmailKind.PASSWORD_RESET):
+        with pytest.raises(DBAPIError) as caught, admin.transaction(
+            DbRole.PLATFORM, scope
+        ) as session:
+            enqueue_email(session, kind=kind, event_id=uuid4(), user_id=user, tenant_id=tenant)
+        assert isinstance(caught.value.orig, InsufficientPrivilege)

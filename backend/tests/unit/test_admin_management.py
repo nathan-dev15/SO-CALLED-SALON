@@ -14,6 +14,7 @@ from app.api.services import get_limiter
 from app.core.errors import AppError
 from app.core.permissions import Role
 from app.core.rate_limit import ADMIN_REPORTS
+from app.db.models.messaging import EmailKind
 from app.modules.admin import repository
 from app.modules.admin import service as admin_service
 from app.modules.identity import actor as actor_module
@@ -300,7 +301,11 @@ def salon(monkeypatch):
     """One salon and a log of what was written to it."""
     state = Found(
         id=uuid4(), approved_at=None, rejected_at=None, subscription_status="trial",
-        plan_id=None, calls=[],
+        plan_id=None, calls=[], owners=[uuid4()], queued=[],
+    )
+    monkeypatch.setattr(repository, "owner_user_ids", lambda s, tenant_id: state.owners)
+    monkeypatch.setattr(
+        admin_service, "enqueue_email", lambda session, **mail: state.queued.append(mail)
     )
     monkeypatch.setattr(
         repository, "tenant_state", lambda s, tenant_id: state if tenant_id == state.id else None
@@ -337,6 +342,35 @@ def test_a_pending_salon_is_approved(signed_in, salon):
 def test_a_pending_salon_is_rejected(signed_in, salon):
     assert _put(signed_in(), salon, "rejected").status_code == 200
     assert salon.calls == ["reject"]
+
+
+def test_rejecting_a_salon_queues_one_email_to_its_owner(signed_in, salon):
+    _put(signed_in(), salon, "rejected")
+    assert salon.queued == [
+        {
+            "kind": EmailKind.SALON_REJECTED,
+            "event_id": salon.id,  # a repeat adds nothing: (kind, event_id) is unique
+            "user_id": salon.owners[0],
+            "tenant_id": salon.id,
+        }
+    ]
+
+
+def test_a_salon_without_an_owner_is_still_rejected(signed_in, salon):
+    salon.owners = []
+    assert _put(signed_in(), salon, "rejected").status_code == 200
+    assert salon.queued == []
+
+
+def test_no_email_is_queued_when_a_salon_is_approved(signed_in, salon):
+    assert _put(signed_in(), salon, "active").status_code == 200
+    assert salon.queued == []
+
+
+def test_no_email_is_queued_when_a_salon_is_suspended(signed_in, salon):
+    salon.approved_at = WHEN
+    assert _put(signed_in(), salon, "suspended").status_code == 200
+    assert salon.queued == []
 
 
 def test_an_active_salon_is_suspended(signed_in, salon):

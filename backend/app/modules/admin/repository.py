@@ -125,6 +125,19 @@ def tenant_state(session: Session, tenant_id: UUID) -> Row | None:
     ).first()
 
 
+def owner_user_ids(session: Session, tenant_id: UUID) -> list[UUID]:
+    """Whoever owns the salon: at most one active owner, and an invited one before that."""
+    return list(
+        session.scalars(
+            select(Membership.user_id).where(
+                Membership.tenant_id == tenant_id,
+                Membership.role == MembershipRole.OWNER,
+                Membership.status != MembershipStatus.DISABLED,
+            )
+        )
+    )
+
+
 def approve_tenant(session: Session, tenant_id: UUID) -> None:
     session.execute(update(Tenant).where(Tenant.id == tenant_id).values(approved_at=func.now()))
 
