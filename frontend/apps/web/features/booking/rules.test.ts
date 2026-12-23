@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {Appointment} from './model';
-import {atUpcomingLimit, idsForNames, namesForIds, overlapMessage, overlapsOther, priceNote, ruleMessage, sameServices, upcomingLimitMessage} from './rules';
+import {atUpcomingLimit, idsForNames, namesForIds, overlapMessage, overlapsOther, priceNote, ruleMessage, sameServices, statusLabel, upcomingLimitMessage} from './rules';
 
 const NOW = Date.parse('2027-01-01T00:00:00Z');
 const at = (n: number, extra: Partial<Appointment> = {}): Appointment => ({
@@ -43,7 +43,18 @@ describe('price note (rule 2)', () => {
   const original = ['Cut', 'Dye'];
   it('compares service sets without order', () => expect(sameServices(['b', 'a'], ['a', 'b'])).toBe(true));
   it('keeps the old price for the same services', () => expect(priceNote(original, ['Dye', 'Cut'], 900)).toContain('original price of ₹900'));
+  it('writes the old price like every other price', () => expect(priceNote(original, ['Dye', 'Cut'], 1250.5)).toContain('original price of ₹1,250.50 applies'));
   it('uses current prices when services change', () => expect(priceNote(original, ['Cut'], 900)).toContain('today'));
+});
+
+describe('appointment status as the customer reads it', () => {
+  it.each([
+    ['confirmed', 'Confirmed'],
+    ['completed', 'Completed'],
+    ['cancelled', 'Cancelled'],
+    ['no_show', 'No-show'],
+    ['awaiting_payment', 'Awaiting payment'],
+  ])('shows %s as "%s"', (status, text) => expect(statusLabel(status)).toBe(text));
 });
 
 describe('mapping service ids and names against the salon catalogue (M3)', () => {

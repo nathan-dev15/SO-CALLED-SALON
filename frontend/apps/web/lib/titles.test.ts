@@ -1,5 +1,8 @@
+import {readdirSync, readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../test/stub-backend';
+import {moduleFor} from '../features/management/config';
 import {bookingTitle, customerTitle, screenTitle} from './titles';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
@@ -48,5 +51,33 @@ describe('web page titles', () => {
     expect(bookingTitle('Create account')()).toEqual({});
     vi.stubEnv('BOOKING_ENABLED', 'true');
     expect(bookingTitle('Create account')()).toEqual({title: 'Create account'});
+  });
+});
+
+// A screen that is served is a page file that renders <ManagementPage role slug> (or <DayOffPage role>, whose slug is
+// 'day-off' for the stylist and 'stylist-day-off' for the owner). Without screenTitle in that file the browser tab
+// says only "SO-CALLED SALON", as on every other page; with a fixed `metadata` it names the screen to anyone who asks
+// for the address, even when the answer is a 404.
+const screenPages = ['partner', 'stylist'].flatMap((area) =>
+  readdirSync(join(import.meta.dirname, '..', 'app', area), {withFileTypes: true})
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const file = `app/${area}/${entry.name}/page.tsx`;
+      const source = readFileSync(join(import.meta.dirname, '..', file), 'utf8');
+      const managed = /<ManagementPage role="(\w+)" slug="([\w-]+)"/.exec(source);
+      const dayOff = /<DayOffPage role="(\w+)"/.exec(source);
+      const role = managed?.[1] ?? dayOff?.[1];
+      const slug = managed?.[2] ?? (role === 'TENANT_ADMIN' ? 'stylist-day-off' : 'day-off');
+      return role && (managed || dayOff) ? [{file, role, slug, source}] : [];
+    }),
+);
+
+describe('page titles of the owner and stylist screens', () => {
+  it('finds the screen pages', () => {
+    expect(screenPages.length).toBeGreaterThan(10);
+  });
+
+  it.each(screenPages.filter(({role, slug}) => moduleFor(role, slug)))('$file names itself in the title', ({role, slug, source}) => {
+    expect(source).toMatch(new RegExp(`generateMetadata\\s*=\\s*screenTitle\\(\\s*'${role}'\\s*,\\s*'${slug}'\\s*\\)`));
   });
 });

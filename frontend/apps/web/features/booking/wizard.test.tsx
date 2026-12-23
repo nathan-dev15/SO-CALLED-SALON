@@ -2,7 +2,7 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Salon} from '../marketplace/model';
 import type {Appointment} from './model';
-import {availability, createHold, releaseHold} from './actions';
+import {availability, confirmHold, createHold, releaseHold} from './actions';
 import {BookingWizard} from './wizard';
 
 vi.mock('./actions', () => ({availability: vi.fn(), createHold: vi.fn(), confirmHold: vi.fn(), releaseHold: vi.fn()}));
@@ -127,5 +127,58 @@ describe('hold flow rules (M7 to M9)', () => {
     vi.mocked(createHold).mockResolvedValue({ok: true, data: {...held.data, expires_at: '2000-01-01T00:00:00+05:30'}});
     await toReview();
     expect(screen.getByText('Confirm appointment')).toBeEnabled();
+  });
+
+  it('counts down in a timer, which a screen reader does not read out every second', async () => {
+    vi.mocked(availability).mockResolvedValue(slots);
+    vi.mocked(createHold).mockResolvedValue(held);
+    await toReview();
+    expect(screen.getByRole('timer')).toHaveTextContent(/^Hold expires in \d+s$/);
+    expect(document.querySelector('[aria-live="polite"]')).toBeNull();
+    expect(screen.queryByText('Hold expired. Refresh availability.')).not.toBeInTheDocument();
+  });
+
+  it('announces the expiry once, as a status message, in place of the timer', async () => {
+    vi.mocked(availability).mockResolvedValue(slots);
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {...held.data, expires_at: '2000-01-01T00:00:00+05:30'}});
+    await toReview();
+    expect(screen.getByText('Hold expired. Refresh availability.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+  });
+});
+
+describe('confirmation', () => {
+  it('says which salon, when and for how much, and not only a reference', async () => {
+    vi.mocked(availability).mockResolvedValue({ok: true, data: [{id: 'slot-1', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}]});
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {id: 'h1', expires_at: '2099-02-05T10:02:00+05:30', total: 500, currency: 'INR'}});
+    vi.mocked(confirmHold).mockResolvedValue({ok: true, data: {...current, id: 'appt-9', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}});
+    render(<BookingWizard salon={salon} />);
+    fireEvent.click(screen.getByLabelText(/Haircut/));
+    fireEvent.change(screen.getByLabelText('Date'), {target: {value: '2099-02-05'}});
+    fireEvent.click(screen.getByText('Find available slots'));
+    fireEvent.click(await screen.findByRole('radio'));
+    fireEvent.click(screen.getByText('Reserve temporarily'));
+    fireEvent.click(await screen.findByText('Confirm appointment'));
+    expect(await screen.findByRole('heading', {name: 'Appointment confirmed'})).toBeInTheDocument();
+    expect(screen.getByText('Test Salon · 5 Feb 2099, 10:00 am IST · ₹500')).toBeInTheDocument();
+    expect(screen.getByText('Reference: appt-9')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: /View appointments/})).toHaveAttribute('href', '/account/appointments');
+  });
+});
+
+describe('prices', () => {
+  it('are grouped, with paise shown, in the service list and in the quoted total', async () => {
+    const pricey = {id: 'salon-1', name: 'Test Salon', services: [{id: 'cut', name: 'Haircut', price: 1250, minutes: 30}], stylists: []} as unknown as Salon;
+    vi.mocked(availability).mockResolvedValue({ok: true, data: [{id: 'slot-1', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}]});
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {id: 'h1', expires_at: '2099-02-05T10:02:00+05:30', total: 1250.5, currency: 'INR'}});
+    render(<BookingWizard salon={pricey} />);
+    expect(screen.getByText(/Haircut · /)).toHaveTextContent('Haircut · ₹1,250 · 30 min');
+    fireEvent.click(screen.getByLabelText(/Haircut/));
+    fireEvent.change(screen.getByLabelText('Date'), {target: {value: '2099-02-05'}});
+    fireEvent.click(screen.getByText('Find available slots'));
+    fireEvent.click(await screen.findByRole('radio'));
+    fireEvent.click(screen.getByText('Reserve temporarily'));
+    await screen.findByText('3. Review reservation');
+    expect(screen.getByText(/Server-quoted total/)).toHaveTextContent('Server-quoted total: ₹1,250.50');
   });
 });

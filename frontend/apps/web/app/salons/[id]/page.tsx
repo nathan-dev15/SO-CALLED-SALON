@@ -4,6 +4,7 @@ import {getMarketplace} from '../../../features/marketplace/repository';
 import {Header,Footer,DataNotice,Unavailable} from '../../../features/marketplace/components';
 import {bookingEnabled} from '../../../features/marketplace/flags';
 import {formatLocation} from '../../../features/marketplace/model';
+import {formatPrice} from '../../../lib/format';
 
 // An unknown salon, or no data, keeps the default title.
 export async function generateMetadata({params}:{params:Promise<{id:string}>}) {
@@ -19,6 +20,8 @@ export default async function Page({params}:{params:Promise<{id:string}>}) {
   if(!salon)notFound();
 
   const booking=bookingEnabled();
+  // A salon with no services has nothing to book, and the demo catalogue is never bookable.
+  const bookable=booking&&!data.demo&&salon.services.length>0;
   const dialNumber=salon.phone?.replace(/[().\s-]/g, '') ?? '';
   const phoneHref=/^\+?\d+$/.test(dialNumber) ? `tel:${dialNumber}` : undefined;
 
@@ -46,16 +49,19 @@ export default async function Page({params}:{params:Promise<{id:string}>}) {
         </dl>}
       </section>
       <h2 className="my-4 text-2xl font-bold">Services and prices</h2>
+      {!salon.services.length&&<p className="mb-3">No services are listed yet.</p>}
       {salon.services.map(service=><article key={service.id} className="mb-3 flex justify-between rounded-xl border bg-white p-5 max-md:gap-3">
         <div><strong>{service.name}</strong><p>{service.minutes} min · {service.category}</p></div>
-        <strong className="shrink-0 whitespace-nowrap">₹{service.price}</strong>
+        <strong className="shrink-0 whitespace-nowrap">{formatPrice(service.price)}</strong>
       </article>)}
-      <p className="my-4 text-sm">{booking?'Live availability is checked during booking.':'Online booking is not open yet.'}</p>
-      <h2 className="my-4 text-2xl font-bold">Meet the stylists</h2>
-      {salon.stylists.map(stylist=><Link key={stylist.id} href={`/stylists/${stylist.id}?salon=${salon.id}`} className="mb-3 block rounded-xl border bg-white p-5">
-        {[stylist.name,stylist.specialty.trim()].filter(Boolean).join(' · ')} →
-      </Link>)}
-      {booking&&!data.demo&&<Link href={`/book/${encodeURIComponent(salon.id)}`} className="mt-6 inline-block rounded-full bg-[#d9f76e] px-6 py-3 font-bold">Book appointment</Link>}
+      {(!booking||salon.services.length>0)&&<p className="my-4 text-sm">{booking?'Live availability is checked during booking.':'Online booking is not open yet.'}</p>}
+      {salon.stylists.length>0&&<>
+        <h2 className="my-4 text-2xl font-bold">Meet the stylists</h2>
+        {salon.stylists.map(stylist=><Link key={stylist.id} href={`/stylists/${stylist.id}?salon=${salon.id}`} className="mb-3 block rounded-xl border bg-white p-5">
+          {[stylist.name,stylist.specialty.trim()].filter(Boolean).join(' · ')} →
+        </Link>)}
+      </>}
+      {bookable&&<Link href={`/book/${encodeURIComponent(salon.id)}`} className="mt-6 inline-block rounded-full bg-[#d9f76e] px-6 py-3 font-bold">Book appointment</Link>}
     </main>
     <Footer/>
   </>;

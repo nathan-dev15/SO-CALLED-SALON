@@ -26,7 +26,7 @@ describe('public pages with one bad record', () => {
 
   it('lists the valid salon on discover', async () => {
     render(await Discover({searchParams: Promise.resolve({})}));
-    expect(screen.getByText('1 results')).toBeInTheDocument();
+    expect(screen.getByText('1 result')).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'View salon'})).toHaveAttribute('href', '/salons/salon-1');
     expect(screen.queryByText('Broken Salon')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

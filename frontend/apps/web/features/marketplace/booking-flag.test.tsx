@@ -122,9 +122,10 @@ describe('with booking on', () => {
     expect(screen.getByText('Live availability is checked during booking.')).toBeInTheDocument();
   });
 
-  it('mentions availability on the stylist page', async () => {
-    await stylistPage();
-    expect(screen.getByText('Live stylist availability will be connected in the booking phase.')).toBeInTheDocument();
+  it('leaves no unfinished-feature sentence on the stylist page', async () => {
+    const {container} = await stylistPage();
+    expect(screen.getByRole('heading', {level: 1, name: 'Test Stylist'})).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/will be connected|booking phase/i);
   });
 
   it('serves customer sign-in with a link to sign-up', () => {

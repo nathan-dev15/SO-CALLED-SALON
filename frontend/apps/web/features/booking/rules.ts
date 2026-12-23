@@ -1,3 +1,4 @@
+import {formatPrice} from '../../lib/format';
 import type {Appointment} from './model';
 
 /** Booking rules from D-018 that the screens explain to the customer. */
@@ -11,6 +12,11 @@ export function ruleMessage(code?: string): string | undefined {
   if (code === 'booking_limit_reached') return upcomingLimitMessage;
   return undefined;
 }
+
+/** The backend's appointment statuses (`confirmed`, `completed`, `cancelled`, `no_show`) as a customer should read them. */
+const STATUS_LABELS: Record<string, string> = {confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show'};
+export const statusLabel = (status: string): string =>
+  STATUS_LABELS[status] ?? status.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase());
 
 const active = (a: Appointment) => a.status === 'confirmed' || a.status === 'booked';
 
@@ -43,6 +49,6 @@ export const namesForIds = (ids: string[], catalog: Catalogued[]): string[] =>
 export function priceNote(original: string[] | null | undefined, chosenNames: string[], previousTotal: number): string {
   const same = !!original && sameServices(original, chosenNames);
   return same
-    ? `Same services as before, so your original price of ₹${previousTotal} applies.`
+    ? `Same services as before, so your original price of ${formatPrice(previousTotal)} applies.`
     : 'You changed the services, so they are priced at today\'s prices.';
 }

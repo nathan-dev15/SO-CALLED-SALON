@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react';
+import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
 import Discover from '../../app/discover/page';
@@ -60,6 +60,46 @@ describe('empty catalogue and no match', () => {
   });
 });
 
+describe('salon cards', () => {
+  it('put each salon name under a heading, so a screen reader can move from salon to salon', async () => {
+    serve([salon, {...salon, id: 'salon-2', name: 'Second Salon'}]);
+    await discover();
+    expect(screen.getByRole('heading', {level: 1, name: 'Discover salons'})).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', {level: 2}).map((heading) => heading.textContent)).toEqual(['Test Salon', 'Second Salon']);
+  });
+});
+
+describe('result count', () => {
+  it.each([
+    [1, '1 result'],
+    [2, '2 results'],
+  ])('is plural only when it has to be (%i salon)', async (count, text) => {
+    serve(Array.from({length: count}, (_, index) => ({...salon, id: `salon-${index}`, name: `Salon ${index}`})));
+    await discover();
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+});
+
+describe('prices', () => {
+  const priced = {
+    ...salon,
+    services: [
+      {id: 'cut', name: 'Haircut', category: 'Hair', price: 1250, minutes: 30},
+      {id: 'dye', name: 'Colour', category: 'Hair', price: 499.5, minutes: 60},
+    ],
+  };
+
+  it('are written the same way on the salon card and the salon page', async () => {
+    serve([priced]);
+    await discover();
+    expect(screen.getByText('From ₹499.50')).toBeInTheDocument();
+    cleanup();
+    await salonPage();
+    expect(screen.getByText('₹1,250')).toBeInTheDocument();
+    expect(screen.getByText('₹499.50')).toBeInTheDocument();
+  });
+});
+
 describe('unavailable salon data', () => {
   it.each([
     ['discover', () => discover(), '/discover'],
@@ -108,6 +148,36 @@ describe('empty text', () => {
     await stylistPage('salon-1');
     expect(screen.getByText('Hair styling')).toBeInTheDocument();
     expect(screen.getByText('Test profile.')).toBeInTheDocument();
+  });
+});
+
+describe('a salon with no services or stylists listed yet', () => {
+  const empty = {...salon, services: [], stylists: []};
+
+  it('says there are no services and shows no empty stylists heading', async () => {
+    serve([empty]);
+    await salonPage();
+    expect(screen.getByRole('heading', {name: 'Services and prices'})).toBeInTheDocument();
+    expect(screen.getByText('No services are listed yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {name: 'Meet the stylists'})).not.toBeInTheDocument();
+    expect(screen.getByText('Online booking is not open yet.')).toBeInTheDocument();
+  });
+
+  it('offers no booking, and promises no availability, even while booking is on', async () => {
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    serve([empty]);
+    await salonPage();
+    expect(screen.queryByRole('link', {name: 'Book appointment'})).not.toBeInTheDocument();
+    expect(screen.queryByText(/availability is checked/)).not.toBeInTheDocument();
+  });
+
+  it('keeps both headings and the booking link for a salon that has them', async () => {
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    serve([salon]);
+    await salonPage();
+    expect(screen.getByRole('heading', {name: 'Meet the stylists'})).toBeInTheDocument();
+    expect(screen.queryByText('No services are listed yet.')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Book appointment'})).toHaveAttribute('href', '/book/salon-1');
   });
 });
 
