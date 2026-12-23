@@ -148,6 +148,14 @@ def change_tenant_status(actor: Actor, tenant_id: UUID, status: str) -> StatusCh
                 )
         elif before == "pending":
             repository.approve_tenant(session, tenant_id)
+            for owner_id in repository.owner_user_ids(session, tenant_id):
+                enqueue_email(
+                    session,
+                    kind=EmailKind.SALON_APPROVED,
+                    event_id=tenant_id,
+                    user_id=owner_id,
+                    tenant_id=tenant_id,
+                )
         elif status == "suspended":
             repository.set_subscription_status(session, tenant_id, "suspended")
         else:

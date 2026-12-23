@@ -178,7 +178,7 @@ Added after the audit; the backend implements and tests them (unit level).
 
 | Endpoint | Role | Body | Answer and errors |
 |---|---|---|---|
-| `PATCH /api/v1/admin/tenants/{id}/status` | SUPER_ADMIN | `{"status": "active" \| "suspended" \| "rejected"}` | `200 {"status"}`. Allowed moves: pending to active or rejected, active to suspended, suspended to active. Anything else is `422`. A salon its owner closed has no way back. Rejecting a salon also queues one "not approved" email to its owner (kind `salon_rejected`, sent by the email worker, no link in it); approving or suspending sends none. |
+| `PATCH /api/v1/admin/tenants/{id}/status` | SUPER_ADMIN | `{"status": "active" \| "suspended" \| "rejected"}` | `200 {"status"}`. Allowed moves: pending to active or rejected, active to suspended, suspended to active. Anything else is `422`. A salon its owner closed has no way back. Approving a salon queues one "approved" email to its owner (kind `salon_approved`) and rejecting it queues one "not approved" email (kind `salon_rejected`). Both are sent by the email worker and carry no link; suspending or reinstating sends none. |
 | `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. |
 | `POST /api/v1/admin/subscriptions` | SUPER_ADMIN | `{"values": {"tenant_id", "plan_id"}}` | `200`; `404` unknown salon or plan; `409` if the salon is suspended, closed or rejected. A trial becomes active. |
 | `GET /api/v1/admin/settings`, `PATCH` | SUPER_ADMIN | `{"id": "platform", "values": {...}}` | The one settings row. |

@@ -83,6 +83,24 @@ def salon_rejected(*, to: str, name: str, salon_name: str | None) -> OutgoingEma
     )
 
 
+def salon_approved(*, to: str, name: str, salon_name: str | None) -> OutgoingEmail:
+    salon = _one_line(salon_name or "") or "your salon"
+    return _notice(
+        to=to,
+        subject=f"{salon} is approved on SO-CALLED SALON",
+        name=name,
+        body=(
+            f"Good news: {salon} has been approved. It can now appear in the marketplace "
+            "and take bookings once you have added your services, stylists and hours."
+        ),
+        closing=(
+            "Sign in to the salon owner portal with the email address you registered with "
+            "to finish setting up. If you did not register this salon, please contact the "
+            "SO-CALLED SALON team."
+        ),
+    )
+
+
 def account_exists(*, to: str, name: str) -> OutgoingEmail:
     return _notice(
         to=to,
