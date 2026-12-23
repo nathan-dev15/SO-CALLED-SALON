@@ -43,6 +43,7 @@ describe('price note (rule 2)', () => {
   const original = ['Cut', 'Dye'];
   it('compares service sets without order', () => expect(sameServices(['b', 'a'], ['a', 'b'])).toBe(true));
   it('keeps the old price for the same services', () => expect(priceNote(original, ['Dye', 'Cut'], 900)).toContain('original price of ₹900'));
+  it('writes the old price like every other price', () => expect(priceNote(original, ['Dye', 'Cut'], 1250.5)).toContain('original price of ₹1,250.50 applies'));
   it('uses current prices when services change', () => expect(priceNote(original, ['Cut'], 900)).toContain('today'));
 });
 

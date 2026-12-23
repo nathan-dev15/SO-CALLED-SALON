@@ -1,3 +1,4 @@
+import {formatPrice} from '../../lib/format';
 import type {Appointment} from './model';
 
 /** Who the appointment is with and which services are booked (M4). Shown on the list, the review and the confirmation. */
@@ -29,7 +30,7 @@ export function ReschedulePanel({current}: {current: Appointment}) {
     <section aria-labelledby="rescheduling-title" className="rounded-xl border-2 border-[#1f2937] bg-[#f6fbd9] p-5" data-testid="reschedule-panel">
       <h2 id="rescheduling-title" className="text-lg font-bold">Rescheduling</h2>
       <p>
-        Current booking: {time(current.start)} IST · ₹{current.total}
+        Current booking: {time(current.start)} IST · {formatPrice(current.total)}
       </p>
       <AppointmentDetails stylistName={current.stylist_name} services={current.services} />
       <p className="mt-2 text-sm">

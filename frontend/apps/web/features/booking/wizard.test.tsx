@@ -129,3 +129,20 @@ describe('hold flow rules (M7 to M9)', () => {
     expect(screen.getByText('Confirm appointment')).toBeEnabled();
   });
 });
+
+describe('prices', () => {
+  it('are grouped, with paise shown, in the service list and in the quoted total', async () => {
+    const pricey = {id: 'salon-1', name: 'Test Salon', services: [{id: 'cut', name: 'Haircut', price: 1250, minutes: 30}], stylists: []} as unknown as Salon;
+    vi.mocked(availability).mockResolvedValue({ok: true, data: [{id: 'slot-1', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}]});
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {id: 'h1', expires_at: '2099-02-05T10:02:00+05:30', total: 1250.5, currency: 'INR'}});
+    render(<BookingWizard salon={pricey} />);
+    expect(screen.getByText(/Haircut · /)).toHaveTextContent('Haircut · ₹1,250 · 30 min');
+    fireEvent.click(screen.getByLabelText(/Haircut/));
+    fireEvent.change(screen.getByLabelText('Date'), {target: {value: '2099-02-05'}});
+    fireEvent.click(screen.getByText('Find available slots'));
+    fireEvent.click(await screen.findByRole('radio'));
+    fireEvent.click(screen.getByText('Reserve temporarily'));
+    await screen.findByText('3. Review reservation');
+    expect(screen.getByText(/Server-quoted total/)).toHaveTextContent('Server-quoted total: ₹1,250.50');
+  });
+});

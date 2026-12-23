@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react';
+import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
 import Discover from '../../app/discover/page';
@@ -68,6 +68,26 @@ describe('result count', () => {
     serve(Array.from({length: count}, (_, index) => ({...salon, id: `salon-${index}`, name: `Salon ${index}`})));
     await discover();
     expect(screen.getByText(text)).toBeInTheDocument();
+  });
+});
+
+describe('prices', () => {
+  const priced = {
+    ...salon,
+    services: [
+      {id: 'cut', name: 'Haircut', category: 'Hair', price: 1250, minutes: 30},
+      {id: 'dye', name: 'Colour', category: 'Hair', price: 499.5, minutes: 60},
+    ],
+  };
+
+  it('are written the same way on the salon card and the salon page', async () => {
+    serve([priced]);
+    await discover();
+    expect(screen.getByText('From ₹499.50')).toBeInTheDocument();
+    cleanup();
+    await salonPage();
+    expect(screen.getByText('₹1,250')).toBeInTheDocument();
+    expect(screen.getByText('₹499.50')).toBeInTheDocument();
   });
 });
 

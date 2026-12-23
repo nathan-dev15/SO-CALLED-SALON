@@ -4,6 +4,7 @@ import {getMarketplace} from '../../../features/marketplace/repository';
 import {Header,Footer,DataNotice,Unavailable} from '../../../features/marketplace/components';
 import {bookingEnabled} from '../../../features/marketplace/flags';
 import {formatLocation} from '../../../features/marketplace/model';
+import {formatPrice} from '../../../lib/format';
 
 // An unknown salon, or no data, keeps the default title.
 export async function generateMetadata({params}:{params:Promise<{id:string}>}) {
@@ -51,7 +52,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}) {
       {!salon.services.length&&<p className="mb-3">No services are listed yet.</p>}
       {salon.services.map(service=><article key={service.id} className="mb-3 flex justify-between rounded-xl border bg-white p-5 max-md:gap-3">
         <div><strong>{service.name}</strong><p>{service.minutes} min · {service.category}</p></div>
-        <strong className="shrink-0 whitespace-nowrap">₹{service.price}</strong>
+        <strong className="shrink-0 whitespace-nowrap">{formatPrice(service.price)}</strong>
       </article>)}
       {(!booking||salon.services.length>0)&&<p className="my-4 text-sm">{booking?'Live availability is checked during booking.':'Online booking is not open yet.'}</p>}
       {salon.stylists.length>0&&<>

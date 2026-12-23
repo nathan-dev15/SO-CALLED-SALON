@@ -1,3 +1,4 @@
+import {formatPrice} from '../../lib/format';
 import type {Appointment} from './model';
 
 /** Booking rules from D-018 that the screens explain to the customer. */
@@ -43,6 +44,6 @@ export const namesForIds = (ids: string[], catalog: Catalogued[]): string[] =>
 export function priceNote(original: string[] | null | undefined, chosenNames: string[], previousTotal: number): string {
   const same = !!original && sameServices(original, chosenNames);
   return same
-    ? `Same services as before, so your original price of ₹${previousTotal} applies.`
+    ? `Same services as before, so your original price of ${formatPrice(previousTotal)} applies.`
     : 'You changed the services, so they are priced at today\'s prices.';
 }
