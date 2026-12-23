@@ -141,6 +141,14 @@ def delete_stylist(actor: Actor) -> None:
         cancelled = repository.leave_as_stylist(session)
         actor.audit(session, "account.deleted", "user", user_id, tenant_id=tenant_id,
                     changes={"cancelled_bookings": len(cancelled)})
+        # An owner can list themself as a stylist and sign in as one. Leaving ends only that
+        # membership, and erasing the person would leave the salon open with nobody to run it, so
+        # the deletion is refused as a whole: the rollback takes the leaving back too.
+        switch_role(session, DbRole.AUTH)
+        if repository.has_active_membership(session, user_id):
+            raise AppError(
+                409, message="Close your salon from the owner screens before deleting this account"
+            )
         # A stylist may not write to the outbox; the salon's role may, for this salon only.
         switch_role(session, DbRole.TENANT)
         _tell_customers(session, tenant_id, cancelled)

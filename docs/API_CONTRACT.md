@@ -187,7 +187,7 @@ Added after the audit; the backend implements and tests them (unit level).
 | `PATCH /api/v1/partner/appointments/{id}/status` | TENANT_ADMIN | `{"status": "completed" \| "no_show"}` | `200 {"status"}`; `409` when the appointment is not found, not yet finished or not confirmed. |
 | `DELETE /api/v1/account` | CUSTOMER | `{"confirm": true, "password": "..."}` | `204`. `403` wrong password; `409` while the person still has an active salon membership (close the salon or leave first); `429` after 5 wrong tries in 15 minutes. |
 | `DELETE /api/v1/partner/account` | TENANT_ADMIN | same | `204`. Suspends and closes the salon for good, ends every membership in it, cancels future bookings and emails those customers. |
-| `DELETE /api/v1/stylist/account` | STYLIST | same | `204`. Ends the stylist's record, cancels their future bookings and emails those customers. |
+| `DELETE /api/v1/stylist/account` | STYLIST | same | `204`. Ends the stylist's record, cancels their future bookings and emails those customers. `409` for an owner who also works as a stylist: close the salon from the owner screens first. |
 
 An account deletion always acts on the session's own account: the request carries no id.
 It signs the person out everywhere and anonymises them. The body accepts nothing else.
