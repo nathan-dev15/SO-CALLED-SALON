@@ -48,10 +48,12 @@ The web app sends the first three roles, the admin app only `SUPER_ADMIN`. Respo
 ### `GET /api/v1/session` (`SESSION_ENDPOINT`)
 
 ```json
-{ "role": "SUPER_ADMIN | TENANT_ADMIN | STYLIST | CUSTOMER", "permissions": ["string"], "display_name": "string, optional", "mfa_verified": "boolean, optional" }
+{ "role": "SUPER_ADMIN | TENANT_ADMIN | STYLIST | CUSTOMER", "permissions": ["string"], "display_name": "string, optional", "mfa_verified": "boolean, optional", "salon_status": "active | suspended, optional" }
 ```
 
 Admin requires `mfa_verified: true`. Called on every protected page, usually twice.
+
+`salon_status` is the status of a stylist's own salon and is sent to a STYLIST only. Every other role gets none, and so does a stylist whose salon cannot be read; send nothing rather than `null`, though the web app accepts `null` too. The stylist portal shows its suspended-salon banner when it is `suspended`. A value the web app does not know is dropped, so it never ends the session.
 
 ### `POST /api/v1/auth/logout` (`LOGOUT_ENDPOINT`)
 

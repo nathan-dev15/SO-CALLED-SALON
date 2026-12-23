@@ -30,6 +30,8 @@ export async function readModule(role:string,slug:string,filters:Record<string,s
 const subscriptionState=z.object({rows:z.array(z.object({values:z.object({subscription_status:z.string()})})).min(1)});
 /** True only when the backend says the owner's salon is suspended. Any failure shows no banner: it is a notice, not a gate. */
 export async function salonSuspended(token:string):Promise<boolean>{try{const response=await backend('TENANT_ADMIN_SUBSCRIPTIONS_PATH',{method:'GET',headers:{Authorization:`Bearer ${token}`}});if(!response.ok)return false;const parsed=subscriptionState.safeParse(await response.json());return parsed.success&&parsed.data.rows[0].values.subscription_status==='suspended';}catch{return false;}}
+/** A stylist's salon status comes with the session, so it costs no read. The backend sends it to nobody else; an owner's comes from `salonSuspended`. */
+export function stylistSalonSuspended(session:{role:string;salon_status?:string|null}):boolean{return session.role==='STYLIST'&&session.salon_status==='suspended';}
 
 // ---------------------------------------------------------------------------
 // Appointment status update (owner marks completed / no_show)

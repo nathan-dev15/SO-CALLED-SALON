@@ -244,3 +244,103 @@ describe('day off screens', () => {
     await expect(DayOffPage({role: 'STYLIST', query: {}})).rejects.toThrow('NOT_FOUND');
   });
 });
+
+describe('suspended salon banner on the day off screen', () => {
+  const headline = 'This salon is suspended.';
+
+  it('warns a stylist whose session says the salon is suspended, and the screen still works', async () => {
+    backend({...stylistSession, salon_status: 'suspended'}, []);
+    render(await DayOffPage({role: 'STYLIST', query: {}}));
+    const banner = screen.getByText(headline).closest('[role="alert"]');
+    expect(banner).toHaveTextContent('This salon is suspended. Bookings are paused.');
+    expect(banner).toHaveTextContent('Please contact the salon owner for details.');
+    expect(screen.getByRole('button', {name: 'Add day off'})).toBeInTheDocument();
+  });
+
+  it.each([
+    ['active', {salon_status: 'active'}],
+    ['null', {salon_status: null}],
+    ['absent', {}],
+  ])('shows a stylist nothing when the salon status is %s', async (_label, status) => {
+    backend({...stylistSession, ...status}, []);
+    render(await DayOffPage({role: 'STYLIST', query: {}}));
+    expect(screen.queryByText(headline)).not.toBeInTheDocument();
+  });
+
+  it('never gives the stylist wording to an owner, even if the session carried a status', async () => {
+    backend({...ownerSession, salon_status: 'suspended'}, []);
+    render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+    expect(screen.queryByText(/Bookings are paused/)).not.toBeInTheDocument();
+  });
+
+  const SUBSCRIPTION = 'TENANT_ADMIN_SUBSCRIPTIONS_PATH';
+  const subscription = (subscription_status: string) => ({rows: [{id: 'sub', values: {subscription_status}}]});
+  const asked = (calls: Call[]) => calls.some(call => call.path === SUBSCRIPTION);
+  /** `backend`, with the owner's subscription endpoint switched on and answering through `reply`. */
+  function withSubscription(session: object, reply: (call: Call) => Response) {
+    vi.stubEnv(SUBSCRIPTION, `/${SUBSCRIPTION}`);
+    return backend(session, [], call => (call.path === SUBSCRIPTION ? reply(call) : undefined));
+  }
+
+  describe('for an owner', () => {
+    it('shows the owner wording while the subscription says the salon is suspended, and the screen still works', async () => {
+      const calls = withSubscription(ownerSession, () => Response.json(subscription('suspended')));
+      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      const banner = screen.getByText(headline).closest('[role="alert"]');
+      expect(banner).toHaveTextContent(
+        'This salon is suspended. It is hidden from customers and cannot be booked until the platform team reinstates it. Contact support if you did not expect this.',
+      );
+      expect(banner).not.toHaveTextContent(/salon owner/i);
+      expect(asked(calls)).toBe(true);
+      expect(screen.getByRole('navigation', {name: 'Choose a stylist'})).toBeInTheDocument();
+    });
+
+    it('shows nothing for an active salon', async () => {
+      const calls = withSubscription(ownerSession, () => Response.json(subscription('active')));
+      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      expect(asked(calls)).toBe(true);
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['an error answer', () => new Response('{}', {status: 500})],
+      ['an unexpected shape', () => Response.json({rows: []})],
+      [
+        'an unreachable backend',
+        () => {
+          throw new TypeError('fetch failed');
+        },
+      ],
+    ])('shows nothing, and the screen still loads, after %s', async (_label, reply) => {
+      const calls = withSubscription(ownerSession, reply);
+      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      expect(asked(calls)).toBe(true);
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+      expect(screen.getByRole('navigation', {name: 'Choose a stylist'})).toBeInTheDocument();
+    });
+
+    it('takes the banner from the subscription alone: a status on the session is ignored', async () => {
+      withSubscription({...ownerSession, salon_status: 'suspended'}, () => Response.json(subscription('active')));
+      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('for a stylist, once the owner reads the subscription', () => {
+    it('still warns from the session alone, whatever the subscription says, and never reads it', async () => {
+      const calls = withSubscription({...stylistSession, salon_status: 'suspended'}, () => Response.json(subscription('active')));
+      render(await DayOffPage({role: 'STYLIST', query: {}}));
+      const banner = screen.getByText(headline).closest('[role="alert"]');
+      expect(banner).toHaveTextContent('This salon is suspended. Bookings are paused.');
+      expect(banner).toHaveTextContent('Please contact the salon owner for details.');
+      expect(asked(calls)).toBe(false);
+    });
+
+    it('is not warned by a subscription that says suspended, which is the owner\'s to read', async () => {
+      const calls = withSubscription({...stylistSession, salon_status: 'active'}, () => Response.json(subscription('suspended')));
+      render(await DayOffPage({role: 'STYLIST', query: {}}));
+      expect(screen.queryByText(headline)).not.toBeInTheDocument();
+      expect(asked(calls)).toBe(false);
+    });
+  });
+});

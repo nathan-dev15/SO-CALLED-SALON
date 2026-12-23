@@ -1,7 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
 import {moduleFor, type modules} from './config';
-import {authorize, readModule, salonSuspended} from './repository';
+import {authorize, readModule, salonSuspended, stylistSalonSuspended} from './repository';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 vi.mock('next/headers', () => ({cookies: async () => jar}));
@@ -156,5 +156,18 @@ describe('suspended salon notice', () => {
   it.each([['an error answer', {}, 500], ['an unexpected shape', {rows: []}, 200]])('shows no banner for %s', async (_label, body, status) => {
     reply(body, status);
     await expect(salonSuspended('t')).resolves.toBe(false);
+  });
+});
+
+describe('suspended salon notice for a stylist', () => {
+  it('is true only for a stylist whose session says the salon is suspended', () => {
+    expect(stylistSalonSuspended({role: 'STYLIST', salon_status: 'suspended'})).toBe(true);
+    expect(stylistSalonSuspended({role: 'STYLIST', salon_status: 'active'})).toBe(false);
+    expect(stylistSalonSuspended({role: 'STYLIST', salon_status: null})).toBe(false);
+    expect(stylistSalonSuspended({role: 'STYLIST'})).toBe(false);
+  });
+
+  it.each(['TENANT_ADMIN', 'CUSTOMER', 'SUPER_ADMIN'])('ignores the status on a %s session, which the backend never gives it to', role => {
+    expect(stylistSalonSuspended({role, salon_status: 'suspended'})).toBe(false);
   });
 });

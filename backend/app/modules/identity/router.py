@@ -7,6 +7,9 @@ from app.api.services import get_caller, get_identity, get_services
 from app.core.caller import Caller
 from app.core.errors import AppError
 from app.core.permissions import ROLE_PERMISSIONS, Role
+from app.db.roles import DbRole
+from app.db.session import Scope
+from app.modules.identity import repository
 from app.modules.identity.invitations import InvitationAcceptance
 from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.principal import Principal
@@ -95,11 +98,25 @@ def accept_invitation(
 _any_role = allow(*Role)
 
 
+def _salon_status(request: Request, principal: Principal) -> str | None:
+    """What a stylist's portal needs to warn about a suspended salon; nobody else gets it."""
+    services = get_services(request)
+    if principal.role is not Role.STYLIST or principal.tenant_id is None or services is None:
+        return None
+    scope = Scope(
+        user_id=principal.user_id, tenant_id=principal.tenant_id, stylist_id=principal.stylist_id
+    )
+    with services.api.transaction(DbRole.STYLIST, scope) as db:
+        stored = repository.salon_subscription_status(db, principal.tenant_id)
+    return None if stored is None else "suspended" if stored == "suspended" else "active"
+
+
 @router.get("/session", response_model_exclude_none=True)
-def session(principal: Principal = Depends(_any_role)) -> SessionInfo:
+def session(request: Request, principal: Principal = Depends(_any_role)) -> SessionInfo:
     return SessionInfo(
         role=principal.role,
         permissions=sorted(ROLE_PERMISSIONS[principal.role]),
         display_name=principal.display_name or None,
         mfa_verified=principal.mfa_verified if principal.role is Role.SUPER_ADMIN else None,
+        salon_status=_salon_status(request, principal),
     )

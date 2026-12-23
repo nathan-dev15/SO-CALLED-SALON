@@ -58,4 +58,30 @@ describe('suspended salon banner', () => {
     render(<SuspendedBanner />);
     expect(screen.getByRole('alert')).toHaveTextContent('This salon is suspended.');
   });
+
+  it.each([
+    ['by default', {}],
+    ['for an owner', {audience: 'owner'}],
+  ] as const)('keeps the owner wording %s', (_label, props) => {
+    render(<SuspendedBanner {...props} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This salon is suspended. It is hidden from customers and cannot be booked until the platform team reinstates it. Contact support if you did not expect this.',
+    );
+  });
+
+  it('tells a stylist that bookings are paused and to contact the salon owner', () => {
+    render(<SuspendedBanner audience="stylist" />);
+    const banner = screen.getByRole('alert');
+    expect(banner).toHaveTextContent('This salon is suspended. Bookings are paused.');
+    expect(banner).toHaveTextContent('Please contact the salon owner for details.');
+    // Nothing a stylist cannot act on: support and the platform team are the owner's to contact.
+    expect(banner).not.toHaveTextContent(/support|platform team/i);
+  });
+
+  it.each(['owner', 'stylist'] as const)('uses no inline style for %s, which the production CSP would block', audience => {
+    render(<SuspendedBanner audience={audience} />);
+    const banner = screen.getByRole('alert');
+    expect(banner).not.toHaveAttribute('style');
+    expect(banner.querySelector('[style]')).toBeNull();
+  });
 });
