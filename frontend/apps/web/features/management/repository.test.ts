@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {ownerAppointments} from '../../../../test/backend-rows';
+import {ownerAppointments, ownerCustomers} from '../../../../test/backend-rows';
 import {stubBackend} from '../../../../test/stub-backend';
 import {moduleFor, type modules} from './config';
 import {authorize, readModule, salonSuspended} from './repository';
@@ -165,6 +165,20 @@ describe('owner lists as the real backend sends them', () => {
   it('keeps the appointment of a deleted account, whose customer email is null', async () => {
     const data = await readOwner('appointments', ownerAppointments);
     expect(data?.rows[1].values).toMatchObject({customer_name: 'Deleted account', customer_email: null});
+  });
+
+  it('keeps every customer, also one who deleted the account and has no email', async () => {
+    const data = await readOwner('customers', ownerCustomers);
+    expect(data).not.toBeNull();
+    expect(data?.rows.map(row => row.values.name)).toEqual(['Meena Raman', 'Deleted account']);
+    expect(data?.rows.map(row => row.values.email)).toEqual(['meena@example.com', '']);
+  });
+
+  it.each([
+    ['an email missing from the answer', {id: 'c1', name: 'Bob', appointment_count: 0, last_appointment_at: '2026-12-26T10:00:00+05:30'}],
+    ['a null name', {...ownerCustomers[0], name: null}],
+  ])('still rejects a customer row with %s', async (_label, customer) => {
+    await expect(readOwner('customers', [customer])).resolves.toBeNull();
   });
 });
 

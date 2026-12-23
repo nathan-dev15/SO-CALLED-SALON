@@ -32,3 +32,22 @@ export const ownerAppointments = [
     services: ['Haircut'],
   },
 ];
+
+/** GET /api/v1/partner/customers: a bare array of CustomerRow (backend/app/modules/booking/dashboard_schemas.py). */
+export const ownerCustomers = [
+  {
+    id: '6c2e9d10-5b7a-4c3f-8e21-1a2b3c4d5e01',
+    name: 'Meena Raman',
+    email: 'meena@example.com',
+    appointment_count: 2,
+    last_appointment_at: '2026-12-26T10:00:00+05:30',
+  },
+  {
+    // Anonymised when the customer deleted the account; the customer stays in the owner's list.
+    id: '0d4f7a93-8c1b-4e62-9f35-2b3c4d5e6f02',
+    name: 'Deleted account',
+    email: null,
+    appointment_count: 1,
+    last_appointment_at: '2026-12-27T15:00:00+05:30',
+  },
+];

@@ -1,7 +1,7 @@
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {ownerAppointments} from '../../../../test/backend-rows';
+import {ownerAppointments, ownerCustomers} from '../../../../test/backend-rows';
 import {stubBackend} from '../../../../test/stub-backend';
 import {moduleFor, modules} from './config';
 import {ManagementPage} from './page';
@@ -156,6 +156,16 @@ describe('owner list screens with the answers of the real backend', () => {
     expect(table.getAllByRole('row')).toHaveLength(1 + ownerAppointments.length);
     expect(table.getByRole('cell', {name: 'Haircut, Colour'})).toBeInTheDocument();
     expect(table.getByRole('cell', {name: 'Haircut'})).toBeInTheDocument();
+    expect(table.getByRole('cell', {name: 'Deleted account'})).toBeInTheDocument();
+  });
+
+  it('shows every customer, also one who deleted the account, and no error', async () => {
+    await openOwnerList('customers', ownerCustomers);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    expect(table.getAllByRole('row')).toHaveLength(1 + ownerCustomers.length);
+    expect(table.getByRole('cell', {name: 'Meena Raman'})).toBeInTheDocument();
+    expect(table.getByRole('cell', {name: 'meena@example.com'})).toBeInTheDocument();
     expect(table.getByRole('cell', {name: 'Deleted account'})).toBeInTheDocument();
   });
 });

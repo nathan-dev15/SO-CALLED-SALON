@@ -140,6 +140,42 @@ describe('adaptOwnerResponse — appointments', () => {
 });
 
 // ---------------------------------------------------------------------------
+// customers: one who deleted the account has no email
+// ---------------------------------------------------------------------------
+
+describe('adaptOwnerResponse — customers', () => {
+  // Every field of CustomerRow (backend/app/modules/booking/dashboard_schemas.py).
+  const customer = {id: 'cid', name: 'Alice', email: 'a@example.com', appointment_count: 3, last_appointment_at: '2024-01-10T09:00:00Z'};
+  const deleted = {id: 'cid-2', name: 'Deleted account', email: null, appointment_count: 1, last_appointment_at: '2024-01-11T09:00:00Z'};
+  type Rows = {rows: {id: string; values: Record<string, unknown>}[]};
+
+  it('writes the missing email of a deleted account as an empty text and keeps the other emails', () => {
+    const result = adaptOwnerResponse('customers', [customer, deleted]) as Rows;
+    expect(result.rows.map(row => row.values.email)).toEqual(['a@example.com', '']);
+  });
+
+  it('keeps every other value of that customer', () => {
+    const result = adaptOwnerResponse('customers', [deleted]) as Rows;
+    expect(result.rows[0]).toEqual({
+      id: 'cid-2',
+      values: {name: 'Deleted account', email: '', appointment_count: 1, last_appointment_at: '2024-01-11T09:00:00Z'},
+    });
+  });
+
+  it('does not make up an email the answer left out', () => {
+    const noEmail = {id: 'cid-3', name: 'Bob', appointment_count: 0, last_appointment_at: '2024-01-12T09:00:00Z'};
+    const result = adaptOwnerResponse('customers', [noEmail]) as Rows;
+    expect(result.rows[0].values).not.toHaveProperty('email');
+  });
+
+  it('does not change the response it was given', () => {
+    const body = [structuredClone(deleted)];
+    adaptOwnerResponse('customers', body);
+    expect(body).toEqual([deleted]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // calendar / stylist-calendar (array → {events} with start/end rename)
 // ---------------------------------------------------------------------------
 

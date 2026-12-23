@@ -53,6 +53,8 @@ export function adaptOwnerResponse(slug: string, raw: unknown): unknown {
       const {id, ...values} = item;
       // The backend sends an appointment's services as an array; a row value may only be a scalar.
       if (slug === 'appointments' && 'services' in values) values.services = joinNames(values.services);
+      // A customer who deleted the account has no email (null). The list parser takes missing text as "", never null.
+      if (slug === 'customers' && values.email === null) values.email = '';
       return {id: String(id), values};
     });
     return {rows};
