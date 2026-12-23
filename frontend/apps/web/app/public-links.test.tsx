@@ -7,19 +7,19 @@ import {stubBackend} from '../../../test/stub-backend';
 import Discover from './discover/page';
 import ErrorPage from './error';
 import InvitationPage from './invitation/accept/page';
-import LoginPage from './login/page';
+import LoginPage, {generateMetadata as loginTitle} from './login/page';
 import SignOutUnconfirmed from './login/sign-out-unconfirmed/page';
 import NotFound from './not-found';
 import Home from './page';
 import PartnerLogin from './partner/login/page';
 import ForgotPage from './password/forgot/page';
 import ResetPage from './password/reset/page';
-import RegisterPage from './register/page';
+import RegisterPage, {generateMetadata as registerTitle} from './register/page';
 import SalonPage from './salons/[id]/page';
 import StylistLogin from './stylist/login/page';
 import StylistPage from './stylists/[id]/page';
-import VerifyEmailPage from './verify-email/page';
-import ResendPage from './verify-email/resend/page';
+import VerifyEmailPage, {generateMetadata as verifyEmailTitle} from './verify-email/page';
+import ResendPage, {generateMetadata as resendTitle} from './verify-email/resend/page';
 
 // The forms call server actions, which have their own tests.
 vi.mock('next/navigation', () => ({
@@ -137,4 +137,31 @@ describe.each([
       expect(open).toThrow('NOT_FOUND');
     });
   }
+});
+
+// Next.js sends a page's metadata even when the page answers 404, so a hidden page that names itself gives itself away.
+describe('the title of a page that exists only while customer booking is on', () => {
+  const titles = [
+    ['customer sign-in', loginTitle],
+    ['register', registerTitle],
+    ['verify email', verifyEmailTitle],
+    ['resend verification', resendTitle],
+  ] as const;
+
+  it.each(titles)('%s names itself only while booking is on', (_name, titleOf) => {
+    vi.stubEnv('BOOKING_ENABLED', undefined);
+    expect(titleOf()).not.toHaveProperty('title');
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    expect(titleOf()).toHaveProperty('title');
+  });
+
+  it.each([
+    ['verify email', verifyEmailTitle],
+    ['resend verification', resendTitle],
+  ] as const)('%s stays out of search results either way', (_name, titleOf) => {
+    vi.stubEnv('BOOKING_ENABLED', undefined);
+    expect(titleOf()).toMatchObject({robots: {index: false, follow: false}});
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    expect(titleOf()).toMatchObject({robots: {index: false, follow: false}});
+  });
 });
