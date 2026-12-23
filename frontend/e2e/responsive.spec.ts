@@ -204,7 +204,7 @@ async function check(page: Page, screen: Screen, width: number) {
   await page.goto(screen.path);
   await expect(page.getByRole('heading').first()).toBeVisible();
   // The password form appears only once the script has read the token from the address.
-  if (screen.path.includes('#token=')) await expect(page.getByLabel('New password')).toBeVisible();
+  if (/^\/(password\/reset|invitation\/accept)#token=/.test(screen.path)) await expect(page.getByLabel('New password')).toBeVisible();
   await screen.prepare?.(page);
   await page.waitForLoadState('networkidle');
   // The caret is left alone: hiding it adds a style to inputs, which React reports if it has not hydrated yet.
