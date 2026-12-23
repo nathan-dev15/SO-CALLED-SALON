@@ -13,6 +13,11 @@ export function ruleMessage(code?: string): string | undefined {
   return undefined;
 }
 
+/** The backend's appointment statuses (`confirmed`, `completed`, `cancelled`, `no_show`) as a customer should read them. */
+const STATUS_LABELS: Record<string, string> = {confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show'};
+export const statusLabel = (status: string): string =>
+  STATUS_LABELS[status] ?? status.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase());
+
 const active = (a: Appointment) => a.status === 'confirmed' || a.status === 'booked';
 
 export function upcoming(list: Appointment[], now = Date.now()): Appointment[] {

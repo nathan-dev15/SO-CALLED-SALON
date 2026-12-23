@@ -2,7 +2,7 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Salon} from '../marketplace/model';
 import type {Appointment} from './model';
-import {availability, createHold, releaseHold} from './actions';
+import {availability, confirmHold, createHold, releaseHold} from './actions';
 import {BookingWizard} from './wizard';
 
 vi.mock('./actions', () => ({availability: vi.fn(), createHold: vi.fn(), confirmHold: vi.fn(), releaseHold: vi.fn()}));
@@ -127,6 +127,25 @@ describe('hold flow rules (M7 to M9)', () => {
     vi.mocked(createHold).mockResolvedValue({ok: true, data: {...held.data, expires_at: '2000-01-01T00:00:00+05:30'}});
     await toReview();
     expect(screen.getByText('Confirm appointment')).toBeEnabled();
+  });
+});
+
+describe('confirmation', () => {
+  it('says which salon, when and for how much, and not only a reference', async () => {
+    vi.mocked(availability).mockResolvedValue({ok: true, data: [{id: 'slot-1', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}]});
+    vi.mocked(createHold).mockResolvedValue({ok: true, data: {id: 'h1', expires_at: '2099-02-05T10:02:00+05:30', total: 500, currency: 'INR'}});
+    vi.mocked(confirmHold).mockResolvedValue({ok: true, data: {...current, id: 'appt-9', start: '2099-02-05T10:00:00+05:30', end: '2099-02-05T10:30:00+05:30'}});
+    render(<BookingWizard salon={salon} />);
+    fireEvent.click(screen.getByLabelText(/Haircut/));
+    fireEvent.change(screen.getByLabelText('Date'), {target: {value: '2099-02-05'}});
+    fireEvent.click(screen.getByText('Find available slots'));
+    fireEvent.click(await screen.findByRole('radio'));
+    fireEvent.click(screen.getByText('Reserve temporarily'));
+    fireEvent.click(await screen.findByText('Confirm appointment'));
+    expect(await screen.findByRole('heading', {name: 'Appointment confirmed'})).toBeInTheDocument();
+    expect(screen.getByText('Test Salon · 5 Feb 2099, 10:00 am IST · ₹500')).toBeInTheDocument();
+    expect(screen.getByText('Reference: appt-9')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: /View appointments/})).toHaveAttribute('href', '/account/appointments');
   });
 });
 

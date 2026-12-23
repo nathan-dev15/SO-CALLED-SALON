@@ -1,4 +1,5 @@
 import {formatPrice} from '../../lib/format';
+import {formatDateTime} from './date';
 import type {Appointment} from './model';
 
 /** Who the appointment is with and which services are booked (M4). Shown on the list, the review and the confirmation. */
@@ -22,15 +23,13 @@ export function AppointmentDetails({stylistName, services}: {stylistName?: strin
   );
 }
 
-const time = (iso: string) => new Date(iso).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'});
-
 /** Labels the wizard as a reschedule and says what stays and what may change (D-018 rules 2 and 3). */
 export function ReschedulePanel({current}: {current: Appointment}) {
   return (
     <section aria-labelledby="rescheduling-title" className="rounded-xl border-2 border-[#1f2937] bg-[#f6fbd9] p-5" data-testid="reschedule-panel">
       <h2 id="rescheduling-title" className="text-lg font-bold">Rescheduling</h2>
       <p>
-        Current booking: {time(current.start)} IST · {formatPrice(current.total)}
+        Current booking: {formatDateTime(current.start)} IST · {formatPrice(current.total)}
       </p>
       <AppointmentDetails stylistName={current.stylist_name} services={current.services} />
       <p className="mt-2 text-sm">

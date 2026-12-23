@@ -40,4 +40,11 @@ describe('the customer appointment list', () => {
     await list(booked);
     expect(screen.getByText(/₹1,250\.50/)).toBeInTheDocument();
   });
+
+  it('gives the time in India time, without seconds, and the status as words', async () => {
+    await list(booked, {...booked, id: 'second-appointment', status: 'no_show'});
+    expect(screen.getByText('25 Dec 2026, 10:00 am IST · Confirmed · ₹1,250.50')).toBeInTheDocument();
+    expect(screen.getByText('25 Dec 2026, 10:00 am IST · No-show · ₹1,250.50')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/10:00:00|no_show/);
+  });
 });
