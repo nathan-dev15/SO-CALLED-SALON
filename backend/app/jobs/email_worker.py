@@ -42,7 +42,9 @@ BOOKING_KINDS = frozenset(
     }
 )
 # Messages with no link: nothing to store or expire, only text to send.
-NOTICE_KINDS = frozenset({EmailKind.ACCOUNT_EXISTS, EmailKind.SALON_REJECTED})
+NOTICE_KINDS = frozenset(
+    {EmailKind.ACCOUNT_EXISTS, EmailKind.SALON_REJECTED, EmailKind.SALON_APPROVED}
+)
 # How long a claimed row is hidden from other workers: well above the time one send can take.
 LEASE = timedelta(minutes=5)
 POLL_SECONDS = 5.0
@@ -154,6 +156,10 @@ class EmailWorker:
             )
         if email.kind == EmailKind.SALON_REJECTED:
             return templates.salon_rejected(
+                to=recipient, name=email.recipient_name, salon_name=email.salon_name
+            )
+        if email.kind == EmailKind.SALON_APPROVED:
+            return templates.salon_approved(
                 to=recipient, name=email.recipient_name, salon_name=email.salon_name
             )
         if email.kind == EmailKind.ACCOUNT_EXISTS:

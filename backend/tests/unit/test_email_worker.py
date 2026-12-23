@@ -191,6 +191,9 @@ def test_booking_email_is_sent_without_a_token(kind):
 REJECTED = replace(
     INVITATION, kind="salon_rejected", recipient_status="active", salon_name="Glow"
 )
+APPROVED = replace(
+    INVITATION, kind="salon_approved", recipient_status="active", salon_name="Glow"
+)
 ACCOUNT_EXISTS = replace(
     INVITATION, kind="account_exists", recipient_status="active", salon_name=None
 )
@@ -202,6 +205,17 @@ def test_a_rejection_names_the_salon_and_carries_no_link():
     [message] = sender.sent
     assert message.to == ADDRESS
     assert "Glow" in message.subject and "not approved" in message.subject
+    assert "http" not in message.text and "token" not in message.text.lower()
+    assert "<a " not in message.html
+
+
+def test_an_approval_names_the_salon_and_carries_no_link():
+    _, sender, outcome, _ = handle(APPROVED)
+    assert outcome == "sent"
+    [message] = sender.sent
+    assert message.to == ADDRESS
+    assert "Glow" in message.subject and "approved" in message.subject
+    assert "not approved" not in message.subject
     assert "http" not in message.text and "token" not in message.text.lower()
     assert "<a " not in message.html
 
@@ -220,7 +234,7 @@ def test_account_exists_is_sent_instead_of_failing_as_an_unsupported_kind():
     assert "http" not in sender.sent[0].text
 
 
-@pytest.mark.parametrize("row", [REJECTED, ACCOUNT_EXISTS])
+@pytest.mark.parametrize("row", [REJECTED, APPROVED, ACCOUNT_EXISTS])
 def test_notices_are_not_sent_to_a_gone_recipient(row):
     for gone in (replace(row, recipient=None), replace(row, recipient_status="anonymised")):
         _, sender, outcome, _ = handle(gone)

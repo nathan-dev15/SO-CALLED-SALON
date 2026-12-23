@@ -23,6 +23,7 @@ class EmailKind(StrEnum):
     PASSWORD_RESET = "password_reset"
     ACCOUNT_EXISTS = "account_exists"
     SALON_REJECTED = "salon_rejected"
+    SALON_APPROVED = "salon_approved"
 
 
 class EmailStatus(StrEnum):

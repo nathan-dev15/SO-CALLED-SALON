@@ -362,7 +362,26 @@ def test_a_salon_without_an_owner_is_still_rejected(signed_in, salon):
     assert salon.queued == []
 
 
-def test_no_email_is_queued_when_a_salon_is_approved(signed_in, salon):
+def test_approving_a_salon_queues_one_email_to_its_owner(signed_in, salon):
+    assert _put(signed_in(), salon, "active").status_code == 200
+    assert salon.queued == [
+        {
+            "kind": EmailKind.SALON_APPROVED,
+            "event_id": salon.id,  # a repeat adds nothing: (kind, event_id) is unique
+            "user_id": salon.owners[0],
+            "tenant_id": salon.id,
+        }
+    ]
+
+
+def test_a_salon_without_an_owner_is_still_approved(signed_in, salon):
+    salon.owners = []
+    assert _put(signed_in(), salon, "active").status_code == 200
+    assert salon.queued == []
+
+
+def test_reinstating_a_suspended_salon_sends_no_approval(signed_in, salon):
+    salon.approved_at, salon.subscription_status = WHEN, "suspended"
     assert _put(signed_in(), salon, "active").status_code == 200
     assert salon.queued == []
 

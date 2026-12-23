@@ -100,6 +100,8 @@ def test_a_reschedule_can_state_the_old_time(api, data):
         ("kind, attempts", "'account_exists', 6"),
         ("kind, appointment_id", "'salon_rejected', gen_random_uuid()"),  # 0018: no appointment
         ("kind, snapshot", "'salon_rejected', %(s)s"),  # and an empty snapshot
+        ("kind, appointment_id", "'salon_approved', gen_random_uuid()"),  # 0019, the same
+        ("kind, snapshot", "'salon_approved', %(s)s"),
     ],
 )
 def test_inconsistent_rows_are_refused(su, data, columns, values):
@@ -259,6 +261,11 @@ def test_the_platform_may_queue_a_rejection_but_no_other_kind_than_an_invitation
             session, kind=EmailKind.SALON_REJECTED, event_id=tenant, user_id=user, tenant_id=tenant
         )
     assert count(data) == 1
+    with admin.transaction(DbRole.PLATFORM, scope) as session:  # 0019: and an approval
+        enqueue_email(
+            session, kind=EmailKind.SALON_APPROVED, event_id=tenant, user_id=user, tenant_id=tenant
+        )
+    assert count(data) == 2  # a different kind for the same salon is a different event
     for kind in (EmailKind.ACCOUNT_EXISTS, EmailKind.PASSWORD_RESET):
         with pytest.raises(DBAPIError) as caught, admin.transaction(
             DbRole.PLATFORM, scope
