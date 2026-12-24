@@ -88,6 +88,9 @@ coordinates and no image fields**.
 | Mobile need | Endpoint | Method | Status |
 |---|---|---|---|
 | Salon profile | `/salon` | GET/POST/PATCH | Available |
+| **Dashboard figures** | `/dashboard` | GET | **Available** — today's count, next 7 days, month completed / cancelled / no-show, and `month_booked_value` with `currency: "INR"` |
+| **Mark an appointment completed or no-show** | `/appointments/{appointment_id}/status` | PATCH | **Available** — `TENANT_ADMIN` only; `completed` and `no_show` are the only accepted values, anything else is 422 |
+| **The salon's customers** | `/customers` | GET | **Available** — id, name, email, appointment count, last appointment |
 | Today's bookings | `/appointments` | GET | Available |
 | Calendar | `/calendar` | GET | Available |
 | Per-stylist calendar | `/stylist-calendar` | GET | Available |
@@ -101,12 +104,13 @@ coordinates and no image fields**.
 | Delete salon account | `DELETE /api/v1/partner/account` | DELETE | Available |
 | Queue / walk-ins | — | — | **Gap B9** |
 | Offers and promotions | — | — | **Gap B8** |
-| Earnings summary | — | — | **Gap B10** |
+| Earnings summary | `/dashboard` (partly) | GET | **Mostly available** — see gap B10 |
 
 ### Stylist — `/api/v1/stylist`
 
 | Mobile need | Endpoint | Method | Status |
 |---|---|---|---|
+| **My dashboard** | `/dashboard` | GET | **Available** — today's count and the next 7 days |
 | My appointments | `/appointments` | GET | Available |
 | My calendar | `/calendar` | GET | Available |
 | My availability | `/availability` | GET/POST/PATCH | Available |
@@ -119,6 +123,15 @@ Tenants, users, audit, reports, settings, branches and billing exist. **Out of s
 mobile v1**; the admin app stays on the web.
 
 ---
+
+> **Correction, 2026-12-24.** The first pass of this audit extracted routes one module file at
+> a time and skipped `app/modules/booking/dashboard_router.py`, so it under-reported the
+> partner side. Deepak found it while planning the work split. Three endpoints were added
+> above — `GET /partner/dashboard`, `PATCH /partner/appointments/{id}/status` and
+> `GET /partner/customers` — along with `GET /stylist/dashboard`, and gap B10 was downgraded
+> as a result. `GET /api/v1/admin/dashboard` also exists and stays out of mobile scope. The
+> mistake is recorded rather than quietly fixed: a route list built by pattern-matching file
+> by file can miss a whole file, and this is the document everything else rests on.
 
 ## 3. Gaps — backend work the mobile app cannot do for itself
 
@@ -136,7 +149,7 @@ exist at all.
 | **B7** | No device-token endpoint | All push notifications | Tokens must be stored against an account server-side | Medium |
 | **B8** | No wallet, referral or offers module | Wallet, points, referrals, promotions | Nothing in `app/modules/` touches these | Large |
 | **B9** | No queue or walk-in module | Live queue (customer and partner) | Nothing in `app/modules/` touches these | Large |
-| **B10** | No earnings/revenue endpoint for partners | Earnings summary | `admin/reports` is platform-wide, not per salon | Medium |
+| **B10** | No earnings *history*; the dashboard covers this month only | A revenue trend, or a per-stylist or per-service breakdown | `GET /api/v1/partner/dashboard` already returns the current month's booked value in INR, so only longer ranges and breakdowns are missing | Small–Medium |
 
 Verified absent by searching `backend/app/` for each term: `wallet`, `referral`,
 `walk_in`, `device_token`, `push`, `image`, `photo`, `latitude`, `longitude`. The only
@@ -177,5 +190,5 @@ own regression risk, and it should not be attempted before the 25 Dec release.
 
 1. B3 — add `POST /auth/session/refresh`, lengthen mobile sessions, or accept hourly re-login?
 2. B4 — how should an untrusted device be rate-limited: per device id, per session, or trusted peer IP?
-3. B1/B2 — confirm the shape of a paged `GET /public/salons` and a single-salon route before any mobile screen is built against it.
+3. B1/B2 — confirm the shape of a paged `GET /public/salons` and a single-salon route before any mobile screen is built against it. **Follow the convention that already exists**: `app/core/paging.py` gives `limit` (default 50, between 1 and 100) and an opaque base64 `cursor`, used by the management lists. Two paging styles in one API would be a defect.
 4. Does the booking hold need to be longer than 120 s on a phone, where a user may lose signal mid-flow?
