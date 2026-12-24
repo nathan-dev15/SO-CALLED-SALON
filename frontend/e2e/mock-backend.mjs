@@ -98,7 +98,7 @@ const fullRows = {
     {name: 'Lime Test Studio', city: 'Chennai', area: 'Adyar', owner_name: 'Test Owner', owner_email: 'owner@example.test', status: 'approved', owner_status: 'active'},
   ),
   '/api/v1/admin/users': listOf({name: longName, email: longEmail, role: 'TENANT_ADMIN', status: 'active', last_sign_in: '2026-12-14T10:30:00+05:30'}),
-  '/api/v1/admin/plans': listOf({name: longName, price: 999, billing_interval: 'month'}),
+  '/api/v1/admin/plans': listOf({name: longName, price: 999, billing_interval: 'monthly'}),
   '/api/v1/admin/subscriptions': listOf({salon: longName, plan: 'Starter', status: 'active', renews_on: '2027-01-14', amount: 999}),
   '/api/v1/admin/categories': listOf({name: 'Grooming', description: 'Beard, shave and grooming services for every day and for special occasions.'}),
   '/api/v1/admin/audit': listOf({time: '2026-12-14T10:30:00+05:30', actor: longEmail, action: 'tenant.approval.withdrawn', target: '0f8fad5b-d9cb-469f-a165-70867728950e', request_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7'}),
@@ -274,7 +274,7 @@ function handle(method, path, body, token) {
 
   if (area && path.startsWith(area)) {
     if (method !== 'GET') return [200, {}];
-    return [200, {rows: path.endsWith('/plans') ? [{id: 'plan-1', values: {name: 'Starter', price: 999, billing_interval: 'month'}}] : []}];
+    return [200, {rows: path.endsWith('/plans') ? [{id: 'plan-1', values: {name: 'Starter', price: 999, billing_interval: 'monthly'}}] : []}];
   }
   return [403, {}];
 }
