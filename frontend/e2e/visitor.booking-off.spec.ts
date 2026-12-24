@@ -3,7 +3,7 @@ import {expect, test} from './fixtures';
 const hidden = 'a[href="/login"], a[href="/register"], a[href^="/book"]';
 
 test('public pages offer no booking, sign-up or customer sign-in', async ({page}) => {
-  for (const path of ['/', '/discover', '/salons/e2e-studio', '/stylists/sty-1?salon=e2e-studio']) {
+  for (const path of ['/', '/for-salons', '/discover', '/salons/e2e-studio', '/stylists/sty-1?salon=e2e-studio']) {
     await page.goto(path);
     await expect(page.getByRole('link', {name: 'For business'})).toBeVisible();
     await expect(page.locator(hidden), path).toHaveCount(0);

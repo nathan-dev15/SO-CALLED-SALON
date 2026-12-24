@@ -5,6 +5,7 @@ import type {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../test/stub-backend';
 import Discover from './discover/page';
+import ForSalons from './for-salons/page';
 import ErrorPage from './error';
 import InvitationPage from './invitation/accept/page';
 import LoginPage, {generateMetadata as loginTitle} from './login/page';
@@ -65,6 +66,7 @@ const salonDown = () => stubBackend({API_MARKETPLACE_PATH: {body: {}, status: 50
 type Page = [name: string, open: () => ReactNode | Promise<ReactNode>, prepare?: () => void];
 const always: Page[] = [
   ['home', () => <Home />],
+  ['for salons', () => <ForSalons />],
   ['discover', () => Discover({searchParams: Promise.resolve({})}), salonData],
   ['discover, salon data unavailable', () => Discover({searchParams: Promise.resolve({})}), salonDown],
   ['salon', () => SalonPage({params: Promise.resolve({id: 'salon-1'})}), salonData],

@@ -7,11 +7,11 @@ import type {ReactNode} from 'react';
  * Only what the product does today is claimed; the plan is docs/sprints/sprint-08/MARKETING_SITE_PLAN.md.
  */
 
-const wrap = 'mx-auto w-full max-w-[1200px] px-6';
-const eyebrow = 'text-sm font-semibold tracking-[0.18em]';
-const sectionTitle = 'text-[clamp(30px,4vw,44px)] font-bold leading-[1.08] tracking-tight';
+export const wrap = 'mx-auto w-full max-w-[1200px] px-6';
+export const eyebrow = 'text-sm font-semibold tracking-[0.18em]';
+export const sectionTitle = 'text-[clamp(30px,4vw,44px)] font-bold leading-[1.08] tracking-tight';
 
-function Check({tone = 'text-[#d9f76e]'}: {tone?: string}) {
+export function Check({tone = 'text-[#d9f76e]'}: {tone?: string}) {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`mt-0.5 flex-none ${tone}`}>
       <path d="M5 12.5l4.5 4.5L19 7.5" />
@@ -65,7 +65,7 @@ function BookingScene() {
 }
 
 /** The owner portal in depth: a week calendar behind, today's list in front. */
-function PortalScene() {
+export function PortalScene() {
   const bar = (top: string, height: string, tone: string) => <span className={`absolute inset-x-[10%] rounded-md ${top} ${height} ${tone}`} />;
   return (
     <div role="img" aria-label="Illustration of the owner portal: today's appointments in front of a weekly calendar" className="relative aspect-[1/0.9] w-full max-w-[500px] perspective-[1400px]">
@@ -195,7 +195,10 @@ export function OwnersBand() {
               <li key={point} className="flex items-start gap-3.5 text-lg leading-snug"><Check /><span>{point}</span></li>
             ))}
           </ul>
-          <Link href="/partner/login" className="tap inline-block w-fit rounded-full bg-[#d9f76e] px-7 py-3.5 text-[17px] font-bold text-[#20231f]">Business portal</Link>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link href="/partner/login" className="tap inline-block w-fit rounded-full bg-[#d9f76e] px-7 py-3.5 text-[17px] font-bold text-[#20231f]">Business portal</Link>
+            <Link href="/for-salons" className="tap font-semibold underline">How salons join →</Link>
+          </div>
         </div>
         <div className="flex min-w-0 flex-[1_1_420px] justify-center">
           <PortalScene />
@@ -228,7 +231,7 @@ export function TrustRow({booking}: {booking: boolean}) {
   );
 }
 
-function Faq({question, children}: {question: string; children: ReactNode}) {
+export function Faq({question, children}: {question: string; children: ReactNode}) {
   return (
     <details className="home-faq rounded-2xl border border-black/15 bg-[#faf9f2]">
       <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-5 text-lg font-semibold">

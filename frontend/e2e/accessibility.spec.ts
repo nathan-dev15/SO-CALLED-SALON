@@ -10,6 +10,7 @@ type Screens = Record<string, string>;
 
 const publicScreens: Screens = {
   home: '/',
+  'for-salons': '/for-salons',
   discover: '/discover',
   salon: '/salons/e2e-studio',
   stylist: '/stylists/sty-1?salon=e2e-studio',
