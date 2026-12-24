@@ -9,11 +9,25 @@ from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 
 from app.api.services import Services
+from app.core.caller import identify
 from app.db.roles import DbRole
 from app.modules.salons import public, public_repository
 from app.modules.salons.public import PublicListing, assemble
 
 TENANT, BRANCH = uuid4(), uuid4()
+
+WEB_KEY = "web-key-" + "w" * 32
+
+
+def caller(*, key=None, client_ip=None, peer=None):
+    return identify(
+        supplied_key=key,
+        supplied_ip=client_ip,
+        peer_ip=peer,
+        request_id="r1",
+        web_key=WEB_KEY,
+        admin_key=None,
+    )
 
 
 def branch(**changes):
@@ -131,22 +145,31 @@ def test_the_list_is_read_as_salon_public_and_cached_for_a_minute(monkeypatch):
     database, limiter = _Database(), _Limiter()
     listing = PublicListing(database, limiter, lambda: now[0])
 
-    assert listing.salons(None) == []
+    nowhere = caller()  # keyless, no peer address: nothing to count
+    assert listing.salons(nowhere) == []
     now[0] += public.CACHE_SECONDS - 1
-    listing.salons(None)
+    listing.salons(nowhere)
     assert database.roles == [DbRole.PUBLIC]
 
     now[0] += 1
-    listing.salons(None)
+    listing.salons(nowhere)
     assert database.roles == [DbRole.PUBLIC, DbRole.PUBLIC]
 
 
-def test_the_limit_is_per_trusted_client_ip_and_skipped_without_one():
+def test_a_bff_caller_is_limited_on_its_vouched_address_at_the_tight_number():
     limiter = _Limiter()
     listing = PublicListing(_Database(), limiter, lambda: 0.0)
-    listing.salons(None)
-    listing.salons("203.0.113.7")
+    listing.salons(caller())  # no address at all: skipped
+    listing.salons(caller(key=WEB_KEY, client_ip="203.0.113.7", peer="10.0.0.1"))
     assert limiter.counted == [("public.ip", "203.0.113.7")]
+
+
+def test_a_keyless_caller_is_now_limited_on_the_peer_address():
+    """The G9 regression: a caller with no BFF key used to skip the public limit entirely."""
+    limiter = _Limiter()
+    listing = PublicListing(_Database(), limiter, lambda: 0.0)
+    listing.salons(caller(peer="198.51.100.4"))
+    assert limiter.counted == [("public.ip", "198.51.100.4")]
 
 
 def _selected(statement) -> str:
