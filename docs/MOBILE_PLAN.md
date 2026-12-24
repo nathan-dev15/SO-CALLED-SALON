@@ -110,14 +110,25 @@ land when the phase that needs them starts. A phase that is blocked is marked.
 
 ### What that means in dates
 
-| Milestone | Realistic date |
+Sprint-by-sprint dates, tasks, owners and acceptance criteria are in
+**`docs/MOBILE_TASKS.md`**. The headlines:
+
+| Milestone | Date |
 |---|---|
-| Android customer beta, installed from an APK | **mid-February 2027** |
-| Both platforms, customer and partner, in the stores | **late March 2027** |
+| It runs and signs in on both platforms | **Fri 8 Jan 2027** |
+| A real booking made from a phone | **Fri 5 Feb 2027** |
+| Android beta APK in the Product Owner's hands | **Fri 19 Feb 2027** |
+| Release candidate, both platforms, all tests green | **Fri 19 Mar 2027** |
+| Submitted to both stores | **by Fri 2 Apr 2027** |
 | Full blueprint including wallet, referrals and queue | **May 2027 or later** |
 
-These are my estimates, not commitments, and they assume mobile work starts on 26 December
-with the web release behind us.
+Store *availability* is not on this list on purpose. Google Play's closed-test rule and
+Apple's organisation enrolment are external gates of unpredictable length, and they, not the
+code, are the critical path to a public release. Both enrolments therefore open in the first
+week. See `docs/MOBILE_TASKS.md` section 5.
+
+These are my estimates, not commitments, and they assume mobile work starts on Monday
+28 December with the web release behind us.
 
 ---
 
@@ -161,8 +172,11 @@ File ownership follows the same split as the web apps, so two agents do not edit
    `frontend/apps/mobile`.
 3. App name as it appears on the home screen, and the bundle/package identifier.
 4. B3: add a session refresh endpoint, lengthen mobile sessions, or accept hourly re-login.
-5. Pay the store fees now or at Phase 7 (US$25 Play once, US$99 a year Apple), and which
-   company accounts own the listings.
+5. Store accounts — **company or individual, opened in week one, not at Phase 7**. This is
+   the critical path: a company listing needs a D-U-N-S number and an Apple review of
+   unpublished length, while an individual account is far faster but carries a person's name
+   and triggers Google Play's 12-tester closed-test rule. US$25 once for Play, US$99 a year
+   for Apple. See `docs/MOBILE_TASKS.md` section 5.
 6. Is nearby/map search wanted at all? It needs a coordinate backfill for every salon.
 7. Are photos wanted? There is no image field anywhere today, and image hosting is the first
    recurring cost this project would take on.
