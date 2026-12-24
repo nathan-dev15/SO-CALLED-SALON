@@ -142,10 +142,10 @@ def _login(who: Caller, limiter: Recorder) -> None:
 def test_keyless_login_is_now_limited_per_ip_at_the_loosened_number():
     limiter = Recorder(raise_429=True)
     _login(caller(), limiter)
-    assert limiter.names == ["login.account_ip", "login.ip", "login.account"]
-    assert limiter.subject("login.ip") == PEER
-    assert limiter.limit("login.ip") is LOGIN_IP_KEYLESS
-    assert limiter.limit("login.ip").maximum == 300
+    assert limiter.names == ["login.account_ip", "login.ip.keyless", "login.account"]
+    assert limiter.subject("login.ip.keyless") == PEER
+    assert limiter.limit("login.ip.keyless") is LOGIN_IP_KEYLESS
+    assert limiter.limit("login.ip.keyless").maximum == 300
 
 
 def test_web_login_is_unchanged_tight_number_on_the_vouched_address():
@@ -165,9 +165,9 @@ def test_keyless_forgot_password_is_now_limited_per_ip():
     limiter = Recorder(raise_429=True)
     with pytest.raises(AppError):
         PasswordReset(Database(), limiter, None).request("a@b.test", caller())
-    assert limiter.subject("forgot.ip") == PEER
-    assert limiter.limit("forgot.ip") is FORGOT_IP_KEYLESS
-    assert limiter.limit("forgot.ip").maximum == 60
+    assert limiter.subject("forgot.ip.keyless") == PEER
+    assert limiter.limit("forgot.ip.keyless") is FORGOT_IP_KEYLESS
+    assert limiter.limit("forgot.ip.keyless").maximum == 60
 
 
 def test_web_forgot_password_keeps_its_tight_number():
@@ -183,9 +183,9 @@ def test_keyless_password_reset_is_now_limited_per_ip():
     limiter = Recorder(raise_429=True)
     with pytest.raises(AppError):
         PasswordReset(Database(), limiter, None).reset("token", PASSWORD, caller())
-    assert limiter.subject("reset.ip") == PEER
-    assert limiter.limit("reset.ip") is RESET_IP_KEYLESS
-    assert limiter.limit("reset.ip").maximum == 60
+    assert limiter.subject("reset.ip.keyless") == PEER
+    assert limiter.limit("reset.ip.keyless") is RESET_IP_KEYLESS
+    assert limiter.limit("reset.ip.keyless").maximum == 60
 
 
 def test_web_password_reset_keeps_its_tight_number():
@@ -200,9 +200,9 @@ def test_keyless_invitation_accept_is_now_limited_per_ip():
     limiter = Recorder(raise_429=True)
     with pytest.raises(AppError):
         InvitationAcceptance(Database(), limiter, None).accept("token", PASSWORD, caller())
-    assert limiter.subject("accept.ip") == PEER
-    assert limiter.limit("accept.ip") is ACCEPT_IP_KEYLESS
-    assert limiter.limit("accept.ip").maximum == 60
+    assert limiter.subject("accept.ip.keyless") == PEER
+    assert limiter.limit("accept.ip.keyless") is ACCEPT_IP_KEYLESS
+    assert limiter.limit("accept.ip.keyless").maximum == 60
 
 
 def test_web_invitation_accept_keeps_its_tight_number():
@@ -217,9 +217,9 @@ def test_keyless_public_listing_is_now_limited_per_ip():
     limiter = Recorder(raise_429=True)
     with pytest.raises(AppError):
         PublicListing(None, limiter, lambda: 0.0).salons(caller())
-    assert limiter.subject("public.ip") == PEER
-    assert limiter.limit("public.ip") is PUBLIC_IP_KEYLESS
-    assert limiter.limit("public.ip").maximum == 600
+    assert limiter.subject("public.ip.keyless") == PEER
+    assert limiter.limit("public.ip.keyless") is PUBLIC_IP_KEYLESS
+    assert limiter.limit("public.ip.keyless").maximum == 600
 
 
 def test_web_public_listing_keeps_its_tight_number():
@@ -244,9 +244,9 @@ def test_keyless_registration_is_not_the_five_per_hour_global_self_dos():
         CustomerService(Database(), limiter, lambda: 0.0).register(
             email="a@b.test", name="A", phone="", password=PASSWORD, caller=caller()
         )
-    assert limiter.subject("registration.ip") == PEER
-    assert limiter.limit("registration.ip") is REGISTRATION_IP_KEYLESS
-    assert limiter.limit("registration.ip").maximum == 60
+    assert limiter.subject("registration.ip.keyless") == PEER
+    assert limiter.limit("registration.ip.keyless") is REGISTRATION_IP_KEYLESS
+    assert limiter.limit("registration.ip.keyless").maximum == 60
 
 
 def test_web_registration_keeps_its_tight_number():
