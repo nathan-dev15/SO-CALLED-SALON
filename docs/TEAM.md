@@ -13,6 +13,7 @@ Product Owner: Shanmuga. Names and personalities are role styles for AI agents; 
 | Ananya | Customer and Super Admin frontend | [ananya](../.codex/agents/ananya.toml) | Customer, admin and performance |
 | Divya | Functional and automated QA | [divya_qa](../.codex/agents/divya_qa.toml) | Integrated sprint on `development` |
 | Rahul | Security and code review | [rahul_security](../.codex/agents/rahul_security.toml) | Integrated sprint on `development` |
+| Nisha | Business analysis and research | [nisha-business-analyst](../.claude/agents/nisha-business-analyst.md) (Claude agent) | Feasibility studies, market and competitor research, business cases. Writes `docs/research/` only |
 
 QA runs **once per completed sprint**, not after each task. Developers run unit tests per task; Arjun checks the evidence. Two Claude QA subagents ([qa-automation-engineer](../.claude/agents/qa-automation-engineer.md), [security-code-reviewer](../.claude/agents/security-code-reviewer.md)) exist but run only when Shanmuga asks, so QA tokens are not spent twice.
 

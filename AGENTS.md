@@ -25,6 +25,7 @@ Product Owner: Shanmuga (scope, priorities, architecture approval, final merge).
 | Ananya | Customer portal, separate Super Admin and performance | `ananya` |
 | Divya | Independent functional and automated QA | `divya_qa` |
 | Rahul | Independent security and code quality review | `rahul_security` |
+| Nisha | Business analysis and research: feasibility studies, market and competitor research, business cases (writes `docs/research/` only, no product code) | `nisha-business-analyst` (Claude agent, `.claude/agents/`) |
 
 Use the native Codex definitions in `.codex/agents/` and the workflow in `docs/TEAM.md`. Existing Claude sessions hand off by branch, worktree and sprint notes. Before resuming, record the exact commit and inspect the working tree for unsaved work.
 
