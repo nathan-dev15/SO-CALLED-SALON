@@ -73,6 +73,8 @@ def owner_dashboard(session: Session, tenant_id: UUID) -> dict[str, Any]:
 
 # ---------------------------------------------------------------------------
 # Stylist dashboard
+# The stylist role reads only its own appointments (row security on booking.appointments).
+# It has no SELECT on booking.stylist_claims, so the query must not join that table.
 # ---------------------------------------------------------------------------
 
 _STYLIST_DASHBOARD_SQL = text(
@@ -80,8 +82,6 @@ _STYLIST_DASHBOARD_SQL = text(
     WITH base AS (
         SELECT a.starts_at, a.status
         FROM booking.appointments a
-        JOIN booking.stylist_claims sc ON sc.appointment_id = a.id
-        WHERE sc.stylist_id = :stylist_id
     ),
     today AS (
         SELECT COUNT(*) AS cnt
@@ -109,7 +109,7 @@ def stylist_dashboard(session: Session, stylist_id: UUID) -> dict[str, Any]:
     today_india = datetime.now(_IST).date()
     row = session.execute(
         _STYLIST_DASHBOARD_SQL,
-        {"stylist_id": str(stylist_id), "today": today_india},
+        {"today": today_india},
     ).mappings().one()
     return dict(row)
 
