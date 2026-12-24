@@ -8,6 +8,9 @@ argon2-cffi==25.1.0           # MIT
 pyotp==2.12.5                 # MIT
 cryptography==51.0.1          # Apache-2.0 OR BSD-3-Clause
 
+# File uploads (used from P9 image/PDF uploads)
+Pillow==12.3.0                # HPND
+
 # Database (used from S2-02)
 SQLAlchemy==2.1.10            # MIT
 alembic==1.20.1               # MIT
