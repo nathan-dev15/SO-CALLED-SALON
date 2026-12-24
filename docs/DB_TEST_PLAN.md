@@ -6,7 +6,7 @@ Owner: Karthik. The cases are defined in [DATABASE_DESIGN.md section 9](DATABASE
 
 ### The database and integration tests: one command
 
-`backend/scripts/run-db-tests.sh` starts a PostgreSQL 16 + PostGIS container that exists only for the run, runs `tests/db` and `tests/integration` (about 900 tests) against it and removes the container at the end, also after a failure or Ctrl+C. It needs Docker with Linux containers, Python 3.12 or newer and the backend requirements: `python -m pip install -r requirements-dev.txt` and also `schemathesis`, which `tests/integration/test_schemathesis.py` imports but no requirements file lists. No PostgreSQL on the machine and no `backend/.env` are needed.
+`backend/scripts/run-db-tests.sh` starts a PostgreSQL 16 + PostGIS container that exists only for the run, runs `tests/db` and `tests/integration` (about 900 tests) against it and removes the container at the end, also after a failure or Ctrl+C. It needs Docker with Linux containers, Python 3.12 or newer and the backend requirements: `python -m pip install -r requirements-dev.txt` (it includes `schemathesis`, which `tests/integration/test_schemathesis.py` imports). No PostgreSQL on the machine and no `backend/.env` are needed.
 
 ```
 bash backend/scripts/run-db-tests.sh                               # all of tests/db and tests/integration

@@ -103,12 +103,14 @@ BFF_KEY=<same value as BFF_KEY_WEB in backend/.env>
 # Backend unit tests (no DB needed)
 cd backend && pytest tests/unit
 
-# Backend DB integration tests (needs Step 1-3 done)
-cd backend && pytest tests/db tests/integration
+# Backend database and integration tests: one command, in a throw-away container (needs Docker)
+bash backend/scripts/run-db-tests.sh
 
 # Frontend e2e
 cd frontend && corepack pnpm exec playwright test
 ```
+
+**Do not run `pytest tests/db tests/integration` with the `backend/.env` of this setup.** Those tests log in with the administrator account of the server the `.env` names, create and set the passwords of the login roles, and create and drop `socalled_test` and `socalled_test_migrations`. Against the Supabase project that is the shared development database. `run-db-tests.sh` starts its own PostgreSQL on `127.0.0.1:55432` and refuses to run against any other address; see [DB_TEST_PLAN.md](DB_TEST_PLAN.md#running).
 
 ---
 
