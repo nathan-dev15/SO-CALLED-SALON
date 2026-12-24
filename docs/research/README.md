@@ -6,3 +6,4 @@ Each document opens with the decision it supports, then keeps three things apart
 
 | Document | Question | State |
 |---|---|---|
+| [MOBILE_STORE_COMPLIANCE.md](MOBILE_STORE_COMPLIANCE.md) | What must we prepare before Apple and Google will accept the mobile app, and what does India's Digital Personal Data Protection Act require of it? | Complete — four questions marked for a lawyer; the age rule needs a Product Owner decision by 8 Jan 2027 |
