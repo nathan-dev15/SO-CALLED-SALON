@@ -79,7 +79,7 @@ _OWNER_STYLIST_CALENDAR_SQL = text("""
         ON u.id = a.customer_id
     JOIN booking.appointment_items ai
         ON ai.appointment_id = a.id AND ai.tenant_id = a.tenant_id
-    WHERE (:stylist_id IS NULL OR a.stylist_id = :stylist_id)
+    WHERE (CAST(:stylist_id AS uuid) IS NULL OR a.stylist_id = CAST(:stylist_id AS uuid))
     GROUP BY a.id, a.starts_at, a.ends_at, a.status,
              a.stylist_id, s.display_name, u.name
     ORDER BY a.starts_at
