@@ -175,18 +175,29 @@ Arjun, who gives the work to Vikram.
 
 ---
 
-## 8. Decisions needed before Phase 1 starts
+## 8. Decisions
 
-1. Approve this plan and the v1 scope cut in section 2.
-2. Repo location: separate `mobile/` folder first (recommended), or straight into
-   `frontend/apps/mobile`.
-3. App name as it appears on the home screen, and the bundle/package identifier.
-4. B3: add a session refresh endpoint, lengthen mobile sessions, or accept hourly re-login.
-5. Store accounts — **company or individual, opened in week one, not at Phase 7**. This is
-   the critical path: a company listing needs a D-U-N-S number and an Apple review of
-   unpublished length, while an individual account is far faster but carries a person's name
-   and triggers Google Play's 12-tester closed-test rule. US$25 once for Play, US$99 a year
-   for Apple. See `docs/MOBILE_TASKS.md` section 5.
-6. Is nearby/map search wanted at all? It needs a coordinate backfill for every salon.
-7. Are photos wanted? There is no image field anywhere today, and image hosting is the first
-   recurring cost this project would take on.
+The Product Owner delegated the engineering choices to the Team Lead on 2026-12-24. Those are
+settled below and recorded where the team will actually read them. The remaining ones cost
+money or carry the company's identity, so they stay with the Product Owner.
+
+### Settled by the Team Lead — 2026-12-24
+
+| # | Decision | Recorded in |
+|---|---|---|
+| **D1** | **Branching: one repository, no long-lived mobile branch.** Mobile task branches off `development`; a short-lived `release/mobile-<version>` per submission; a tag, not a branch, records what is in a store. `uat` and `main` keep their web meaning | `docs/BRANCHING.md` |
+| **D2** | **The app lives in a top-level `mobile/` folder with its own lockfile**, not inside `frontend/`. It therefore cannot disturb the web build. When the Zod schemas are extracted into a package both apps can import, moving into the workspace becomes a separate, reviewable change | this document, section 4 |
+| **D3** | **Version 1 scope is the left-hand column of section 2** — what the existing endpoints support. Wallet, referrals, offers, queue, push, rescheduling, photos and nearby search are a version 2 decision | this document, section 2 |
+| **D4** | **Gap B3 is fixed by adding a refresh endpoint**, with the token rotating on each use, a long idle window for app sessions and an absolute cap, every session revocable. The web keeps its one-hour behaviour unchanged. Vikram implements it as task M-A1; **Rahul reviews it before it merges** — this changes the session model, so it does not land on my say-so alone | `docs/MOBILE_TASKS.md` M-A1 |
+| **D5** | **The Expo SDK is pinned at setup** from `create-expo-app@latest` and the exact version recorded in the repository, because Expo Go supports only the current SDK and a stale pin breaks development on real phones | `docs/MOBILE_TASKS.md` M-B1 |
+
+### Still with the Product Owner
+
+| # | Decision | Why it cannot be mine |
+|---|---|---|
+| **P1** | **Store accounts: company or individual — and open them in week one.** A company listing needs a D-U-N-S number and an Apple review of unpublished length; an individual account is far faster but carries a person's name and triggers Google Play's 12-tester closed-test rule | It needs company details, a payment card, and US$25 once plus US$99 a year |
+| **P2** | **The app's name on the home screen, and its package identifier** | The name is the brand. The identifier is permanent: Apple's documentation says a bundle ID cannot be changed once a build is uploaded, and the only remedy is a new listing with no ratings or installs |
+| **P3** | **Are photographs wanted?** | No image field exists anywhere today, and image hosting would be this project's first recurring bill |
+| **P4** | **Is nearby or map search wanted?** | It needs a coordinate backfill for every salon before it can work at all |
+
+P1 and P2 block the first week. P3 and P4 belong to version 2 and can wait.
