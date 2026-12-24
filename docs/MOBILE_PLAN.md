@@ -189,6 +189,7 @@ money or carry the company's identity, so they stay with the Product Owner.
 | **D2** | **The app lives in a top-level `mobile/` folder with its own lockfile**, not inside `frontend/`. It therefore cannot disturb the web build. When the Zod schemas are extracted into a package both apps can import, moving into the workspace becomes a separate, reviewable change | this document, section 4 |
 | **D3** | **Version 1 scope is the left-hand column of section 2** — what the existing endpoints support. Wallet, referrals, offers, queue, push, rescheduling, photos and nearby search are a version 2 decision | this document, section 2 |
 | **D4** | **Gap B3 is fixed by adding a refresh endpoint**, with the token rotating on each use, a long idle window for app sessions and an absolute cap, every session revocable. The web keeps its one-hour behaviour unchanged. Vikram implements it as task M-A1; **Rahul reviews it before it merges** — this changes the session model, so it does not land on my say-so alone | `docs/MOBILE_TASKS.md` M-A1 |
+| **D6** | **Working app name and identifier so M-B1 is not blocked:** package and bundle id `com.socalledsalon.app`, app name `SO-CALLED SALON`. **Both are freely changeable until the first store upload in M7** — the identifier only becomes permanent at that point, so this costs nothing and unblocks the scaffold. Two things still need the Product Owner before M7: the home-screen name (iOS truncates a long one, so `SO-CALLED SALON` at fifteen characters will likely be cut — test it on a device), and whether the identifier should match a domain the company controls, which matters later for deep links | this document |
 | **D5** | **The Expo SDK is pinned at setup** from `create-expo-app@latest` and the exact version recorded in the repository, because Expo Go supports only the current SDK and a stale pin breaks development on real phones | `docs/MOBILE_TASKS.md` M-B1 |
 
 ### Still with the Product Owner
@@ -196,8 +197,8 @@ money or carry the company's identity, so they stay with the Product Owner.
 | # | Decision | Why it cannot be mine |
 |---|---|---|
 | **P1** | **Store accounts: company or individual — and open them in week one.** A company listing needs a D-U-N-S number and an Apple review of unpublished length; an individual account is far faster but carries a person's name and triggers Google Play's 12-tester closed-test rule | It needs company details, a payment card, and US$25 once plus US$99 a year |
-| **P2** | **The app's name on the home screen, and its package identifier** | The name is the brand. The identifier is permanent: Apple's documentation says a bundle ID cannot be changed once a build is uploaded, and the only remedy is a new listing with no ratings or installs |
+| **P2** | **Confirm the home-screen name and the identifier before M7.** A working pair is set (D6) so nothing waits, but they must be confirmed before the first upload | The name is the brand. After the first upload the identifier is permanent: Apple's documentation says a bundle ID cannot be changed once a build is uploaded, and the only remedy is a new listing with no ratings or installs |
 | **P3** | **Are photographs wanted?** | No image field exists anywhere today, and image hosting would be this project's first recurring bill |
 | **P4** | **Is nearby or map search wanted?** | It needs a coordinate backfill for every salon before it can work at all |
 
-P1 and P2 block the first week. P3 and P4 belong to version 2 and can wait.
+P1 blocks the **release**, not the build, and it has a multi-week queue behind it, so it is the one to answer first. P2 is no longer blocking day-to-day work thanks to D6, but it must be settled before M7. P3 and P4 belong to version 2.
