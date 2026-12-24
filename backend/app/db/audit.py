@@ -1,5 +1,6 @@
 """Writing audit events (DATABASE_DESIGN.md 6)."""
 
+import json
 from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
@@ -8,6 +9,11 @@ from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from app.db.models.audit import AuditEvent
+
+
+def json_safe(changes: Mapping[str, Any] | None) -> dict[str, Any]:
+    """`changes` as plain JSON values: a price (Decimal), a date or an id becomes text."""
+    return json.loads(json.dumps(dict(changes or {}), default=str))
 
 
 def record_event(
@@ -33,7 +39,7 @@ def record_event(
             tenant_id=tenant_id,
             actor_user_id=actor_user_id,
             actor_role=actor_role,
-            changes=dict(changes or {}),
+            changes=json_safe(changes),
             request_id=request_id,
             source_ip=source_ip,
         )
