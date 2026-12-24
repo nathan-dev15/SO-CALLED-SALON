@@ -68,8 +68,8 @@ Fix: in a replacement `close_own_salon`, disable all memberships of the tenant (
 |---|---|---|
 | L-1 | Fixed | `SubscriptionAssign` ids are `UUID`; a malformed value is 422 |
 | L-2 | Fixed | `Price` refuses NaN, infinity, negatives and more than numeric(10,2); interval is `monthly` or `yearly` |
-| L-3 | Fixed in code, 0017 | Row security forced on `identity.rate_limits` with one policy per command per role; catalogue test no longer excepts it. Not yet applied to the dev database |
-| L-4 | Fixed | Account closure already had `ACCOUNT_CLOSURE` (M-2 fix); `GET /admin/reports` now 6 a minute per admin. No report cache: the limit bounds the cost |
+| L-3 | Fixed in code, 0017 | Row security forced on `identity.rate_limits` with one policy per command per role; catalogue test no longer excepts it. Applied to the dev database (it is now at 0019) |
+| L-4 | Fixed | Account closure already had `ACCOUNT_CLOSURE` (the M-4 fix); `GET /admin/reports` now 6 a minute per admin. No report cache: the limit bounds the cost |
 | L-5 | Accepted | Defence in depth only; reachable by the two definer functions and migrations, whose bodies narrow it. A trigger can be added later |
 | L-6 | Resolved by reading | `API_ROLES` allows `TENANT` and `CUSTOMER`, and the stylist uses the API database. Hand test of `leave_as_stylist` on the dev database passed earlier |
 | L-7 | Fixed | Owner and stylist deletion now cancel their own future bookings as a customer and release holds, audited as `account.own_bookings_cancelled` under the sign-in role |
@@ -110,7 +110,7 @@ Both apps already send a nonce-based CSP from `proxy.ts` through `packages/ui/cs
 
 - Account deletion UI: `features/account/delete-account.ts` (server action, endpoint chosen from the session role, body `{"confirm": true}` validated by a strict Zod object, requires typing `DELETE`, clears the cookie and redirects on 204) and `delete-account-panel.tsx` (confirm dialog with role-specific consequences). Shown on `/account/profile` (customer), `/partner/salon` (owner) and `/stylist/profile` (stylist). New env names `ACCOUNT_DELETE_PATH`, `PARTNER_ACCOUNT_DELETE_PATH`, `STYLIST_ACCOUNT_DELETE_PATH` are in `.env.example` and must be set in every environment.
 - Suspended-salon banner: shown on every owner (TENANT_ADMIN) management screen when `GET /api/v1/partner/subscriptions` reports `subscription_status = "suspended"` (`salonSuspended` in `features/management/repository.ts`). It adds one backend read per owner page view, counted against the 300/min read limit.
-- **Gap, stylist banner:** a stylist cannot read the salon status: `GET /api/v1/session` (`identity/router.py:98-105`, `SessionInfo`) has no such field and `/partner/subscriptions` is owner-only. Proposed backend patch: add `salon_status: Literal["active","suspended"] | None` to `SessionInfo`, read from `salon.tenants` (the `salon_stylist` role already has SELECT on its own tenant, 0003:180). The frontend can then reuse `SuspendedBanner` for `STYLIST`.
+- **Gap, stylist banner (closed 2026-12-24, `feat/S6-stylist-suspended-banner`; `SessionInfo.salon_status` added and the banner shown on the stylist screens):** a stylist could not read the salon status: `GET /api/v1/session` (`identity/router.py:98-105`, `SessionInfo`) has no such field and `/partner/subscriptions` is owner-only. Proposed backend patch: add `salon_status: Literal["active","suspended"] | None` to `SessionInfo`, read from `salon.tenants` (the `salon_stylist` role already has SELECT on its own tenant, 0003:180). The frontend can then reuse `SuspendedBanner` for `STYLIST`.
 
 ## Unverified
 
