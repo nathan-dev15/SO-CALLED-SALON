@@ -695,3 +695,112 @@ test('A4 the audit log lists the admin actions', async ({browser}, info) => {
   }
   if (shown.some((row) => /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+\+00:00/.test(row))) finding(project, 'A', 'Low', 'Audit log shows raw ISO timestamps with microseconds and +00:00 and raw user ids as targets', shown[1] ?? '');
 });
+
+test('D4 customer signs out; the second customer closes the account', async ({browser}, info) => {
+  test.skip(!state.customer2, 'E1 has not run');
+  await test.step('sign out', async () => {
+    const first = await customerSession(browser, state.customer!);
+    await visit(first.page, `${WEB}/account`, 'customer account', info);
+    await visit(first.page, `${WEB}/account/profile`, 'customer profile', info);
+    const signOut = first.page.getByRole('button', {name: /sign out/i}).first();
+    console.log(`sign-out control on /account/profile: ${await signOut.count()}`);
+    await visit(first.page, `${WEB}/account`, 'customer account', info);
+    const out = first.page.getByRole('button', {name: /sign out/i}).first();
+    if (!(await out.count())) finding(project, 'D', 'Medium', 'No visible Sign out control on the customer account pages', '/account has no sign out button');
+    else {
+      await out.click();
+      await first.page.waitForTimeout(1500);
+      const after = await first.page.goto(`${WEB}/account`);
+      console.log(`after sign out /account -> ${new URL(first.page.url()).pathname} ${after?.status()}`);
+      expect((await first.context.cookies()).some((cookie) => cookie.name === 'salon_session' && cookie.value)).toBe(false);
+    }
+    await first.context.close();
+  });
+  await test.step('close account', async () => {
+    const second = await customerSession(browser, state.customer2!, 'customer2');
+    await visit(second.page, `${WEB}/account/profile`, 'customer profile close account', info);
+    await second.page.getByRole('button', {name: 'Close my account…'}).click();
+    const dialog = second.page.getByRole('dialog');
+    await dialog.getByLabel('Type DELETE to confirm').fill('DELETE');
+    await dialog.getByLabel('Your password').fill(PASSWORD);
+    if (info.project.name === 'phone') {
+      finding('phone', 'F-responsive', 'Info', 'close-account dialog screenshot taken', '');
+      await second.page.screenshot({path: `${process.cwd()}/test-results/real-stack-data/shots-phone-close-account-dialog.png`});
+    }
+    await dialog.getByRole('button', {name: 'Close my account'}).click();
+    await second.page.waitForTimeout(3000);
+    console.log(`after close: ${new URL(second.page.url()).pathname} | ${(await second.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`);
+    const rows = await sql<{status: string; email: string}>(`select status, email from identity.users where name = 'Second Customer' or email = '${state.customer2}'`);
+    console.log(`closed customer row: ${JSON.stringify(rows.map((row) => ({status: row.status, emailKept: row.email === state.customer2})))}`);
+    await second.context.close();
+    const again = await role(browser, 'customer2-again', issues, project);
+    await signInWeb(again.page, '/login', state.customer2!);
+    await expect(again.page.getByRole('alert').filter({hasText: /./})).toBeVisible({timeout: 30_000});
+    await again.context.close();
+  });
+});
+
+test('F1 public and sign-in screens fit', async ({browser}, info) => {
+  const {page} = await role(browser, 'visitor', issues, project);
+  for (const [path, label] of [['/', 'home'], ['/discover', 'discover'], ['/login', 'customer sign in'], ['/register', 'register'], ['/partner/login', 'owner sign in'],
+    ['/stylist/login', 'stylist sign in'], ['/password/forgot', 'forgot password'], ['/verify-email/resend', 'resend verification'], ['/invitation/accept', 'invitation accept (no token)'], ['/verify-email', 'verify email (no token)']] as const) {
+    await visit(page, `${WEB}${path}`, `public ${label}`, info);
+    const h1 = (await page.locator('h1').first().innerText().catch(() => '(no heading)')).trim();
+    console.log(`${path} -> "${h1}"`);
+  }
+  await visit(page, `${ADMIN}/${ENTRY}`, 'admin sign in', info);
+  const admin = await role(browser, 'admin', issues, project);
+  await adminSignIn(admin.page);
+  for (const path of ['tenants', 'users', 'plans', 'subscriptions', 'settings', 'reports', 'audit', 'categories']) await visit(admin.page, `${ADMIN}/dashboard/${path}`, `admin ${path}`, info);
+  await visit(admin.page, `${ADMIN}/dashboard`, 'admin overview', info);
+  await admin.context.close();
+});
+
+test('E2 each account type is refused at the other sign-in doors', async ({browser}) => {
+  test.skip(!state.stylist || !state.customer, 'earlier flows have not run');
+  const attempts: [string, string, string][] = [
+    ['stylist at the owner door', '/partner/login', state.stylist!],
+    ['customer at the owner door', '/partner/login', state.customer!],
+    ['owner at the stylist door', '/stylist/login', state.owner1!],
+    ['owner at the customer door', '/login', state.owner1!],
+    ['stylist at the customer door', '/login', state.stylist!],
+  ];
+  for (const [label, door, email] of attempts) {
+    const {page, context} = await role(browser, 'door', issues, project);
+    await signInWeb(page, door, email);
+    await page.waitForTimeout(2500);
+    const path = new URL(page.url()).pathname;
+    const alert = (await page.getByRole('alert').filter({hasText: /./}).first().innerText().catch(() => '')).trim();
+    console.log(`${label}: ended on ${path}; message "${alert}"`);
+    if (path !== door) finding(project, 'E', door === '/login' ? 'Info' : 'High', `${label}: sign-in was accepted at the wrong door`, `ended on ${path}${door === '/login' ? ' (a customer-role session for an owner or stylist account: confirm this is intended)' : ''}`);
+    await context.close();
+  }
+});
+
+test('G1 forgot password sends a reset mail and the new password works', async ({browser}) => {
+  test.skip(!state.customer, 'D1 has not run');
+  const {page, context} = await role(browser, 'forgot', issues, project);
+  await page.goto(`${WEB}/password/forgot`);
+  await ready(page);
+  await page.getByLabel('Email').fill(state.customer!);
+  await page.getByRole('button', {name: /send|reset|submit/i}).first().click();
+  await expect(page.getByText(/if an account|we have sent|accepted|check your email/i).first()).toBeVisible({timeout: 30_000});
+  expect(await waitMail(state.customer!, 'password', 60) || await waitMail(state.customer!, 'reset', 5), 'reset mail').toBe(true);
+  const message = (await mail(state.customer!, 'reset')) ?? (await mail(state.customer!, 'password'));
+  const link = message?.links.find((candidate) => candidate.includes('/password/reset#token='));
+  expect(link, 'reset link').toBeTruthy();
+  console.log(`reset mail subject: ${message?.subject}`);
+  await page.goto(link!);
+  await ready(page);
+  const next = PASSWORD + 'z9';
+  await page.getByLabel('New password', {exact: true}).fill(next);
+  await page.getByLabel('Repeat password', {exact: true}).fill(next);
+  await page.getByRole('button', {name: /set password|reset|save/i}).first().click();
+  await page.waitForTimeout(2500);
+  console.log(`after reset: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`);
+  const again = await role(browser, 'customer-newpw', issues, project);
+  await signInWeb(again.page, '/login', state.customer!, next);
+  await again.page.waitForURL((url) => !url.pathname.startsWith('/login'), {timeout: 30_000});
+  await again.context.close();
+  await context.close();
+});
