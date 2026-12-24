@@ -11,5 +11,18 @@ playwright-report
 __pycache__
 .venv
 .pytest_cache
+
+# Expo / React Native (the mobile app keeps its own .gitignore too)
+.expo/
+.expo-shared/
+dist/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
 backend/.mail/
 .tools/
