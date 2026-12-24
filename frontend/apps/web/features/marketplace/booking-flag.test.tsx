@@ -65,8 +65,9 @@ describe('with booking off', () => {
 
   it('does not invite booking on the home page', () => {
     render(<Home />);
-    expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Find your style. Find your salon.');
+    expect(screen.getByRole('heading', {level: 1})).toHaveTextContent(/^Find your salon\.$/);
     expect(screen.queryByText(/Book/)).not.toBeInTheDocument();
+    expect(document.querySelector('a[href^="/book"], a[href="/register"], a[href="/login"]')).toBeNull();
   });
 
   it('has no booking link on the salon page, and says booking is not open', async () => {
@@ -113,7 +114,7 @@ describe('with booking on', () => {
 
   it('invites booking on the home page', () => {
     render(<Home />);
-    expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Find your style. Book your salon.');
+    expect(screen.getByRole('heading', {level: 1})).toHaveTextContent(/^Find your salon\.\s*Book your time\.$/);
   });
 
   it('links to booking from the salon page', async () => {
