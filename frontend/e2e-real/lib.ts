@@ -225,3 +225,18 @@ export async function addRecord(page: Page, values: Record<string, string>, head
   await page.waitForTimeout(300);
   return (await status.innerText()).trim();
 }
+
+/** Drives the booking wizard on /book/<id> up to the confirmation. Returns the text of the confirmation. */
+export async function bookOnWizard(page: Page, o: {services: string[]; date: string; time: string; stylist?: string}) {
+  for (const service of o.services) await page.getByRole('checkbox', {name: new RegExp(`^${service} ·`)}).check();
+  if (o.stylist) await page.getByLabel('Stylist').selectOption({label: o.stylist});
+  await page.getByLabel('Date').fill(o.date);
+  await page.getByRole('button', {name: 'Find available slots'}).click();
+  const radio = o.time === 'first' ? page.getByRole('radio').first() : page.getByRole('radio', {name: o.time});
+  await radio.check({timeout: 30_000});
+  await page.getByRole('button', {name: 'Reserve temporarily'}).click();
+  await expect(page.getByRole('button', {name: 'Confirm appointment'})).toBeVisible({timeout: 30_000});
+  await page.getByRole('button', {name: 'Confirm appointment'}).click();
+  await expect(page.getByRole('heading', {name: 'Appointment confirmed'})).toBeVisible({timeout: 30_000});
+  return (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+}

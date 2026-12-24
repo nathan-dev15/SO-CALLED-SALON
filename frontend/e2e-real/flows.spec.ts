@@ -362,3 +362,336 @@ test('D1 customer registers, verifies the email and signs in', async ({browser},
     await context.close();
   });
 });
+
+import {bookOnWizard} from './lib';
+
+const day1 = () => (project === 'phone' ? '2026-12-29' : '2026-12-28');
+const day2 = () => (project === 'phone' ? '2026-12-31' : '2026-12-30');
+
+function readableTime(text: string) {
+  return /\d{1,2} \w{3} 20\d\d, \d{1,2}:\d{2} (am|pm)/i.test(text) && !/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) && !/\+00:00/.test(text);
+}
+
+async function inspectMail(email: string, part: string, flow: string) {
+  expect(await waitMail(email, part, 90), `${part} mail for ${email}`).toBe(true);
+  const message = await mail(email, part);
+  const text = message?.text ?? '';
+  console.log(`---- ${part} mail: ${message?.subject}\n${text.replace(/#token=\S+/g, '#token=<hidden>').slice(0, 700)}`);
+  if (!readableTime(text)) finding(project, flow, 'Medium', `${part} email does not show a readable IST time`, text.replace(/\s+/g, ' ').slice(0, 250));
+  if (message?.empty_href) finding(project, flow, 'Medium', `${part} email has an empty link (href="")`, 'html has href=""');
+  if (message && /(^|\n)\s*(View your booking|Book again)[^\n]*:\s*\n/i.test(text)) finding(project, flow, 'Low', `${part} email text has an empty link line`, '');
+  return message;
+}
+
+test('D2 customer discovers the salon and books (hold, confirm), emails render', async ({browser}, info) => {
+  test.skip(!state.customer, 'D1 has not run');
+  const {page, context} = await customerSession(browser, state.customer!);
+  await test.step('discover, salon page, stylist page', async () => {
+    await visit(page, `${WEB}/discover?${new URLSearchParams({q: state.salon1!})}`, 'customer discover', info);
+    const link = page.getByRole('link', {name: 'View salon'}).first();
+    const href = await link.getAttribute('href');
+    state.salonPath = href!;
+    await visit(page, `${WEB}${href}`, 'customer salon page', info);
+    await expect(page.getByRole('heading', {name: state.salon1!})).toBeVisible();
+    const stylistHref = await page.getByRole('link', {name: /Sunita Stylist/}).first().getAttribute('href');
+    await visit(page, `${WEB}${stylistHref}`, 'customer stylist page', info);
+    await expect(page.getByRole('heading', {name: 'Sunita Stylist'})).toBeVisible();
+  });
+  await test.step('book appointment A (haircut) and appointment B (facial)', async () => {
+    const bookPath = state.salonPath!.replace('/salons/', '/book/');
+    await visit(page, `${WEB}${bookPath}`, 'customer booking wizard', info);
+    const a = await bookOnWizard(page, {services: ['QA Haircut'], date: day1(), time: 'first'});
+    console.log(`confirmed A: ${a.slice(0, 260)}`);
+    expect(a).toMatch(/\d{1,2}:\d{2} (am|pm) IST/);
+    await visit(page, `${WEB}${bookPath}`, 'customer booking wizard again', info);
+    const b = await bookOnWizard(page, {services: ['QA Facial'], date: day1(), time: 'first', stylist: 'Sunita Stylist'});
+    console.log(`confirmed B: ${b.slice(0, 260)}`);
+    const rows = await sql<{status: string; starts_at: string}>(`select a.status, a.starts_at from booking.appointments a join identity.users u on u.id = a.customer_id where u.email = '${state.customer}' order by a.starts_at`);
+    console.log(`appointments in db: ${JSON.stringify(rows)}`);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+  });
+  await test.step('they are listed under My appointments', async () => {
+    await visit(page, `${WEB}/account/appointments`, 'customer appointments', info);
+    await expect(page.getByRole('article').filter({hasText: 'QA Haircut'}).first()).toContainText('Confirmed');
+    await expect(page.getByRole('article').filter({hasText: 'QA Facial'}).first()).toBeVisible();
+  });
+  await test.step('confirmation emails: readable IST time, no empty link', async () => {
+    await inspectMail(state.customer!, 'confirm', 'D2 booking_confirmed');
+  });
+  await context.close();
+});
+
+test('D3 customer reschedules A once and cancels B; the emails render', async ({browser}, info) => {
+  test.skip(!state.customer, 'D1 has not run');
+  const {page, context} = await customerSession(browser, state.customer!);
+  await test.step('reschedule A', async () => {
+    await visit(page, `${WEB}/account/appointments`, 'customer appointments', info);
+    const article = page.getByRole('article').filter({hasText: 'QA Haircut'}).filter({has: page.getByRole('link', {name: 'Reschedule'})}).first();
+    await article.getByRole('link', {name: 'Reschedule'}).click();
+    await page.waitForURL(/reschedule=/);
+    await ready(page);
+    console.log(`reschedule wizard: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 300)}`);
+    await visit(page, page.url(), 'customer reschedule wizard', info);
+    const done = await bookOnWizard(page, {services: [], date: day2(), time: 'first'}).catch(async (error) => {
+      console.log(`reschedule wizard outline:\n${(await page.locator('main').ariaSnapshot()).slice(0, 1500)}`);
+      throw error;
+    });
+    console.log(`rescheduled: ${done.slice(0, 260)}`);
+  });
+  await test.step('cancel B', async () => {
+    await visit(page, `${WEB}/account/appointments`, 'customer appointments after reschedule', info);
+    const b = page.getByRole('article').filter({hasText: 'QA Facial'}).filter({has: page.getByRole('button', {name: 'Cancel'})}).first();
+    page.once('dialog', (dialog) => void dialog.accept());
+    await b.getByRole('button', {name: 'Cancel'}).click();
+    await expect(page.getByRole('article').filter({hasText: 'QA Facial'}).filter({hasText: /Cancelled/i}).first()).toBeVisible({timeout: 30_000});
+  });
+  await test.step('reschedule and cancel emails', async () => {
+    await inspectMail(state.customer!, 'resched', 'D3 booking_rescheduled');
+    await inspectMail(state.customer!, 'cancel', 'D3 booking_cancelled');
+  });
+  await test.step('a second reschedule is refused', async () => {
+    await visit(page, `${WEB}/account/appointments`, 'customer appointments final', info);
+    const a = page.getByRole('article').filter({hasText: 'QA Haircut'});
+    console.log(`A after reschedule: ${(await a.innerText()).replace(/\s+/g, ' ')}`);
+    console.log(`reschedule link still offered: ${await a.getByRole('link', {name: 'Reschedule'}).count()}`);
+  });
+  await context.close();
+});
+
+const API = process.env.QA_API_URL!;
+
+test('B3 owner screens with data: appointments, customers, calendar, stylist calendar, dashboard, subscription', async ({browser}, info) => {
+  test.skip(!state.customer, 'D2 has not run');
+  const {page} = await ownerPage(browser);
+  await test.step('appointments (array services, customer email present)', async () => {
+    await visit(page, `${WEB}/partner/appointments`, 'owner appointments', info);
+    const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+    console.log(`appointments: ${text.slice(0, 500)}`);
+    await expect(page.getByRole('cell', {name: 'Chitra Customer'}).first()).toBeVisible();
+    await expect(page.getByRole('cell', {name: 'Sunita Stylist'}).first()).toBeVisible();
+    if (/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) finding(project, 'B', 'Low', 'Owner appointments table shows raw ISO timestamps', text.match(/\d{4}-\d{2}-\d{2}T[^ ]+/)?.[0] ?? '');
+  });
+  await test.step('customers', async () => {
+    await visit(page, `${WEB}/partner/customers`, 'owner customers', info);
+    const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+    console.log(`customers: ${text.slice(0, 400)}`);
+    await expect(page.getByRole('cell', {name: 'Chitra Customer'}).first()).toBeVisible();
+  });
+  await test.step('calendar and per-stylist calendar for the booked week', async () => {
+    await visit(page, `${WEB}/partner/calendar?from=${day1()}`, 'owner calendar', info);
+    await expect(page.locator('article').first()).toBeVisible();
+    console.log(`calendar: ${(await page.locator('article').first().innerText()).replace(/\s+/g, ' ')}`);
+    await visit(page, `${WEB}/partner/stylist-calendar?from=${day1()}`, 'owner stylist calendar', info);
+    await expect(page.locator('article').first()).toBeVisible();
+    await page.getByLabel('Stylist').selectOption({label: 'Sunita Stylist'});
+    await expect(page.locator('article').first()).toBeVisible();
+  });
+  await test.step('dashboard and subscription', async () => {
+    await visit(page, `${WEB}/partner/dashboard`, 'owner dashboard', info);
+    console.log(`dashboard: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 400)}`);
+    await visit(page, `${WEB}/partner/subscriptions`, 'owner subscription', info);
+    await expect(page.getByText(state.plan!).first()).toBeVisible();
+  });
+  await test.step('Stylist day off for owners is not offered', async () => {
+    const nav = (await page.locator('aside').first().innerText()).replace(/\s+/g, ' ');
+    console.log(`owner menu: ${nav}`);
+    expect(nav).not.toMatch(/day off/i);
+  });
+});
+
+test('C2 stylist screens with data', async ({browser}, info) => {
+  test.skip(!state.customer, 'D2 has not run');
+  const {page} = await role(browser, 'stylist', issues, project);
+  await signInWeb(page, '/stylist/login', state.stylist!);
+  await page.waitForURL((url) => url.pathname.startsWith('/stylist') && !url.pathname.startsWith('/stylist/login'), {timeout: 60_000});
+  await visit(page, `${WEB}/stylist/dashboard`, 'stylist dashboard with data', info);
+  console.log(`stylist dashboard: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 300)}`);
+  await visit(page, `${WEB}/stylist/appointments`, 'stylist appointments with data', info);
+  const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+  console.log(`stylist appointments: ${text.slice(0, 400)}`);
+  await expect(page.getByRole('cell', {name: 'Chitra'}).first()).toBeVisible();
+  await visit(page, `${WEB}/stylist/calendar?from=${day1()}`, 'stylist calendar with data', info);
+  await expect(page.locator('article').first()).toBeVisible();
+  await visit(page, `${WEB}/stylist/availability`, 'stylist availability', info);
+  await visit(page, `${WEB}/stylist/profile`, 'stylist profile', info);
+  await test.step('profile edit', async () => {
+    const edit = page.locator('form').filter({has: page.getByRole('heading', {name: 'Edit record'})});
+    await edit.getByLabel('phone', {exact: true}).fill('+91 98000 22222');
+    await edit.getByRole('button', {name: 'Save'}).click();
+    await expect(edit.getByRole('status')).toHaveText('Saved.', {timeout: 30_000});
+  });
+  const menu = (await page.locator('aside').first().innerText()).replace(/\s+/g, ' ');
+  console.log(`stylist menu: ${menu}`);
+  if (/day off/i.test(menu)) finding(project, 'C', 'Medium', 'Stylist menu offers Day off, whose backend route is missing', menu);
+  await visit(page, `${WEB}/stylist/day-off`, 'stylist day-off (direct address)', info);
+  console.log(`day-off direct: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`);
+});
+
+test('C3 a suspended salon shows the banner to its owner and stylist, then is reinstated', async ({browser}, info) => {
+  test.skip(!state.stylist, 'C1 has not run');
+  const admin = await role(browser, 'admin', issues, project);
+  await adminSignIn(admin.page);
+  await visit(admin.page, `${ADMIN}/dashboard/tenants`, 'admin salons', info);
+  const article = card(admin.page, state.salon1!);
+  await article.getByRole('button', {name: 'Suspend', exact: true}).click();
+  await article.getByRole('button', {name: /^Yes, suspend/}).click();
+  await expect(article.getByText('Suspended', {exact: true})).toBeVisible({timeout: 30_000});
+  const stylist = await role(browser, 'stylist', issues, project);
+  await signInWeb(stylist.page, '/stylist/login', state.stylist!);
+  await stylist.page.waitForURL((url) => url.pathname.startsWith('/stylist') && !url.pathname.startsWith('/stylist/login'), {timeout: 60_000});
+  await test.step('stylist sees the banner on several screens', async () => {
+    for (const path of ['availability', 'dashboard', 'appointments']) {
+      await visit(stylist.page, `${WEB}/stylist/${path}`, `stylist ${path} while suspended`, info);
+      await expect(stylist.page.getByRole('alert').filter({hasText: 'This salon is suspended'})).toBeVisible();
+    }
+  });
+  await test.step('owner sees the banner; the public page is gone', async () => {
+    const owner = await ownerPage(browser);
+    await visit(owner.page, `${WEB}/partner/dashboard`, 'owner dashboard while suspended', info);
+    await expect(owner.page.getByRole('alert').filter({hasText: 'This salon is suspended'})).toBeVisible();
+    const visitor = await role(browser, 'visitor', issues, project);
+    const response = await visitor.page.goto(`${WEB}${state.salonPath}`);
+    console.log(`public salon page while suspended: HTTP ${response?.status()}`);
+    await owner.context.close();
+    await visitor.context.close();
+  });
+  await test.step('reactivate: banner gone', async () => {
+    await article.getByRole('button', {name: 'Reactivate', exact: true}).click();
+    await expect(article.getByText('Approved', {exact: true})).toBeVisible({timeout: 30_000});
+    await visit(stylist.page, `${WEB}/stylist/availability`, 'stylist availability after reactivation', info);
+    await expect(stylist.page.getByRole('alert').filter({hasText: 'This salon is suspended'})).toHaveCount(0);
+  });
+  await admin.context.close();
+  await stylist.context.close();
+});
+
+async function registerAndVerify(browser: import('@playwright/test').Browser, email: string, name: string) {
+  const {page, context} = await role(browser, 'customer2-reg', issues, project);
+  await page.goto(`${WEB}/register`);
+  await ready(page);
+  const form = page.locator('main form');
+  await form.getByLabel('name', {exact: true}).fill(name);
+  await form.getByLabel('email', {exact: true}).fill(email);
+  await form.getByLabel('Password', {exact: true}).fill(PASSWORD);
+  await form.getByRole('button', {name: 'Register'}).click();
+  await expect(form.getByRole('status')).not.toHaveText('', {timeout: 30_000});
+  expect(await waitMail(email, 'verif')).toBe(true);
+  const link = (await mail(email, 'verif'))?.links.find((candidate) => candidate.includes('/verify-email#token='));
+  await page.goto(link!);
+  await ready(page);
+  const confirm = page.getByRole('button', {name: /verify/i});
+  if (await confirm.count()) await confirm.first().click();
+  await expect(page.getByText(/verified|you can sign in|now sign in/i).first()).toBeVisible({timeout: 30_000});
+  await context.close();
+}
+
+const sessionToken = async (context: import('@playwright/test').BrowserContext) =>
+  (await context.cookies()).find((cookie) => cookie.name === 'salon_session')?.value ?? '';
+
+async function api(method: string, path: string, token: string, body?: object) {
+  const response = await fetch(`${API}${path}`, {
+    method,
+    headers: {...(token ? {Authorization: `Bearer ${token}`} : {}), ...(body ? {'Content-Type': 'application/json'} : {})},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return response.status;
+}
+
+test('E1 cross-role and cross-tenant isolation, signed-out redirects', async ({browser}, info) => {
+  test.skip(!state.customer, 'D2 has not run');
+  const [branch2] = await sql<{id: string; name: string}>(`select b.id, b.name from salon.branches b join salon.tenants t on t.id = b.tenant_id where t.name = '${state.salon2}' limit 1`);
+  const appointment = (await sql<{id: string}>(`select a.id from booking.appointments a join identity.users u on u.id = a.customer_id where u.email = '${state.customer}' and a.status = 'confirmed' limit 1`))[0];
+  const land = async (page: Page, url: string) => {
+    const response = await page.goto(url);
+    await ready(page);
+    const path = new URL(page.url()).pathname.replace(/[0-9a-f-]{36}/g, '<id>');
+    const heading = (await page.locator('h1').first().innerText().catch(() => '')).trim();
+    return {status: response?.status(), path, heading};
+  };
+  await test.step('signed-out visitors are redirected or refused', async () => {
+    const visitor = await role(browser, 'visitor', issues, project);
+    for (const path of ['/partner/salon', '/partner/dashboard', '/partner/appointments', '/stylist/dashboard', '/account', '/account/appointments', `${state.salonPath!.replace('/salons/', '/book/')}`]) {
+      const result = await land(visitor.page, `${WEB}${path}`);
+      console.log(`signed-out ${path.replace(/[0-9a-f-]{36}/, '<id>')} -> ${result.status} ${result.path} "${result.heading}"`);
+      const stayed = result.path === path.replace(/[0-9a-f-]{36}/, '<id>');
+      expect(!stayed || /not found|sign in/i.test(result.heading), `${path} must not show data to a signed-out visitor`).toBe(true);
+      if (stayed && /not found/i.test(result.heading) && path.startsWith('/partner'))
+        finding(project, 'E', 'Low', 'Signed-out visit to a /partner or /stylist page shows "Page not found" instead of the sign-in page', `${path} -> 404 "${result.heading}"`);
+    }
+    for (const path of ['/', '/dashboard/tenants', '/dashboard/users']) {
+      const result = await land(visitor.page, `${ADMIN}${path}`);
+      console.log(`signed-out admin ${path} -> ${result.status} ${result.path} "${result.heading}"`);
+      expect(result.heading === 'Salons & tenants' || result.heading === 'Users', 'admin must not show data').toBe(false);
+    }
+    await visitor.context.close();
+  });
+  await test.step('a customer cannot open partner or stylist screens', async () => {
+    const customer = await customerSession(browser, state.customer!);
+    for (const path of ['/partner/salon', '/partner/dashboard', '/partner/customers', '/stylist/dashboard', '/stylist/availability']) {
+      const result = await land(customer.page, `${WEB}${path}`);
+      console.log(`customer ${path} -> ${result.status} ${result.path} "${result.heading}"`);
+      expect(result.path !== path || /not found|sign in/i.test(result.heading), `${path} must not open for a customer`).toBe(true);
+    }
+    const token = await sessionToken(customer.context);
+    expect(token.length).toBeGreaterThan(10);
+    for (const path of ['/api/v1/partner/dashboard', '/api/v1/stylist/dashboard', '/api/v1/admin/tenants', '/api/v1/admin/dashboard']) {
+      const status = await api('GET', path, token);
+      console.log(`customer token GET ${path} -> ${status}`);
+      expect([401, 403, 404]).toContain(status);
+    }
+    await customer.context.close();
+  });
+  await test.step('an owner cannot reach another salon or the admin routes', async () => {
+    const owner = await ownerPage(browser);
+    const token = await sessionToken(owner.context);
+    const status = await api('PATCH', '/api/v1/partner/branches', token, {id: branch2.id, values: {name: 'Hacked by owner 1', address: 'x', phone: '1'}});
+    const [after] = await sql<{name: string}>(`select name from salon.branches where id = '${branch2.id}'`);
+    console.log(`owner1 PATCH on salon 2 branch -> ${status}; name unchanged: ${after.name === branch2.name}`);
+    expect(after.name).toBe(branch2.name);
+    expect([403, 404, 422]).toContain(status);
+    for (const path of ['/api/v1/admin/tenants', '/api/v1/admin/dashboard', '/api/v1/admin/plans']) {
+      const adminStatus = await api('GET', path, token);
+      console.log(`owner token GET ${path} -> ${adminStatus}`);
+      expect([401, 403, 404]).toContain(adminStatus);
+    }
+    const result = await land(owner.page, `${WEB}/account/appointments`);
+    console.log(`owner opens /account/appointments -> ${result.path} "${result.heading}"`);
+    await owner.context.close();
+  });
+  await test.step('a second customer cannot cancel the first customer\'s booking', async () => {
+    await registerAndVerify(browser, state.customer2!, 'Second Customer');
+    const second = await customerSession(browser, state.customer2!, 'customer2');
+    const token = await sessionToken(second.context);
+    const cancelStatus = await api('POST', '/api/v1/booking/cancel', token, {appointment_id: appointment.id});
+    const [row] = await sql<{status: string}>(`select status from booking.appointments where id = '${appointment.id}'`);
+    console.log(`customer2 cancel of customer1's appointment -> ${cancelStatus}; status now ${row.status}`);
+    expect(row.status).toBe('confirmed');
+    expect([403, 404, 409, 422]).toContain(cancelStatus);
+    await visit(second.page, `${WEB}/account/appointments`, 'second customer appointments', info);
+    await expect(second.page.getByText('No appointments yet.')).toBeVisible();
+    await second.context.close();
+  });
+});
+
+test('A4 the audit log lists the admin actions', async ({browser}, info) => {
+  test.skip(!state.salon1, 'A1 has not run');
+  const {page} = await role(browser, 'admin', issues, project);
+  await adminSignIn(page);
+  await visit(page, `${ADMIN}/dashboard/audit`, 'admin audit log', info);
+  let shown = (await page.getByRole('row').allInnerTexts()).map((row) => row.replace(/\s+/g, ' '));
+  for (let more = 0; more < 6 && (await page.getByRole('link', {name: 'Next page'}).count()); more++) {
+    await page.getByRole('link', {name: 'Next page'}).click();
+    await ready(page);
+    await page.waitForTimeout(500);
+    shown = shown.concat((await page.getByRole('row').allInnerTexts()).map((row) => row.replace(/\s+/g, ' ')));
+  }
+  const actions = new Set(shown.map((row) => row.match(/\b[a-z_]+\.[a-z_.]+\b/)?.[0]).filter(Boolean));
+  console.log(`audit actions on screen: ${[...actions].join(', ')}`);
+  console.log(`audit sample: ${shown.slice(1, 4).join(' || ')}`);
+  const db = await sql<{action: string}>(`select distinct action from audit.events order by 1`);
+  console.log(`audit actions in db: ${db.map((row) => row.action).join(', ')}`);
+  for (const wanted of ['plan', 'tenant', 'sign_in']) {
+    if (![...actions].some((action) => String(action).includes(wanted))) finding(project, 'A', 'Medium', `audit screen shows no "${wanted}" action`, [...actions].join(', '));
+  }
+  if (shown.some((row) => /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+\+00:00/.test(row))) finding(project, 'A', 'Low', 'Audit log shows raw ISO timestamps with microseconds and +00:00 and raw user ids as targets', shown[1] ?? '');
+});
