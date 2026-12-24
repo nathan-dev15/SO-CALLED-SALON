@@ -1,6 +1,8 @@
 # Mobile work split — M1 to M3
 
-**Status:** Proposed. The contract in section 1 is a proposal until M1 implements it.
+**Status:** Section 4's six amendments and section 5's answers are **accepted by Arjun,
+24 Dec**, and the audit was corrected in `6a97bf0`. The contract in section 1 remains a
+proposal until M1 implements it.
 **Written:** 2026-12-24 · Deepak (Mobile App Lead)
 **Rests on:** `docs/MOBILE_API_MAPPING.md` (the Phase 0 audit), `docs/MOBILE_PLAN.md`, `docs/MOBILE_TASKS.md`
 **For:** Kavya (customer screens), Manoj (partner and stylist screens), Sneha (QA), and Arjun
@@ -9,10 +11,11 @@ This turns sprints M1 to M3 into a queue each developer can pick up without aski
 question. It adds no scope. It changes no endpoint. Where it departs from
 `docs/MOBILE_TASKS.md` it says so in section 4 and asks Arjun to accept the change.
 
-**The app's root folder is not decided.** Every path below is written against a placeholder
-`<app>/`. When the Product Owner chooses between a separate `mobile/` folder and
-`frontend/apps/mobile` (decision 2 in `MOBILE_PLAN.md`), substitute it everywhere; nothing
-else in this document changes. No folder is created until that decision reaches me.
+**The app's root folder is decided: a top-level `mobile/` folder with its own lockfile**, not
+inside `frontend/` (decision D2, confirmed by Arjun 24 Dec, recorded in `MOBILE_PLAN.md` and
+`docs/BRANCHING.md`). The tables below keep writing `<app>/`, which now means exactly
+`mobile/` — read the two as the same thing. The folder is still not created: **M-B1 remains
+blocked on the app name and the package identifier**, which are with the Product Owner.
 
 ---
 
@@ -20,7 +23,7 @@ else in this document changes. No folder is created until that decision reaches 
 
 | | |
 |---|---|
-| **Fixed** | Every endpoint path, method and field shape quoted here was read in `backend/app/`. The booking hold is 120 s. The session is a Bearer token, 3600 s absolute, with no refresh route today. |
+| **Fixed** | Every endpoint path, method and field shape quoted here was read in `backend/app/`. **The booking hold is 120 s and stays at 120 for v1** — it is `HOLD_SECONDS` in `booking/repository.py` and shared with the web, so it is not a mobile-side decision (Arjun, 24 Dec). The session is a Bearer token, 3600 s absolute, with no refresh route today. |
 | **Proposed** | Every TypeScript signature in section 1. They are the interface I intend to publish; M1 implements them and may correct a detail. A correction is announced to Kavya and Manoj by me, in writing, before it lands. |
 | **Not negotiable by a developer** | No screen calls an endpoint the audit does not record as available. No screen computes availability, a price or a permission. No confirmation is shown that the API did not return. |
 
@@ -208,6 +211,8 @@ export const qk = {
 
   // Manoj's namespaces
   partner: {
+    dashboard: () => ['partner', 'dashboard'] as const,
+    customers: () => ['partner', 'customers'] as const,
     appointments: (p: { readonly date: string }) => ['partner', 'appointments', p] as const,
     calendar: (p: { readonly from: string; readonly to: string }) => ['partner', 'calendar', p] as const,
     stylistCalendar: (p: { readonly stylistId: string; readonly from: string; readonly to: string }) =>
@@ -220,6 +225,7 @@ export const qk = {
     salon: () => ['partner', 'salon'] as const,
   },
   stylist: {
+    dashboard: () => ['stylist', 'dashboard'] as const,
     appointments: () => ['stylist', 'appointments'] as const,
     calendar: (p: { readonly from: string; readonly to: string }) => ['stylist', 'calendar', p] as const,
     availability: () => ['stylist', 'availability'] as const,
@@ -313,8 +319,10 @@ tested once by Sneha, rather than eight times each by two people.
 
 ### 1.6 What happens if the Product Owner refuses gap B3
 
-B3 is "no session refresh, 3600 s absolute". The split must survive either answer, so the
-decision is isolated behind the session store and **no screen changes either way**.
+B3 is "no session refresh, 3600 s absolute". **The mechanism is Rahul's decision, not the
+Product Owner's alone, because it changes the session model; the answer is expected M1 day 5**
+(Arjun, 24 Dec). Until then the client stays agnostic: the decision is isolated behind the
+session store and **no screen changes whichever way it goes**.
 
 | Outcome | What changes |
 |---|---|
@@ -390,7 +398,7 @@ nothing in Manoj's queue waits on Kavya.
 | # | Id | What | Endpoint | Files under `<app>/` | Waits for | Proven by |
 |---|---|---|---|---|---|---|
 | 1 | **M-B0** | Publish this contract (section 1) to Kavya, Manoj and Sneha | — | this document | Nothing | Both developers confirm in writing that they can start without further questions |
-| 2 | **M-B1** | Expo scaffold: strict TS, Expo Router, lint, test runner, folder skeleton from section 2 | — | `app/_layout.tsx`, `package.json`, `tsconfig.json`, `app.json`, `metro.config.js` | Root-folder decision, app name, identifier | `npx expo start` opens on a real Android phone and an iPhone in Expo Go; lint and one example test pass |
+| 2 | **M-B1** | Expo scaffold: strict TS, Expo Router, lint, test runner, folder skeleton from section 2, at the now-decided `mobile/` root | — | `package.json`, `tsconfig.json`, `app.json`, `metro.config.js`, `app/_layout.tsx` | **App name and package identifier only** — the root is decided | `npx expo start` opens in Expo Go on **a real Android phone — that is the gate**; lint and one example test pass. The iPhone criterion stays open and is signed off separately once a device exists (question 7) |
 | 3 | **M-B3a** | `apiRequest`, path handling, timeout, cancellation, `X-Request-ID`, Zod parse | `GET /public/salons` | `src/lib/api/client.ts`, `src/lib/schemas/common.ts` | M-B1 | A real call to the dev API returns Zod-validated salons; a test proves `/public/salons` is sent **without** an `/api/v1` prefix |
 | 4 | **M-B3b** | The error union and `messageFor` | — | `src/lib/api/errors.ts` | M-B3a | Unit tests map 401, 403, 404, 409, 422, 429-with-`Retry-After`, 500, offline, timeout, cancel and a schema mismatch to eleven distinct `kind`s |
 | 5 | **M-B2** | Theme from brand tokens; `Button`, `Field`, `Card`, `Header`, `Loader`, `Skeleton`, `EmptyState`, `ErrorState` | — | `src/ui/**` | M-B1 | Each has typed props, a render test, a 44 px tap target, and reads in light and dark |
@@ -399,7 +407,7 @@ nothing in Manoj's queue waits on Kavya.
 | — | *M1 ends* | | | | | |
 | 8 | **M-C2a** | Role-aware route tree and session bootstrap: `(auth)`, `(customer)`, `(partner)` groups gated on `session.role` | `GET /api/v1/session` | `app/_layout.tsx`, `app/(auth)/_layout.tsx`, `app/(customer)/_layout.tsx`, `app/(partner)/_layout.tsx` | M-B4 | A CUSTOMER token cannot reach a `(partner)` route by deep link; a TENANT_ADMIN cannot reach `(customer)`; the landing group comes from the backend's role, never from a UI choice |
 | 9 | **M-B4b** | Expiry handling per 1.6: T-5min prompt, terminal 401, `returnTo` | — | `src/lib/session/expiry.ts` | M-C2a | A clock-advanced test shows the prompt at T-5min; an injected 401 signs out and returns to the same screen after re-login |
-| 10 | **M-B3c** | Paging wrapper for `limit`/`cursor`, matching `app/core/paging.py` | `GET /public/salons` | `src/lib/api/paging.ts` | M-A4 landing, or the fallback in section 4 | An infinite-query test walks two pages and stops on a null cursor |
+| 10 | **M-B3c** | Paging wrapper for `limit`/`cursor` — **confirmed to follow `app/core/paging.py`**: `limit` default 50, 1 to 100, opaque base64 `cursor` | `GET /public/salons` | `src/lib/api/paging.ts` | M-A4 landing, or the fallback in section 4 | An infinite-query test walks two pages and stops on a null cursor; a test rejects a page-number style, since a second paging convention would be a defect |
 | — | *M2 ends* | | | | | |
 | 11 | **M-G2a** | Android build profile and a signed debug APK ahead of M4 | — | `eas.json`, `app.json` | M-B1 | An APK installs on a phone that never had a development build |
 | 12 | **Review** | Review every Kavya and Manoj submission on a device before reporting it done | — | — | — | I quote what I ran and what it printed, per my brief |
@@ -437,14 +445,16 @@ backend unblocker, and front-loads M4 and M5.
 
 | # | Id | What | Endpoint (method and path) | Files under `<app>/src/features/` | Waits for | Proven by |
 |---|---|---|---|---|---|---|
-| 1 | **M-E1a** | Zod schemas and fixtures for every partner and stylist shape | *(shapes for)* `GET /api/v1/partner/appointments`, `/calendar`, `/stylist-calendar`, `/working-hours`, `/holidays`, `/stylists`, `/services`, `/categories`, `/salon`, and `GET /api/v1/stylist/appointments`, `/calendar`, `/availability`, `/profile` | `partner/schemas/**`, `stylist/schemas/**`, `__fixtures__/` | **M-B0 only** | Each schema parses a dev-API fixture and rejects a wrong type; a fixture exists for an **empty** salon (no bookings, no stylists, no services) |
-| 2 | **M-E1b** | Today's bookings list for a salon | `GET /api/v1/partner/appointments` | `partner/appointments/TodayScreen.tsx`, `useTodayAppointments.ts` | M-C2a, M-B2b | Counts and the day's list match the web portal for the same salon on the same day; empty, error, offline and 403 all render through `QueryView`; **a test asserts no salon or tenant id is sent in the request** |
-| 3 | **M-E3a** | Calendar, day view | `GET /api/v1/partner/calendar` | `partner/calendar/DayView.tsx` | M-E1b | A day with no bookings shows an empty state, not a blank grid; the first and last slot of a day land on the right day in India time |
-| 4 | **M-E3b** | Calendar week view and the per-stylist calendar | `GET /api/v1/partner/calendar`, `GET /api/v1/partner/stylist-calendar` | `partner/calendar/WeekView.tsx`, `partner/calendar/StylistCalendar.tsx` | M-E3a | Week boundaries are correct; switching stylist refetches under a distinct query key; a month with no bookings is an empty state |
+| 1 | **M-E1a** | Zod schemas and fixtures for every partner and stylist shape | *(shapes for)* `GET /api/v1/partner/dashboard`, `/appointments`, `/customers`, `/calendar`, `/stylist-calendar`, `/working-hours`, `/holidays`, `/stylists`, `/services`, `/categories`, `/salon`, and `GET /api/v1/stylist/dashboard`, `/appointments`, `/calendar`, `/availability`, `/profile` | `partner/schemas/**`, `stylist/schemas/**`, `__fixtures__/` | **M-B0 only** | Each schema parses a dev-API fixture and rejects a wrong type; a fixture exists for an **empty** salon (no bookings, no stylists, no services); `month_booked_value` parses as a decimal string, never a float |
+| 2 | **M-E1c** | Partner dashboard figures | `GET /api/v1/partner/dashboard` — returns `today_count`, `next_7_days_count`, `month_completed`, `month_cancelled`, `month_no_show`, `month_booked_value`, `currency: "INR"` | `partner/dashboard/DashboardScreen.tsx`, `usePartnerDashboard.ts` | M-C2a, M-B2b | Figures match the web portal for the same salon on the same day; `month_booked_value` renders in rupees with no arithmetic on the device; a brand-new salon shows zeroes, not a blank screen |
+| 3 | **M-E1b** | Today's bookings list for a salon | `GET /api/v1/partner/appointments` | `partner/appointments/TodayScreen.tsx`, `useTodayAppointments.ts` | M-E1c | Counts and the day's list match the web portal for the same salon on the same day; empty, error, offline and 403 all render through `QueryView`; **a test asserts no salon or tenant id is sent in the request** |
+| 4 | **M-E3a** | Calendar, day view | `GET /api/v1/partner/calendar` | `partner/calendar/DayView.tsx` | M-E1b | A day with no bookings shows an empty state, not a blank grid; the first and last slot of a day land on the right day in India time |
+| 5 | **M-E3b** | Calendar week view and the per-stylist calendar | `GET /api/v1/partner/calendar`, `GET /api/v1/partner/stylist-calendar` | `partner/calendar/WeekView.tsx`, `partner/calendar/StylistCalendar.tsx` | M-E3a | Week boundaries are correct; switching stylist refetches under a distinct query key; a month with no bookings is an empty state |
 | — | *M2 ends* | | | | | |
-| 5 | **M-E4a** | Opening hours and holidays, **read-only** | `GET /api/v1/partner/working-hours`, `GET /api/v1/partner/holidays` | `partner/hours/HoursScreen.tsx` | M-E3a | Renders a salon with no holidays set; times in India time |
-| 6 | **M-E8a** | Stylist's own appointments, calendar and availability, **read-only** | `GET /api/v1/stylist/appointments`, `GET /api/v1/stylist/calendar`, `GET /api/v1/stylist/availability` | `stylist/**` | M-C2a | A STYLIST session sees only their own day; a test asserts a stylist cannot read `/api/v1/partner/*` and that a 403 renders the permission-denied state |
-| 7 | **M-E7a** | Salon profile and plan, **read-only** | `GET /api/v1/partner/salon`, partner billing GET | `partner/profile/SalonProfileScreen.tsx` | M-E1b | The plan screen has no control that can change billing; a test asserts no POST or PATCH exists in the module |
+| 6 | **M-E4a** | Opening hours and holidays, **read-only** | `GET /api/v1/partner/working-hours`, `GET /api/v1/partner/holidays` | `partner/hours/HoursScreen.tsx` | M-E3a | Renders a salon with no holidays set; times in India time |
+| 7 | **M-E8a** | Stylist's own dashboard, appointments, calendar and availability, **read-only** | `GET /api/v1/stylist/dashboard` (`today_count`, `next_7_days_count`), `GET /api/v1/stylist/appointments`, `GET /api/v1/stylist/calendar`, `GET /api/v1/stylist/availability` | `stylist/**` | M-C2a | A STYLIST session sees only their own day; a test asserts a stylist cannot read `/api/v1/partner/*` and that a 403 renders the permission-denied state |
+| 8 | **M-E7a** | Salon profile and plan, **read-only** | `GET /api/v1/partner/salon`, partner billing GET | `partner/profile/SalonProfileScreen.tsx` | M-E1b | The plan screen has no control that can change billing; a test asserts no POST or PATCH exists in the module |
+| 9 | **M-E1d** | The salon's customers, **read-only** | `GET /api/v1/partner/customers` — id, name, email, appointment count, last appointment | `partner/customers/CustomersScreen.tsx` | M-E1b | Virtualised list; a salon with no customers shows an empty state; **a test asserts another salon's customers are never rendered** — this is the screen with the most personal data in the partner app |
 | — | *M3 ends — M4 then starts from screens that already render* | | | | | |
 
 Writes — `POST`/`PATCH` on working hours, holidays, stylists, services, categories and salon
@@ -452,10 +462,19 @@ profile (M-E4b, M-E5, M-E6, M-E7b) — stay in M4 and M5 as planned. Read before
 deliberate: a read-only screen cannot corrupt a live salon's schedule while we are still
 learning the contract.
 
-**M-E2 (booking detail and status actions) is not in this queue.** The route exists in the
-code (`PATCH /api/v1/partner/appointments/{appointment_id}/status`), but
-`docs/MOBILE_API_MAPPING.md` does not record it, and my rule is that the audit is the
-authority. See question 3.
+**M-E2 (booking detail and status actions) is unparked**, on terms Arjun confirmed on 24 Dec
+and recorded in the audit (`6a97bf0`). It is a write, so it **stays in M4** where
+`MOBILE_TASKS.md` already has it; it is not pulled into M3. The terms are not Manoj's to
+interpret:
+
+- `PATCH /api/v1/partner/appointments/{appointment_id}/status` is **`TENANT_ADMIN` only**
+  (`_owner = allow(Role.TENANT_ADMIN)`).
+- The **only** accepted values are `completed` and `no_show`. Anything else is a 422 from the
+  route itself.
+- **A stylist cannot change a status.** Do not build that control into any stylist screen,
+  and do not render it for a STYLIST session on a shared component. M-E8a stays read-only.
+- The M4 acceptance criterion therefore needs two tests: the action is absent for a STYLIST
+  session, **and** it is refused by the API if forced.
 
 ### 3.4 Sneha — M1 to M3 (QA; she reports to Arjun, so these are requests, not assignments)
 
@@ -469,7 +488,7 @@ authority. See question 3.
 
 ---
 
-## 4. Changes to `MOBILE_TASKS.md` I am asking Arjun to accept
+## 4. Changes to `MOBILE_TASKS.md` — **all six accepted by Arjun, 24 Dec**
 
 None of these changes scope, a date or a milestone. Each removes a blockage or a
 cross-dependency.
@@ -501,39 +520,28 @@ cross-dependency.
 
 ---
 
-## 5. Questions for Arjun
+## 5. Questions for Arjun — answered 24 Dec
 
-Ordered by how much they would change this split.
+Arjun answered all seven on 24 Dec and amended the audit (`6a97bf0`). Recorded here as asked
+and answered, because the answers are the reason several rows above read as they do.
 
-1. **B3, and it is the one that matters most.** If the answer is "accept hourly re-login", I
-   will build section 1.6 and the app will put a password prompt in front of customers
-   roughly once an hour, sometimes mid-booking. I can make that honest; I cannot make it
-   good. **My recommendation: lengthen the mobile session rather than add a refresh route** —
-   it is a constant change, not a new endpoint, it needs no new tests beyond the existing
-   ones, and it does not widen the attack surface the way a long-lived refresh token on a
-   device would. If the Product Owner wants a refresh route instead, I need to know in M1,
-   not M2, because the retry behaviour sits inside the client I am writing in week 1.
-2. **The app's root folder** (`mobile/` or `frontend/apps/mobile`), **the app name and the
-   package identifier.** M-B1 cannot start without all three, and every path in section 2
-   stays a placeholder until the first is answered. This is on the critical path for M1 day 2.
-3. **`PATCH /api/v1/partner/appointments/{appointment_id}/status` and
-   `GET /api/v1/partner/dashboard` exist in `backend/app/modules/booking/dashboard_router.py`
-   but are absent from `docs/MOBILE_API_MAPPING.md`.** I am not building against a route the
-   audit does not record, so M-E2 is parked. Please have the mapping amended — including
-   **which roles may set which status, and which transitions the backend permits**. Manoj
-   must not guess a permission; a wrong guess there is a security bug, not a layout bug.
-4. **Does `GET /public/salons` paging (M-A4) follow `app/core/paging.py`** — `limit` 1 to 100
-   default 50, plus an opaque base64 `cursor` and a `next_cursor` in the body? I have assumed
-   it does in `qk.salons.list` and M-B3c. If Vikram chooses page numbers instead, tell me
-   before M2 week 2 and I will change the client, not the screen.
-5. **Is the 120-second hold staying at 120 on a phone?** It is the audit's own open question 4.
-   A customer on a slow connection who loses signal at second 90 loses the slot. I am
-   building for 120 and reading `expires_at` from the response rather than hard-coding it, so
-   a change is free for us — but it is the Product Owner's call, not mine.
-6. **B4, rate limiting an untrusted device.** We send no `X-BFF-Key`, so every user behind one
-   carrier's NAT shares a bucket, and our own `rateLimited` error state will fire in normal
-   use. Rahul's sign-off is due before M2 ends; I would like the shape of the answer in M1,
-   because if the answer involves a device identifier, that identifier has to be generated
-   and stored in the shell I am building now.
-7. **Is there a physical iPhone for the team, or is Expo Go on a borrowed phone the plan?**
-   M-B1's acceptance criterion names a real iPhone and I cannot sign it off without one.
+### Settled
+
+| # | Question | Answer |
+|---|---|---|
+| 2 | App root folder | **Decided: top-level `mobile/` with its own lockfile**, not inside `frontend/` (D2). **App name and package identifier are still open** and still block M-B1 on day 2. |
+| 3 | The two routes missing from the audit | **Confirmed and the audit is corrected.** `GET /api/v1/partner/dashboard`, `PATCH /api/v1/partner/appointments/{appointment_id}/status` (**`TENANT_ADMIN` only**, `completed` and `no_show` only, otherwise 422, **stylists cannot**), plus `GET /api/v1/partner/customers` and `GET /api/v1/stylist/dashboard`. M-E2 unparked on those terms; gap **B10 downgraded** — this month's booked value already exists, only history and breakdowns are missing. |
+| 4 | Paging shape | **Follow `app/core/paging.py`**: `limit` default 50, between 1 and 100, plus an opaque base64 `cursor`. The management lists already use it; a second paging style in one API would be a defect. M-A4 is specified that way, so `qk.salons.list` and M-B3c stand as written. |
+| 5 | The 120-second hold | **Fixed at 120 for v1.** It is `HOLD_SECONDS` in `booking/repository.py` and shared with the web, so it is not a mobile-side decision. Build the countdown and the recovery paths; if M6 real-device testing shows 120 s is too short on a phone, propose a change **with that evidence**. |
+
+### Still open, and what I am doing meanwhile
+
+| # | Question | Where it stands |
+|---|---|---|
+| 1 | **B3, the session model** | With **Rahul**, who decides the mechanism because it changes the session model; my recommendation to lengthen the session rather than add a refresh route is forwarded, not adopted. **Answer expected M1 day 5.** My point that it is needed in M1 rather than M2 is accepted. Until it arrives the client stays agnostic exactly as **section 1.6** has it, and no screen depends on the outcome. |
+| 6 | **B4, rate limiting an untrusted device** | Also with Rahul. **Assume no device identifier for now**, and leave the client able to add one request header later without touching a single screen. That is already true of `apiRequest`: headers are built inside the client, and no screen constructs one. |
+| 7 | **A physical iPhone** | Unknown; with the Product Owner. **M-B1 is re-gated: Android is the gate, iPhone sign-off follows.** I will not sign off an iPhone criterion I have not seen run, so M1 closes on the Android result and the iPhone line stays open until a device exists. |
+
+| **Still blocking** | **Who** | **When it is needed** |
+|---|---|---|
+| App name and package identifier | Product Owner | **M1 day 2** — M-B1 cannot start without them, and the `mobile/` folder is not created until they arrive |
