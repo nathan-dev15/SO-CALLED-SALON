@@ -129,6 +129,13 @@ def get_customer(request: Request) -> CustomerService:
     return services.customer
 
 
+def get_listing(request: Request) -> PublicListing:
+    services = get_services(request)
+    if services is None or services.listing is None:
+        raise AppError(503)
+    return services.listing
+
+
 def get_limiter(request: Request) -> RateLimiter:
     services = get_services(request)
     if services is None or services.limiter is None:

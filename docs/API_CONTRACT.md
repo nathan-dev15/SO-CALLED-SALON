@@ -76,7 +76,16 @@ No sign-in is needed: the one-time token in the body is the proof. Source: [acco
 
 ### `GET /public/salons` (`API_MARKETPLACE_PATH`), no auth
 
-Returns the whole catalogue as an array. No query parameters or pagination.
+Returns the listed salons as an array. **Paging is opt-in:** a request with neither parameter below returns the whole catalogue, exactly as before.
+
+| Query | Rule |
+|---|---|
+| `limit` | 1 to 100, default 50 once paging is asked for. Out of range is `422` |
+| `cursor` | The opaque value of the previous page's `X-Next-Cursor` header, at most 500 characters. Malformed is `422` |
+
+Sending either parameter turns paging on. The body is the bare array (no envelope), so the cursor for the next page is the response header `X-Next-Cursor`; it is absent on the last page and on an unpaged request. A cursor pointing past the end gives `[]`.
+
+The web marketplace sends no query and reads no headers, so it keeps receiving every salon; a client that wants pages (the mobile app) asks for them.
 
 ```ts
 type Salon = {
@@ -90,6 +99,12 @@ type Salon = {
 Note: the path lacks the `/api/v1` prefix used elsewhere.
 
 The backend always sends every key (`rating` is `null`, missing text is `""`), caches the list for 60 seconds, and lists a branch only when its business is approved and not suspended, the branch has a city, and there is at least one stylist and one service. `id` is a branch id: the booking calls take it as `salon_id`.
+
+### `GET /public/salons/{salon_id}` (`API_MARKETPLACE_PATH` with the id appended), no auth
+
+One listed salon, so a client showing a single salon does not download the catalogue. The response is one `Salon` object — the same shape, the same values and the same `Cache-Control: public, max-age=60` as the entry in the list.
+
+`salon_id` is the branch id from the list. `404` for an id that is not listed, whatever the reason: unknown, awaiting approval, suspended or inactive all answer the same `not_found`, so the existence of a salon that is not public is never revealed. A `salon_id` that is not a UUID is `422`.
 
 ## Customer booking
 

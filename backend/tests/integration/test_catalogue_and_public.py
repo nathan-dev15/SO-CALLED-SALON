@@ -55,6 +55,27 @@ def test_a_salon_set_up_through_the_api_is_listed(client, su, two_tenants):
     assert str(second.id) not in response.text
 
 
+def test_one_salon_is_served_on_its_own_and_an_unapproved_one_is_hidden(client, su, two_tenants):
+    """The list is loaded on the first call, which is after the second business is unapproved."""
+    first, second = two_tenants
+    made = _set_up(client, su, first)
+    withdrawn = _set_up(client, su, second)
+    su.execute("UPDATE salon.tenants SET approved_at = NULL WHERE id = %s", (second.id,))
+
+    one = client.get(f"/public/salons/{made['branch']['id']}")
+    unapproved = client.get(f"/public/salons/{withdrawn['branch']['id']}")
+    unknown = client.get(f"/public/salons/{uuid4()}")
+
+    assert one.status_code == 200, one.text
+    assert one.headers["Cache-Control"] == "public, max-age=60"
+    [listed] = [s for s in client.get("/public/salons").json() if s["id"] == one.json()["id"]]
+    assert one.json() == listed
+    # Row security hides the withdrawn business, so it answers as an id nobody ever had.
+    assert (unapproved.status_code, unknown.status_code) == (404, 404)
+    assert unapproved.json()["error"]["code"] == unknown.json()["error"]["code"] == "not_found"
+    assert withdrawn["branch"]["id"] not in unapproved.text
+
+
 def test_one_owner_cannot_reach_another_business(client, su, two_tenants):
     first, second = two_tenants
     made = _set_up(client, su, first)
