@@ -68,6 +68,18 @@ the dev API, and stores a session securely.
 | **M-C5** Customer registration, email verification and password reset | Kavya | M-C1 | All three flows complete against the real API, including resending a verification mail |
 | **M-D1** Salon discovery list | Kavya | M-A4 | Paged list with loading, empty, error and offline states; pull to refresh; search by name and city |
 | **M-F1** Test harness: component and integration test patterns, fixtures, a mock API layer | Sneha | M-B3 | A new screen can be tested without hitting the network; the pattern is documented |
+| **M-B5** First-login guided tour: the skippable step-through overlay, driven by the anchor registry built in M-B1 | Deepak | M-B1, M-C2a | It never blocks the app; **Skip is reachable on every step**; every step is read in order by a screen reader; it respects reduced motion; it survives rotation. Whether the user has seen it is stored **on the device** |
+
+**On M-B5 and what device-only storage means.** Whether the tour has been seen is kept in
+device storage for v1, so **the tour reappears on a new phone and after a reinstall**. That
+is stated plainly rather than glossed: carrying it across devices would need a per-account
+field the backend does not have, and we are not opening a new gap for a guided tour. The
+overlay reads the anchors registered by the base components; it holds no list of screens, so
+a screen that moves does not break it.
+
+The tour *content* is deliberately not in this sprint. The steps are assembled after the
+screens they describe — **M-D8** in M4 and **M-E9** in M5 — so they are not rewritten every
+time a screen moves.
 
 **Milestone 2, Friday 22 January:** a customer, an owner and a stylist each sign in on a
 phone and reach their own experience, with the wrong one unreachable.
@@ -99,6 +111,7 @@ owner's web portal.
 | **M-E3** Calendar and per-stylist calendar | Manoj | M-E1 | Day and week views; a month with no bookings shows an empty state, not a blank screen |
 | **M-E4** Opening hours and holidays | Manoj | M-E1 | Changes appear in the web portal; overlapping or invalid ranges are refused with a clear message |
 | **M-G2** Android beta build and distribution | Deepak | M-B1 | A signed APK installs on a phone that has never had a development build |
+| **M-D8** Customer tour steps | Kavya | M-B5, M-D5 | **The fewest steps that get a new customer to their first booking** — not a tour of the app. Every step points at a `customer.*` anchor that exists; a step whose control is absent is skipped, never shown blank |
 
 **Milestone 4, Friday 19 February:** the Android beta is in the Product Owner's hands.
 
@@ -112,6 +125,7 @@ owner's web portal.
 | **M-E8** Stylist availability and profile | Manoj | M-C2 | A stylist's day off blocks slots for customers |
 | **M-F2** Integration tests for both journeys | Sneha | M-D5, M-E3 | Booking hold, conflict, expiry and tenant isolation are each covered |
 | **M-G3** Closed test opens on Google Play | Team Lead | M-G1, M-G2 | Testers opted in; the 14-day clock has started (see section 5) |
+| **M-E9** Partner tour steps | Manoj | M-B5, M-E3, M-E6 | The dashboard, the calendar, and where stylists and services live. **Owners need this more than customers do** — they arrive with a salon to run, not a booking to make. Every step points at a `partner.*` anchor that exists |
 
 ### M6 — quality · Mon 8 Mar to Fri 19 Mar
 
@@ -119,6 +133,7 @@ owner's web portal.
 |---|---|---|---|
 | **M-F3** End-to-end flows on real devices | Sneha | M-F2 | The seven critical flows pass on at least two Android phones and one iPhone |
 | **M-F4** Accessibility and reduced motion | Sneha | — | Screen-reader labels on every control; contrast checked; no essential information carried by animation |
+| **M-F7** The guided tour, tested as a first-run experience | Sneha | M-D8, M-E9 | **Not a tap-through.** On a **fresh install**, with a **screen reader**, in both experiences: every step is announced in order, Skip works on every step including the first and last, reduced motion is honoured, rotating mid-tour does not strand the overlay, and a reinstall shows the tour again (which is the stated v1 behaviour, not a defect). A step whose control is missing is skipped silently |
 | **M-F5** Performance on a mid-range Android phone | Sneha | — | Lists are virtualised; the discovery screen is usable on a slow connection; no dropped frames on the booking flow |
 | **M-F6** Security review | Rahul | M-C4 | Tenant isolation, token storage, deep-link validation and logging all signed off |
 | **M-G4** Store listings, screenshots, privacy disclosures, DPDP privacy notice | Nisha + Product Owner | — | Both store forms complete; the privacy notice names what the app collects and why |

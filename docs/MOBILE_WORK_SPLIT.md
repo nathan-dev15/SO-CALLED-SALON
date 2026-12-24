@@ -11,11 +11,18 @@ This turns sprints M1 to M3 into a queue each developer can pick up without aski
 question. It adds no scope. It changes no endpoint. Where it departs from
 `docs/MOBILE_TASKS.md` it says so in section 4 and asks Arjun to accept the change.
 
-**The app's root folder is decided: a top-level `mobile/` folder with its own lockfile**, not
-inside `frontend/` (decision D2, confirmed by Arjun 24 Dec, recorded in `MOBILE_PLAN.md` and
-`docs/BRANCHING.md`). The tables below keep writing `<app>/`, which now means exactly
-`mobile/` — read the two as the same thing. The folder is still not created: **M-B1 remains
-blocked on the app name and the package identifier**, which are with the Product Owner.
+**The app's root folder is decided and built: a top-level `mobile/` folder with its own
+lockfile**, not inside `frontend/` (decision D2). The tables below keep writing `<app>/`,
+which now means exactly `mobile/` — read the two as the same thing. One deviation from the
+paths written below: under Expo SDK 58 the router root is **`src/app/`**, not `app/`, so
+every route file lives there; nothing else moved.
+
+**M-B1 is built** on `feat/mobile-M-B1-foundation`, with the identity from decision D6
+(`com.socalledsalon.app`, `SO-CALLED SALON`) and the SDK pinned by `create-expo-app@latest`:
+**Expo SDK 58.1.5, React Native 0.88.2, React 19.3.0, TypeScript 6.0.3**. Section 1 below is
+therefore no longer only a proposal — it is code Kavya and Manoj can import today, with one
+exception noted in each subsection. Device sign-off is outstanding: no phone or emulator is
+attached to the build machine.
 
 ---
 
@@ -24,7 +31,8 @@ blocked on the app name and the package identifier**, which are with the Product
 | | |
 |---|---|
 | **Fixed** | Every endpoint path, method and field shape quoted here was read in `backend/app/`. **The booking hold is 120 s and stays at 120 for v1** — it is `HOLD_SECONDS` in `booking/repository.py` and shared with the web, so it is not a mobile-side decision (Arjun, 24 Dec). The session is a Bearer token, 3600 s absolute, with no refresh route today. |
-| **Proposed** | Every TypeScript signature in section 1. They are the interface I intend to publish; M1 implements them and may correct a detail. A correction is announced to Kavya and Manoj by me, in writing, before it lands. |
+| **Implemented** | Section 1 is now code on `feat/mobile-M-B1-foundation`: the client, the error union, the session types, the key factory, the base props, `QueryView` and the tour registry. Two signatures moved while being built, and the text below reflects the built version: `useTourAnchor` returns a ref callback typed `AnchorView` (`ComponentRef<typeof View>`, which is what a `<View>` ref resolves to under the new architecture), and the session store exposes `getState()`/`subscribe()` rather than a hook of its own. |
+| **Still a proposal** | The parts of section 1 that M2 implements: the expiry prompt (1.7), the paging wrapper, and `SessionStore`'s method bodies. A correction is announced to Kavya and Manoj by me, in writing, before it lands. |
 | **Not negotiable by a developer** | No screen calls an endpoint the audit does not record as available. No screen computes availability, a price or a permission. No confirmation is shown that the API did not return. |
 
 ---
@@ -180,7 +188,7 @@ Rules inside the store, not open to a screen:
   never placed in an error message, and never passed to a component.
 - `signOut` clears SecureStore **and** calls `queryClient.clear()` in the same call, so no
   second account can ever see the first one's cache (M-C4's acceptance criterion).
-- There is **no `refresh()` method**, because there is no endpoint. See 1.6.
+- There is **no `refresh()` method**, because there is no endpoint. See 1.7.
 
 ### 1.4 Query keys — `<app>/src/lib/query/keys.ts`
 
@@ -256,6 +264,12 @@ export interface BaseProps {
   readonly testID?: string;
   readonly accessibilityLabel?: string;
   readonly style?: StyleProp<ViewStyle>;
+  /**
+   * Makes this control a possible step of the first-login guided tour. Passing it only
+   * registers an anchor: the component looks and behaves identically without one, and
+   * nothing here knows whether a tour is running. See 1.6.
+   */
+  readonly tourId?: TourId;
 }
 
 export interface ButtonProps extends BaseProps {
@@ -317,7 +331,52 @@ export function QueryView<T>(props: QueryViewProps<T>): ReactElement;
 The eight states both developer briefs demand are therefore implemented **once, by me**, and
 tested once by Sneha, rather than eight times each by two people.
 
-### 1.6 What happens if the Product Owner refuses gap B3
+### 1.6 Tour anchors — `<app>/src/lib/tour/anchors.ts`
+
+The Product Owner asked for a first-login guided tour of the menus and navigation. The
+*overlay* is M-B5 (mine, M2) and the *content* is M-D8 (Kavya, M4) and M-E9 (Manoj, M5). What
+belongs in M1 is only the convention, because retrofitting it later would mean editing every
+screen Kavya and Manoj have written by then. **Built in M-B1.**
+
+```ts
+/** The domain prefix mirrors the query-key namespaces, so ownership is visible in the id.
+ *  The suffix convention is `screen.control`, e.g. 'customer.discovery.search'. */
+export type TourDomain = 'shell' | 'customer' | 'partner' | 'stylist';
+export type TourId = `${TourDomain}.${string}`;
+
+export interface TourAnchorRect {
+  readonly x: number; readonly y: number;
+  readonly width: number; readonly height: number;
+}
+
+export interface TourAnchor {
+  readonly id: TourId;
+  /** Measured on demand, never cached, so rotation and scrolling cannot hand the overlay a
+   *  stale rectangle. Resolves null when the view has gone. */
+  measure(): Promise<TourAnchorRect | null>;
+}
+
+export function registerTourAnchor(anchor: TourAnchor): () => void;
+/** Null when that control is not on screen: the step is skipped, never blocked on. */
+export function resolveTourAnchor(id: TourId): TourAnchor | null;
+export function subscribeTourAnchors(listener: (ids: readonly TourId[]) => void): () => void;
+/** Base components call this for you when given `tourId`. */
+export function useTourAnchor(id: TourId | undefined): (view: AnchorView | null) => void;
+```
+
+What this buys, and what it costs a developer: **nothing**. Kavya and Manoj pass `tourId` to a
+base component and do no more. They never import the overlay, never check whether a tour is
+running, and their screens behave identically when there is none. The overlay holds no list
+of screens — it resolves anchors — so a screen that moves does not break the tour.
+
+Two things recorded here because they are easy to forget later. **Whether the user has seen
+the tour is stored on the device for v1, so it reappears on a new phone and after a
+reinstall**; carrying it across devices would need a per-account field the backend does not
+have, and a guided tour is not worth opening a gap for. And a tour step must never trap
+anyone: Skip is reachable on every step, and a step whose anchor is missing is skipped in
+silence.
+
+### 1.7 What happens if the Product Owner refuses gap B3
 
 B3 is "no session refresh, 3600 s absolute". **The mechanism is Rahul's decision, not the
 Product Owner's alone, because it changes the session model; the answer is expected M1 day 5**
@@ -359,10 +418,11 @@ Relative to the undecided root `<app>/`. **No folder appears twice.**
 
 | Path under `<app>/` | Owner | Contents |
 |---|---|---|
-| `app/` (Expo Router route tree) | **Deepak** | Every route file, layouts, role gating, the `(customer)`, `(partner)` and `(auth)` groups. A developer adds a screen by asking me for the route; the screen body lives in their feature folder. |
+| `src/app/` (Expo Router route tree) | **Deepak** | Every route file, layouts, role gating, the `(customer)`, `(partner)` and `(auth)` groups. A developer adds a screen by asking me for the route; the screen body lives in their feature folder. |
 | `src/lib/api/` | **Deepak** | `client.ts`, `errors.ts`, request building, timeout, cancellation |
 | `src/lib/session/` | **Deepak** | SecureStore access, `SessionStore`, expiry prompt, sign-out and cache clearing |
 | `src/lib/query/` | **Deepak** | `QueryClient` configuration, `keys.ts` (see the namespace rule in 1.4) |
+| `src/lib/tour/` | **Deepak** | Anchor convention and registry (M-B1), then the overlay (M-B5). The *steps* are not here: Kavya's live in her feature folders and Manoj's in his, so neither edits the other's content |
 | `src/lib/schemas/common.ts` | **Deepak** | Shared primitives only: error envelope, `Token`, `SessionInfo`, paging wrapper, rupee and India-time helpers |
 | `src/ui/` | **Deepak** | Theme, brand tokens, `Button`, `Field`, `Card`, `Header`, `Loader`, `Skeleton`, `EmptyState`, `ErrorState`, `QueryView` |
 | `src/features/customer/**` | **Kavya** | Discovery, salon detail, service and stylist choice, slots, hold and confirm, appointments, profile — screens, hooks, Zod schemas and unit tests |
@@ -398,7 +458,7 @@ nothing in Manoj's queue waits on Kavya.
 | # | Id | What | Endpoint | Files under `<app>/` | Waits for | Proven by |
 |---|---|---|---|---|---|---|
 | 1 | **M-B0** | Publish this contract (section 1) to Kavya, Manoj and Sneha | — | this document | Nothing | Both developers confirm in writing that they can start without further questions |
-| 2 | **M-B1** | Expo scaffold: strict TS, Expo Router, lint, test runner, folder skeleton from section 2, at the now-decided `mobile/` root | — | `package.json`, `tsconfig.json`, `app.json`, `metro.config.js`, `app/_layout.tsx` | **App name and package identifier only** — the root is decided | `npx expo start` opens in Expo Go on **a real Android phone — that is the gate**; lint and one example test pass. The iPhone criterion stays open and is signed off separately once a device exists (question 7) |
+| 2 | **M-B1** | ✅ **Done.** Expo scaffold at the `mobile/` root, strict TS, Expo Router, lint, Jest, the folder skeleton from section 2, the whole of section 1 as real code, and the tour anchor registry (1.6) | — | `mobile/` — `package.json`, `tsconfig.json`, `app.json`, `jest.config.js`, `eslint.config.js`, `src/lib/**`, `src/ui/**`, `src/app/**` | Unblocked by D6 | **Pinned by `create-expo-app@latest`, not by a document: Expo SDK 58.1.5, React Native 0.88.2, React 19.3.0, TypeScript 6.0.3.** Typecheck, lint and 26 tests pass, and the Android bundle builds. **Device sign-off is outstanding** — no phone or emulator is attached to the build machine, so "opens in Expo Go" is the Product Owner's to confirm, not mine to claim |
 | 3 | **M-B3a** | `apiRequest`, path handling, timeout, cancellation, `X-Request-ID`, Zod parse | `GET /public/salons` | `src/lib/api/client.ts`, `src/lib/schemas/common.ts` | M-B1 | A real call to the dev API returns Zod-validated salons; a test proves `/public/salons` is sent **without** an `/api/v1` prefix |
 | 4 | **M-B3b** | The error union and `messageFor` | — | `src/lib/api/errors.ts` | M-B3a | Unit tests map 401, 403, 404, 409, 422, 429-with-`Retry-After`, 500, offline, timeout, cancel and a schema mismatch to eleven distinct `kind`s |
 | 5 | **M-B2** | Theme from brand tokens; `Button`, `Field`, `Card`, `Header`, `Loader`, `Skeleton`, `EmptyState`, `ErrorState` | — | `src/ui/**` | M-B1 | Each has typed props, a render test, a 44 px tap target, and reads in light and dark |
@@ -406,7 +466,8 @@ nothing in Manoj's queue waits on Kavya.
 | 7 | **M-B4** | SecureStore token storage, `SessionStore`, `restore()` | `GET /api/v1/session` | `src/lib/session/**` | M-B3b | A token survives an app restart; a grep of the log output shows no token; SecureStore is the only write site |
 | — | *M1 ends* | | | | | |
 | 8 | **M-C2a** | Role-aware route tree and session bootstrap: `(auth)`, `(customer)`, `(partner)` groups gated on `session.role` | `GET /api/v1/session` | `app/_layout.tsx`, `app/(auth)/_layout.tsx`, `app/(customer)/_layout.tsx`, `app/(partner)/_layout.tsx` | M-B4 | A CUSTOMER token cannot reach a `(partner)` route by deep link; a TENANT_ADMIN cannot reach `(customer)`; the landing group comes from the backend's role, never from a UI choice |
-| 9 | **M-B4b** | Expiry handling per 1.6: T-5min prompt, terminal 401, `returnTo` | — | `src/lib/session/expiry.ts` | M-C2a | A clock-advanced test shows the prompt at T-5min; an injected 401 signs out and returns to the same screen after re-login |
+| 9 | **M-B4b** | Expiry handling per 1.7: T-5min prompt, terminal 401, `returnTo` | — | `src/lib/session/expiry.ts` | M-C2a | A clock-advanced test shows the prompt at T-5min; an injected 401 signs out and returns to the same screen after re-login |
+| 9b | **M-B5** | The guided-tour overlay, driven by the M-B1 anchor registry | — | `src/lib/tour/Overlay.tsx`, `src/lib/tour/useTour.ts` | M-C2a | Never blocks the app; Skip on every step; screen-reader order; reduced motion respected; survives rotation; a missing anchor skips its step. "Seen" is stored on the device, so a reinstall shows it again |
 | 10 | **M-B3c** | Paging wrapper for `limit`/`cursor` — **confirmed to follow `app/core/paging.py`**: `limit` default 50, 1 to 100, opaque base64 `cursor` | `GET /public/salons` | `src/lib/api/paging.ts` | M-A4 landing, or the fallback in section 4 | An infinite-query test walks two pages and stops on a null cursor; a test rejects a page-number style, since a second paging convention would be a defect |
 | — | *M2 ends* | | | | | |
 | 11 | **M-G2a** | Android build profile and a signed debug APK ahead of M4 | — | `eas.json`, `app.json` | M-B1 | An APK installs on a phone that never had a development build |
@@ -534,11 +595,11 @@ and answered, because the answers are the reason several rows above read as they
 | 4 | Paging shape | **Follow `app/core/paging.py`**: `limit` default 50, between 1 and 100, plus an opaque base64 `cursor`. The management lists already use it; a second paging style in one API would be a defect. M-A4 is specified that way, so `qk.salons.list` and M-B3c stand as written. |
 | 5 | The 120-second hold | **Fixed at 120 for v1.** It is `HOLD_SECONDS` in `booking/repository.py` and shared with the web, so it is not a mobile-side decision. Build the countdown and the recovery paths; if M6 real-device testing shows 120 s is too short on a phone, propose a change **with that evidence**. |
 
-### Still open, and what I am doing meanwhile
+### Answered since, and what is still open
 
 | # | Question | Where it stands |
 |---|---|---|
-| 1 | **B3, the session model** | With **Rahul**, who decides the mechanism because it changes the session model; my recommendation to lengthen the session rather than add a refresh route is forwarded, not adopted. **Answer expected M1 day 5.** My point that it is needed in M1 rather than M2 is accepted. Until it arrives the client stays agnostic exactly as **section 1.6** has it, and no screen depends on the outcome. |
+| 1 | **B3, the session model** | **Answered — decision D4: a refresh endpoint is being added**, with the token rotating on each use, a long idle window for app sessions, an absolute cap, and every session revocable. Vikram implements it as M-A1; **Rahul reviews it before it merges**. The web keeps its one-hour behaviour. For the mobile side this is the better of the two outcomes in 1.7 and it costs no screen work: the store gains `refresh()`, the client retries a single 401 once after a successful refresh, and **1.7's no-refresh behaviour stays as the backstop**, because a rotated or revoked token still ends a session mid-use. |
 | 6 | **B4, rate limiting an untrusted device** | Also with Rahul. **Assume no device identifier for now**, and leave the client able to add one request header later without touching a single screen. That is already true of `apiRequest`: headers are built inside the client, and no screen constructs one. |
 | 7 | **A physical iPhone** | Unknown; with the Product Owner. **M-B1 is re-gated: Android is the gate, iPhone sign-off follows.** I will not sign off an iPhone criterion I have not seen run, so M1 closes on the Android result and the iPhone line stays open until a device exists. |
 
