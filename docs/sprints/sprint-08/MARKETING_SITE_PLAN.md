@@ -32,12 +32,12 @@ All pages use the existing header and footer components. The footer grows into a
 
 ## 4. Home page structure and draft copy
 
-1. **Hero.** Kicker: BEAUTY. STYLE. SIMPLIFIED. Headline: "Find your salon. Book your time." (when booking is off: "Find your salon.") Sub-line: "Compare salons near you, see services and prices in rupees, and pick a time that suits you." Search box (existing). Secondary link: "I run a salon →".
+1. **Hero.** Kicker: BEAUTY. STYLE. SIMPLIFIED. Headline: "Find your salon. Book your time." (when booking is off: "Find your salon.") Sub-line: "Salons in Chennai, Coimbatore and Trichy: compare services and prices in rupees, and pick a time that suits you." Search box (existing). Secondary link: "I run a salon →".
 2. **How it works (customers), three steps.** "1 Search: by service, city or category." "2 Choose: a salon, a stylist and a time that is free." "3 Book: we hold the slot for a few minutes while you confirm, then email you the details." (Booking-off variant: the steps stop at "Choose" and say "Online booking opens soon".)
-3. **Popular services and categories** (existing category links, shown as tiles).
+3. **Cities and popular services.** Three city tiles, Chennai, Coimbatore and Trichy, each linking to the Discover page filtered by that city (`/discover?city=Chennai`), then the existing category links as tiles.
 4. **For salon owners.** Headline: "Run your salon from one place." Four points: "Your public page: services, prices and stylists." "Working hours and holidays that stop double bookings." "A calendar and a list of today's appointments, for you and for each stylist." "Your customers and your subscription in one portal." Button: "Register your salon".
 5. **Trust and clarity.** "Times are shown in India time. Prices are in rupees. You can cancel or reschedule from your account while the salon's notice period allows." (The notice period is D-018; wording checked against the rule before launch.)
-6. **FAQ (short).** Is it free for customers? Yes, no fee to search or book. How do I cancel or reschedule? From My appointments. How do I list my salon? Register; we review it and email you when it is approved. Where is my data kept and can I delete my account? Account deletion is in your profile; see the Privacy policy.
+6. **FAQ (short).** Is it free for customers? Yes, no fee to search or book. How do I cancel or reschedule? From My appointments. How do I list my salon? Register; we review it and email you when it is approved. Which cities? Chennai, Coimbatore and Trichy, with more to follow. Where is my data kept and can I delete my account? Account deletion is in your profile; see the Privacy policy.
 7. **Closing call to action.** "Ready? Find a salon" and "List your salon".
 
 Every sentence above is checked against the code before it ships. Anything not true on launch day is removed, not softened.
@@ -60,7 +60,7 @@ Every sentence above is checked against the code before it ships. Anything not t
 4. The production address (for `SITE_URL`, sitemap, share image).
 5. Logo or approval of a wordmark; brand colours stay as they are.
 6. Is customer booking on at launch? Home and "How it works" have a booking-on and a booking-off version.
-7. Launch city or "all India" wording for the hero.
+7. ~~Launch city~~ **Decided 2026-12-24: Tamil Nadu, in Chennai, Coimbatore and Trichy (Tiruchirappalli).** See section 10.
 
 ## 7. Technical approach
 
@@ -81,6 +81,7 @@ Every sentence above is checked against the code before it ships. Anything not t
 | M5 | Pricing page and plan cards from real plans | Priya, Vikram (public plans route if wanted) | decision 1 |
 | M6 | Metadata, Open Graph, sitemap, robots, favicon, structured data | Priya | decisions 4, 5 |
 | M7 | Tests: page tests, titles, axe, responsive 390/768/1024/1280, e2e for links; `app/public-links.test.tsx` extended | Priya, Divya | M1 to M6 |
+| M9 | City names: one agreed spelling for the three launch cities used by the city tiles, the search and the salon forms (section 10) | Priya, Vikram | decision in section 10 |
 | M8 | Review of every claim against the code, CSP check in a browser | Arjun, Ananya | M2 to M6 |
 
 Estimate once inputs exist: M1 to M4 and M6 about one working day for one developer; M5 half a day after prices; M7 and M8 half a day. Without the inputs only M2 and M3 (with draft copy) and M6 (without the production address) can start.
@@ -93,3 +94,14 @@ Estimate once inputs exist: M1 to M4 and M6 about one working day for one develo
 - `sitemap.xml` and `robots.txt` correct; admin and signed-in areas are not indexable.
 - The production Content-Security-Policy shows no violation on any new page.
 - Booking on and booking off both read correctly.
+
+## 10. Launch in Tamil Nadu: Chennai, Coimbatore, Trichy
+
+Decided by the Product Owner on 2026-12-24. What it changes in this plan:
+
+- **Copy:** the hero and the FAQ name the three cities; the home page has a city tile for each. "More cities soon" is only written if a next city is really planned.
+- **Search findability:** page titles and descriptions carry the city names ("Salons in Chennai, Coimbatore and Trichy | SO-CALLED SALON"). One page per city is possible later (`/discover?city=Chennai` already works, because the search matches the city text) but is not planned for launch.
+- **One real risk, city spelling.** The Discover city filter matches the text a salon owner typed in the free "city" field. "Trichy" and "Tiruchirappalli" (and "Coimbatore" and "Kovai") do not match each other, so a salon can be missing from a city search. Proposal (M9): use one canonical name per launch city, "Chennai", "Coimbatore" and "Tiruchirappalli (Trichy)" shown as "Trichy", and offer the three as a choice on the salon and branch forms instead of free text, with the filter accepting both spellings. This needs a small backend check on the city value and a form change. Product Owner to confirm the canonical names.
+- **Launch data:** the first salons in the three cities need to be created and approved before launch, otherwise Discover is empty. Super Admin setup and salon invitations are in [SUPER_ADMIN_SETUP.md](../../SUPER_ADMIN_SETUP.md). The demo catalogue must stay off (`MARKETPLACE_DEMO` unset).
+- **Language:** the product is English only. A Tamil version needs every screen and email translated and is a separate project; the plan keeps English for launch and records this as an open question for the Product Owner (recommended: after launch).
+- **Time and money:** unchanged; India time and rupees already apply everywhere.
