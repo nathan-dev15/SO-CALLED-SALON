@@ -43,9 +43,17 @@ class PublicListing:
                 self._expires = now + CACHE_SECONDS
             return self._cached
 
-    def page(self, client_ip: str | None, paging: Page) -> tuple[list[PublicSalon], str | None]:
-        """One window of the list, in its stable order, and the cursor for the next (design 7.3)."""
+    def page(
+        self, client_ip: str | None, paging: Page | None
+    ) -> tuple[list[PublicSalon], str | None]:
+        """One window of the list, in its stable order, and the cursor for the next (design 7.3).
+
+        `paging` is None for a caller that asked for none: the marketplace was built before
+        paging existed and reads no header, so it keeps receiving every listed salon.
+        """
         listed = self.salons(client_ip)
+        if paging is None:
+            return listed, None
         window = listed[paging.offset : paging.offset + paging.limit + 1]
         return window[: paging.limit], paging.next_cursor(window)
 

@@ -215,18 +215,23 @@ def test_the_route_answers_without_a_session_and_may_be_cached(app):
     assert isinstance(salon["services"][0]["price"], float)
 
 
-def test_a_caller_that_sends_no_query_gets_a_bare_array_and_no_cursor(app):
-    response = _serving(app, _made(3)).get("/public/salons")
+def test_a_caller_that_asks_for_no_paging_gets_every_salon_and_no_cursor(app):
+    """The marketplace sends no query and reads no header, so it must still get the whole list.
+
+    A default limit would have dropped the 51st salon onward from the page customers browse,
+    with no error and nothing to notice.
+    """
+    response = _serving(app, _made(51)).get("/public/salons")
 
     names = [salon["name"] for salon in response.json()]
-    assert names == ["Studio 000", "Studio 001", "Studio 002"]
+    assert names == [f"Studio {number:03d}" for number in range(51)]
     assert "X-Next-Cursor" not in response.headers
 
 
-def test_the_list_pages_fifty_at_a_time_and_names_the_next_page_in_a_header(app):
+def test_paging_starts_when_a_limit_is_given_and_names_the_next_page_in_a_header(app):
     client = _serving(app, _made(51))
 
-    first = client.get("/public/salons")
+    first = client.get("/public/salons", params={"limit": 50})
     following = client.get("/public/salons", params={"cursor": first.headers["X-Next-Cursor"]})
 
     assert [s["name"] for s in first.json()] == [f"Studio {n:03d}" for n in range(50)]
@@ -258,6 +263,15 @@ def test_a_cursor_past_the_end_is_an_empty_list_and_not_an_error(app):
     assert response.status_code == 200
     assert response.json() == []
     assert "X-Next-Cursor" not in response.headers
+
+
+def test_the_schema_declares_the_next_page_header_beside_the_salon_list(client):
+    answer = client.get("/openapi.json").json()["paths"]["/public/salons"]["get"]
+    ok = answer["responses"]["200"]
+
+    assert "X-Next-Cursor" in ok["headers"]
+    assert ok["content"]["application/json"]["schema"]["type"] == "array"
+    assert {parameter["name"] for parameter in answer["parameters"]} == {"limit", "cursor"}
 
 
 def test_one_salon_is_answered_in_the_same_shape_as_in_the_list(app):

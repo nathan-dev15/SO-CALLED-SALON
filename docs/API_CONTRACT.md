@@ -76,14 +76,16 @@ No sign-in is needed: the one-time token in the body is the proof. Source: [acco
 
 ### `GET /public/salons` (`API_MARKETPLACE_PATH`), no auth
 
-Returns an array of listed salons, one page at a time.
+Returns the listed salons as an array. **Paging is opt-in:** a request with neither parameter below returns the whole catalogue, exactly as before.
 
 | Query | Rule |
 |---|---|
-| `limit` | 1 to 100, default 50. Out of range is `422` |
+| `limit` | 1 to 100, default 50 once paging is asked for. Out of range is `422` |
 | `cursor` | The opaque value of the previous page's `X-Next-Cursor` header, at most 500 characters. Malformed is `422` |
 
-The body is the bare array (no envelope), so the cursor for the next page is the response header `X-Next-Cursor`. It is absent on the last page. A caller that sends no query gets the first 50 salons; a cursor pointing past the end gives `[]`.
+Sending either parameter turns paging on. The body is the bare array (no envelope), so the cursor for the next page is the response header `X-Next-Cursor`; it is absent on the last page and on an unpaged request. A cursor pointing past the end gives `[]`.
+
+The web marketplace sends no query and reads no headers, so it keeps receiving every salon; a client that wants pages (the mobile app) asks for them.
 
 ```ts
 type Salon = {
