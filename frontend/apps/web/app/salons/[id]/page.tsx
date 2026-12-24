@@ -5,6 +5,8 @@ import {Header,Footer,DataNotice,Unavailable} from '../../../features/marketplac
 import {bookingEnabled} from '../../../features/marketplace/flags';
 import {formatLocation} from '../../../features/marketplace/model';
 import {formatPrice} from '../../../lib/format';
+import {ShareOnWhatsApp} from '../../../features/marketing/share-on-whatsapp';
+import {siteUrl} from '../../../features/marketing/site';
 
 // An unknown salon, or no data, keeps the default title.
 export async function generateMetadata({params}:{params:Promise<{id:string}>}) {
@@ -47,6 +49,9 @@ export default async function Page({params}:{params:Promise<{id:string}>}) {
             </dd>
           </div>}
         </dl>}
+        <div className="mt-6">
+          <ShareOnWhatsApp name={salon.name} place={formatLocation(salon)} path={`/salons/${encodeURIComponent(salon.id)}`} site={siteUrl()}/>
+        </div>
       </section>
       <h2 className="my-4 text-2xl font-bold">Services and prices</h2>
       {!salon.services.length&&<p className="mb-3">No services are listed yet.</p>}
