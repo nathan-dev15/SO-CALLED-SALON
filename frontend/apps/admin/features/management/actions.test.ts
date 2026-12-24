@@ -16,7 +16,7 @@ const plan = () => {
   const form = new FormData();
   form.set('name', 'Starter');
   form.set('price', '999');
-  form.set('billing_interval', 'month');
+  form.set('billing_interval', 'monthly');
   return form;
 };
 
@@ -81,6 +81,35 @@ describe('admin management action arguments', () => {
     const init = (fetchMock.mock.calls[1] as unknown as Call)[1];
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(String(init.body))).toMatchObject({id});
+  });
+});
+
+describe('plan billing interval', () => {
+  // The API takes only "monthly" or "yearly" (backend/app/modules/billing/schemas.py); anything else is a 422.
+  const planWith = (billing_interval: string) => {
+    const form = plan();
+    form.set('billing_interval', billing_interval);
+    return form;
+  };
+
+  it.each(['monthly', 'yearly'])('sends %s to the backend', async (interval) => {
+    const fetchMock = backendWith();
+    await expect(call('SUPER_ADMIN', 'plans', undefined, planWith(interval))).resolves.toBe('Saved.');
+    const init = (fetchMock.mock.calls[1] as unknown as Call)[1];
+    expect(JSON.parse(String(init.body))).toEqual({values: {name: 'Starter', price: 999, billing_interval: interval}});
+  });
+
+  it.each(['month', 'Monthly', 'weekly', ' monthly', 'yearly '])('refuses %j before the backend', async (interval) => {
+    const fetchMock = backendWith();
+    await expect(call('SUPER_ADMIN', 'plans', undefined, planWith(interval))).resolves.toBe('Invalid choice.');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('still asks for a value when none is chosen', async () => {
+    const fetchMock = backendWith();
+    await expect(call('SUPER_ADMIN', 'plans', undefined, planWith(''))).resolves.toBe('Check all fields.');
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
 

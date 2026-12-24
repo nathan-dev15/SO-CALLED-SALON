@@ -33,6 +33,11 @@ export function subscriptionMetrics(raw: unknown): unknown {
   return {...raw, metrics};
 }
 
+/** A list of names (an appointment's services) becomes one text, as on the stylist screen. */
+function joinNames(value: unknown): unknown {
+  return Array.isArray(value) ? value.join(', ') : value;
+}
+
 export function adaptOwnerResponse(slug: string, raw: unknown): unknown {
   if (slug === 'subscriptions') return subscriptionMetrics(raw);
   if (slug === 'dashboard' && raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
@@ -45,8 +50,12 @@ export function adaptOwnerResponse(slug: string, raw: unknown): unknown {
 
   if ((slug === 'appointments' || slug === 'customers') && Array.isArray(raw)) {
     const rows = raw.map((item: Record<string, unknown>) => {
-      const {id, ...rest} = item;
-      return {id: String(id), values: rest};
+      const {id, ...values} = item;
+      // The backend sends an appointment's services as an array; a row value may only be a scalar.
+      if (slug === 'appointments' && 'services' in values) values.services = joinNames(values.services);
+      // A customer who deleted the account has no email (null). The list parser takes missing text as "", never null.
+      if (slug === 'customers' && values.email === null) values.email = '';
+      return {id: String(id), values};
     });
     return {rows};
   }

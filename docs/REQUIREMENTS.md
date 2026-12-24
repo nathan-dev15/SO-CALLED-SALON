@@ -317,7 +317,7 @@ The owner portal has **two separate calendars**.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| SUB-1 | Operator creates and edits plans (name, price, billing interval) | B, R | Partial (interval is free text) |
+| SUB-1 | Operator creates and edits plans (name, price, billing interval) | B, R | Implemented (interval is a select: monthly or yearly) |
 | SUB-2 | Owner sees the current subscription | B, R | Partial (read only) |
 | SUB-3 | Choose, change and cancel a plan | B | Missing |
 | SUB-4 | Invoices, renewals, failed payments | B | Missing |

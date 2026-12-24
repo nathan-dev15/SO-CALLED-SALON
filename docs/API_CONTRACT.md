@@ -182,7 +182,7 @@ To edit a row, `values` must include every editable field name, or the form open
 | dashboard | `dashboard` | `DASHBOARD` | read only |
 | tenants | `tenants` | `TENANTS` | create: `name`, `owner_name`, `owner_email`, `city`, `area`; update: `name`, `city`, `area`, `status` (`approved` or `pending`), `owner_email` (until the owner accepts); see [Salon onboarding](#salon-onboarding-and-invitations) |
 | users | `users` | `USERS` | read only |
-| plans | `plans` | `PLANS` | `name`, `price` (number), `billing_interval` (free text) |
+| plans | `plans` | `PLANS` | `name`, `price` (number), `billing_interval` (`monthly` or `yearly`: a select, default `monthly`) |
 | subscriptions | `subscriptions` | `SUBSCRIPTIONS` | assign only: `tenant_id`, `plan_id` (UUIDs), `POST`; see [Sprint 6 endpoints](#sprint-6-endpoints) |
 | categories | `categories` | `CATEGORIES` | `name`, `description`; **not implemented**: the screen is released but the backend has no route |
 | audit | `audit` | `AUDIT` | read only |
