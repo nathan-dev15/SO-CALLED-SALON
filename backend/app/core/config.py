@@ -42,6 +42,11 @@ class Settings:
     mfa_encryption_key: str | None = field(default=None, repr=False)
     rate_limit_hmac_key: str | None = field(default=None, repr=False)
     admin_idle_seconds: int = DEFAULT_ADMIN_IDLE_SECONDS
+    # Uploads: the private S3 bucket. Credentials are never settings — boto3 reads
+    # them from the environment or the instance role. Absent bucket => uploads off.
+    uploads_bucket: str | None = None
+    uploads_region: str | None = None
+    uploads_endpoint_url: str | None = None  # non-empty only for a local S3 stand-in
 
     @property
     def is_production(self) -> bool:
@@ -77,5 +82,8 @@ class Settings:
             environment=environment,
             log_level=log_level,
             admin_idle_seconds=int(idle),
+            uploads_bucket=read("UPLOADS_S3_BUCKET"),
+            uploads_region=read("UPLOADS_S3_REGION"),
+            uploads_endpoint_url=read("UPLOADS_S3_ENDPOINT_URL"),
             **{name.lower(): read(name) for name in REQUIRED_IN_PRODUCTION},
         )

@@ -1,0 +1,117 @@
+"""The one place that talks to S3 for uploads. No validation, no database.
+
+The bucket is private (Block Public Access on). A browser uploads straight to a
+temporary key with a presigned POST whose policy pins the content type and caps
+the size; the server then reads those bytes once, and — after the content check
+elsewhere — writes the same bytes to the final key and deletes the temporary
+one. Downloads are short-lived presigned GET URLs; a URL is never stored.
+
+Credentials are never passed in here: boto3 resolves them from the environment
+or the instance role. Only the bucket, region and (for a local stand-in) the
+endpoint come from settings.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import boto3
+from botocore.config import Config
+
+from app.core.config import Settings
+
+TEMP_PREFIX = "tmp"
+FINAL_PREFIX = "SCPRO"
+UPLOAD_URL_TTL_SECONDS = 5 * 60
+DOWNLOAD_URL_TTL_SECONDS = 60 * 60
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+def temp_key(user_id, upload_id) -> str:
+    """Where the browser uploads before the content is checked."""
+    return f"{TEMP_PREFIX}/{user_id}/{upload_id}"
+
+
+def final_key(user_id, upload_id, extension: str) -> str:
+    """Where the checked bytes are kept."""
+    return f"{FINAL_PREFIX}/{user_id}/images/{upload_id}.{extension}"
+
+
+def _safe_filename(name: str) -> str:
+    # The name goes into a Content-Disposition header; keep it to a single safe line.
+    cleaned = "".join(c for c in name if c.isprintable() and c not in '"\\\r\n').strip()
+    return cleaned[:200] or "download"
+
+
+@dataclass(frozen=True)
+class PresignedUpload:
+    """A one-shot presigned POST the browser submits the file to."""
+
+    url: str
+    fields: dict[str, str]
+    key: str
+
+
+class Storage:
+    """A thin wrapper over an S3 client, scoped to one bucket."""
+
+    def __init__(self, bucket: str, client) -> None:
+        self._bucket = bucket
+        self._client = client
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Storage | None:
+        """Return a Storage, or None when no bucket is configured (uploads disabled)."""
+        if not settings.uploads_bucket:
+            return None
+        client = boto3.client(
+            "s3",
+            region_name=settings.uploads_region,
+            endpoint_url=settings.uploads_endpoint_url or None,
+            config=Config(signature_version="s3v4"),
+        )
+        return cls(settings.uploads_bucket, client)
+
+    def presign_upload(self, *, key: str, content_type: str) -> PresignedUpload:
+        """A presigned POST pinned to one key, type and a 1..5 MiB size range."""
+        result = self._client.generate_presigned_post(
+            Bucket=self._bucket,
+            Key=key,
+            Fields={"Content-Type": content_type},
+            Conditions=[
+                {"Content-Type": content_type},
+                ["content-length-range", 1, MAX_UPLOAD_BYTES],
+            ],
+            ExpiresIn=UPLOAD_URL_TTL_SECONDS,
+        )
+        return PresignedUpload(url=result["url"], fields=result["fields"], key=key)
+
+    def presign_download(self, *, key: str, filename: str) -> str:
+        """A short-lived GET URL that downloads under the original file name."""
+        return self._client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": self._bucket,
+                "Key": key,
+                "ResponseContentDisposition": f'attachment; filename="{_safe_filename(filename)}"',
+            },
+            ExpiresIn=DOWNLOAD_URL_TTL_SECONDS,
+        )
+
+    def read_bytes(self, key: str, *, limit: int = MAX_UPLOAD_BYTES) -> bytes:
+        """Read an object, refusing anything larger than `limit` bytes."""
+        body = self._client.get_object(Bucket=self._bucket, Key=key)["Body"]
+        try:
+            data = body.read(limit + 1)
+        finally:
+            body.close()
+        if len(data) > limit:
+            raise ValueError("object is larger than the allowed size")
+        return data
+
+    def put_bytes(self, key: str, data: bytes, *, content_type: str) -> None:
+        """Write the checked bytes to the final, private key."""
+        self._client.put_object(Bucket=self._bucket, Key=key, Body=data, ContentType=content_type)
+
+    def delete(self, key: str) -> None:
+        self._client.delete_object(Bucket=self._bucket, Key=key)
