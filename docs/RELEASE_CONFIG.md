@@ -17,7 +17,7 @@ Hosting (Q11) and the email provider (Q10) are still TBD in [BACKEND_API_DESIGN.
 
 | Component | Start command, run in the folder shown | Reads its settings from | Notes |
 |---|---|---|---|
-| API | `uvicorn app.main:create_app --factory --host <address> --port <port>` in `backend/` | Real environment variables only. It never reads `backend/.env` | Python 3.13 and `backend/requirements.txt`. The form `app.main:app` in `CLOUD_SETUP.md` and `setup.sh` is wrong. The bind address and TLS in front of it are UNVERIFIED (Q11) |
+| API | `uvicorn app.main:create_app --factory --host <address> --port <port> --proxy-headers --forwarded-allow-ips "$FORWARDED_ALLOW_IPS"` in `backend/` | Real environment variables only. It never reads `backend/.env` | Python 3.13 and `backend/requirements.txt`. The form `app.main:app` in `CLOUD_SETUP.md` and `setup.sh` is wrong. `--proxy-headers --forwarded-allow-ips` are required behind a gateway (section 3.7); the `backend/Dockerfile` already passes them. The bind address and TLS in front of it are UNVERIFIED (Q11) |
 | Email worker | `python -m app.jobs.email_worker` in `backend/` | Real environment, plus `backend/.env` if that file exists (the real environment wins) | Long-running. See [EMAIL_GO_LIVE.md](EMAIL_GO_LIVE.md) |
 | Cleanup worker | `python -m app.jobs.cleanup_worker` in `backend/` | Same as the email worker | Long-running. Required once `BOOKING_ENABLED=true` (section 3.3) |
 | Database setup, first time only | `python -m app.db.bootstrap` in `backend/` | Same as the email worker | Needs the database administrator login |
@@ -50,6 +50,7 @@ From `backend/app/core/config.py` and `backend/app/api/services.py`.
 | `MFA_ENCRYPTION_KEY` | Yes in production | None | **Yes** | Start refused. A value that is not 32 bytes in base64url also stops the start. **Back it up (section 5)** |
 | `RATE_LIMIT_HMAC_KEY` | Yes in production | None | **Yes** | Start refused. Fewer than 32 characters stops the start. Changing it later resets every rate-limit counter |
 | `ADMIN_IDLE_SECONDS` | No | 900 | No | Super Admin idle timeout. A whole number from 1 to 3600, otherwise the start is refused |
+| `FORWARDED_ALLOW_IPS` | Yes behind a gateway | Loopback only (`127.0.0.1,::1`) when unset/empty | No | Read by **uvicorn**, not by the app (so not in `config.py`). With `--proxy-headers` it is the comma-separated list of peer addresses whose `X-Forwarded-For` is trusted, which is how the per-IP rate limits see the real client instead of the gateway. Set it to the **gateway's address/CIDR only, never `*`**. Unset/empty leaves it at loopback, so development and tests are unaffected. See section 3.7 |
 
 The API needs no mail settings.
 
@@ -162,6 +163,8 @@ Several limits count per visitor address (sign-in, forgot password, password res
 
 Set it to the header your hosting proxy fills in, and make sure a browser cannot set that header itself: a visitor who can choose their own address can dodge every per-IP limit. Ask a developer to confirm after release that audit events carry visitors' own addresses (an audit event's `source_ip` is the trusted visitor address when the header works and the web server's address when it does not). UNVERIFIED for the chosen host.
 
+Note (changed in the B4 hardening): the API no longer *skips* the per-IP limits for a caller without a BFF key. A keyless caller is now metered on the peer address (section 3.7), with loosened numbers suited to shared NAT. So a web deployment that forgets its key or `CLIENT_IP_HEADER` no longer disables these limits — instead its visitors share one coarse bucket keyed on the web server's own address. Set both correctly regardless.
+
 ### 3.3 `BOOKING_ENABLED`
 
 It is a web-app switch only. The API has no such switch, and the booking server actions of the web app are not individually checked against it (UNVERIFIED how they are refused). Treat `false` as "customer screens hidden", not as a hard block. Turn it on only when all of these are true:
@@ -172,6 +175,15 @@ It is a web-app switch only. The API has no such switch, and the booking server 
 4. The two known defects in the booking mails are accepted or fixed (EMAIL_GO_LIVE section 2.3: a dead link, and a UTC time).
 
 To switch off again: set it to `false` or remove it, and restart the web app.
+
+### 3.7 The gateway and `FORWARDED_ALLOW_IPS` (API)
+
+The API is internet-facing behind a gateway. The per-IP rate limits (sign-in, forgot, reset, invitation accept, the public list, customer registration/verify/resend, and failed-authentication) read `request.client.host`. Without `--proxy-headers`, that is the **gateway's** address, so every client collapses into one bucket; with `--proxy-headers` and `--forwarded-allow-ips` set to the gateway, it becomes the real client address the gateway forwarded.
+
+- The `backend/Dockerfile` runs uvicorn with `--proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}"`. Any other runner (the cloud start command) must pass the same two flags.
+- Set `FORWARDED_ALLOW_IPS` to the **gateway's address/CIDR only**. **Never `*`**, and never an address the public can connect from directly: trusting a forwarded header from an arbitrary peer lets anyone forge a client address and defeat every per-IP limit at once.
+- **Confirmed deployment constraint (Product Owner, 2026-12-25): the gateway is the only network path to the backend — port 8000 is not otherwise reachable.** Trusting the forwarded client IP is only safe while this holds. If the backend is ever exposed to any peer other than the gateway, `FORWARDED_ALLOW_IPS` must be narrowed to match, or forwarded headers stop being trustworthy.
+- Unset/empty keeps uvicorn's loopback default, which trusts no forwarded address — correct for local development and tests, where there is no gateway.
 
 ## 4. Development defaults that are unsafe in production
 
