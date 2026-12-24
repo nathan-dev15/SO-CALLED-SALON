@@ -75,9 +75,9 @@ export function HowSalonsJoin() {
         <p className={`${eyebrow} text-[#63752b]`}>HOW IT WORKS</p>
         <h2 className={sectionTitle}>Four steps from invitation to listed</h2>
       </div>
-      <ol className="m-0 flex list-none flex-wrap gap-8 p-0 perspective-[1200px]">
+      <ol className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-8 p-0 perspective-[1200px]">
         {joinSteps.map((step, i) => (
-          <li key={step.title} className="home-slab home-slab-sage flex min-h-[210px] min-w-0 flex-[1_1_240px] flex-col gap-2 rounded-[26px] bg-[#e9eccf] p-7">
+          <li key={step.title} className="home-slab home-slab-sage flex min-h-[210px] min-w-0 flex-col gap-2 rounded-[26px] bg-[#e9eccf] p-7">
             <span className="text-5xl font-bold leading-none text-[#4b5f1a]" aria-hidden="true">{i + 1}</span>
             <h3 className="mt-2 text-[22px] font-bold">{step.title}</h3>
             <p className="text-[17px] leading-normal text-[#20231f]">{step.text}</p>

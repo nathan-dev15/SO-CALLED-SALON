@@ -32,24 +32,24 @@ function StepIcon({children}: {children: ReactNode}) {
 /** Three cards in depth: choose a time, the two-minute hold, the confirmation. Decorative, so one label for all. */
 function BookingScene() {
   return (
-    <div role="img" aria-label="Illustration: choose a time, we hold it for you, then you get a confirmation" className="relative aspect-[1/1.04] w-full max-w-[480px] perspective-[1400px]">
+    <div role="img" aria-label="Illustration: choose a time, we hold it for you, then you get a confirmation" className="relative aspect-[1/1.05] w-full max-w-[480px] perspective-[1400px] max-[470px]:aspect-[1/1.6]">
       <div aria-hidden="true" className="home-floor absolute bottom-[3%] left-[12%] right-[2%] h-[9%] rounded-[50%]" />
       <div className="home-drift absolute inset-0 transform-3d rotate-x-[8deg] rotate-y-[-18deg]">
-        <div className="absolute left-[26%] top-[2%] w-[70%] translate-z-[-80px] rounded-[22px] border border-black/10 bg-[#e9eccf] p-5 shadow-[0_30px_50px_-24px_rgba(32,35,31,0.4)]">
+        <div className="absolute left-[26%] top-[1%] w-[70%] translate-z-[-80px] rounded-[22px] border border-black/10 bg-[#e9eccf] p-5 shadow-[0_30px_50px_-24px_rgba(32,35,31,0.4)]">
           <p className="text-xs font-semibold tracking-[0.14em] text-[#4b4e46]">1 · CHOOSE A TIME</p>
           <p className="mt-1.5 text-2xl font-bold">Mon 28 Dec</p>
           <div className="mt-3.5 flex flex-wrap gap-2">
             <span className="rounded-full bg-white px-3 py-2 text-sm font-medium">10:00 AM</span>
             <span className="rounded-full bg-[#20231f] px-3 py-2 text-sm font-semibold text-[#d9f76e]">10:30 AM</span>
-            <span className="rounded-full bg-white px-3 py-2 text-sm font-medium">11:00 AM</span>
+            <span className="rounded-full bg-white px-3 py-2 text-sm font-medium max-[470px]:hidden">11:00 AM</span>
           </div>
         </div>
-        <div className="absolute left-[6%] top-[27%] w-[70%] rounded-[22px] bg-[#20231f] p-5 text-[#faf9f2] shadow-[0_30px_50px_-24px_rgba(32,35,31,0.55)]">
+        <div className="absolute left-[6%] top-[31%] w-[70%] rounded-[22px] bg-[#20231f] p-5 text-[#faf9f2] shadow-[0_30px_50px_-24px_rgba(32,35,31,0.55)]">
           <p className="text-xs font-semibold tracking-[0.14em] text-[#d9f76e]">2 · WE HOLD IT FOR YOU</p>
           <p className="mt-2.5 text-5xl font-bold leading-none text-[#d9f76e]">01:58</p>
           <p className="mt-2 text-sm text-[#c9cbbf]">Confirm before the timer ends.</p>
         </div>
-        <div className="absolute left-[24%] top-[56%] w-[72%] translate-z-[90px] rounded-[22px] border border-black/10 bg-white p-5 shadow-[0_36px_56px_-24px_rgba(32,35,31,0.5)]">
+        <div className="absolute left-[24%] top-[62%] w-[72%] translate-z-[90px] rounded-[22px] border border-black/10 bg-white p-5 shadow-[0_36px_56px_-24px_rgba(32,35,31,0.5)]">
           <div className="flex items-center gap-3">
             <span className="flex size-10 flex-none items-center justify-center rounded-full bg-[#d9f76e]">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -150,7 +150,7 @@ export function SalonsStrip({salons}: {salons: Salon[]}) {
   );
 }
 
-const stepCard = 'home-tilt min-w-0 flex-[1_1_280px] rounded-3xl border border-black/10 bg-[#faf9f2] p-7';
+const stepCard = 'home-tilt min-w-0 rounded-3xl border border-black/10 bg-[#faf9f2] p-7';
 
 export function HowItWorks({booking}: {booking: boolean}) {
   return (
@@ -160,7 +160,7 @@ export function HowItWorks({booking}: {booking: boolean}) {
           <p className={`${eyebrow} text-[#63752b]`}>HOW IT WORKS</p>
           <h2 className={sectionTitle}>{booking ? 'Three steps from search to chair' : 'Find the right salon'}</h2>
         </div>
-        <div className="flex flex-wrap gap-8 perspective-[1200px]">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-8 perspective-[1200px]">
           <div className={stepCard}>
             <StepIcon><circle cx="11" cy="11" r="6.5" /><path d="M16 16l5 5" /></StepIcon>
             <h3 className="mt-4 text-[26px] font-bold">1 · Search</h3>
@@ -198,9 +198,9 @@ export function Cities() {
         <p className={`${eyebrow} text-[#63752b]`}>WHERE WE ARE</p>
         <h2 className={sectionTitle}>Salons in three cities of Tamil Nadu</h2>
       </div>
-      <div className="flex flex-wrap gap-9 perspective-[1100px]">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-9 perspective-[1100px]">
         {cities.map((city) => (
-          <Link key={city.name} href={`/discover?city=${city.name}`} className={`home-slab flex min-h-[230px] min-w-0 flex-[1_1_300px] flex-col justify-between rounded-[26px] p-7 ${city.slab}`}>
+          <Link key={city.name} href={`/discover?city=${city.name}`} className={`home-slab flex min-h-[230px] min-w-0 flex-col justify-between rounded-[26px] p-7 ${city.slab}`}>
             <span className={`text-sm font-semibold tracking-[0.16em] ${city.label}`}>CITY {city.n}</span>
             <span className="text-[42px] font-bold tracking-tight">{city.name}</span>
             <span className={`font-bold ${city.go}`}>Browse {city.name} salons →</span>
