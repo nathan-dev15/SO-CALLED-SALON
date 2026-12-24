@@ -19,6 +19,6 @@ def salons(
     services = get_services(request)
     if services is None or services.listing is None:
         raise AppError(503)
-    listed = services.listing.salons(caller.client_ip)
+    listed = services.listing.salons(caller)
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
     return listed

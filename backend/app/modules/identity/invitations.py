@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.caller import Caller
 from app.core.errors import AppError
-from app.core.rate_limit import ACCEPT_IP, RateLimiter
+from app.core.rate_limit import ACCEPT_IP, ACCEPT_IP_KEYLESS, RateLimiter
 from app.core.security import hash_password, hash_token
 from app.db.audit import record_event
 from app.db.identity import is_platform_admin
@@ -74,8 +74,10 @@ class InvitationAcceptance:
         """Activate the membership, set the password, verify the email and end every
         session, all or nothing. A refused link stays unused.
         """
-        if caller.client_ip:
-            self._limiter.count([(ACCEPT_IP, caller.client_ip)])
+        if caller.limit_ip:
+            self._limiter.count(
+                [(ACCEPT_IP if caller.trusted else ACCEPT_IP_KEYLESS, caller.limit_ip)]
+            )
         try:
             password_hash = hash_password(password)  # outside the transaction: Argon2 is slow
         except UnicodeEncodeError:

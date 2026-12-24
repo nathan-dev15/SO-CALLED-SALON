@@ -6,7 +6,14 @@ token value passes through here on the way out.
 
 from app.core.caller import Caller
 from app.core.errors import AppError
-from app.core.rate_limit import FORGOT_EMAIL, FORGOT_IP, RESET_IP, RateLimiter
+from app.core.rate_limit import (
+    FORGOT_EMAIL,
+    FORGOT_IP,
+    FORGOT_IP_KEYLESS,
+    RESET_IP,
+    RESET_IP_KEYLESS,
+    RateLimiter,
+)
 from app.core.security import hash_password, hash_token
 from app.db.audit import record_event
 from app.db.identity import is_platform_admin
@@ -35,7 +42,9 @@ class PasswordReset:
         Nothing is queued for an unknown, invited, disabled, anonymised or Super Admin
         account, and nothing tells the caller which of these it was.
         """
-        checks = [(FORGOT_IP, caller.client_ip)] if caller.client_ip else []
+        checks = []
+        if caller.limit_ip:  # keyless callers are now metered too, on the peer address
+            checks.append((FORGOT_IP if caller.trusted else FORGOT_IP_KEYLESS, caller.limit_ip))
         self._limiter.count([*checks, (FORGOT_EMAIL, email)])
 
         with self._database.transaction(DbRole.AUTH) as session:
@@ -58,8 +67,10 @@ class PasswordReset:
 
     def reset(self, token: str, password: str, caller: Caller) -> None:
         """Set the password, verify the email and end every session, all or nothing."""
-        if caller.client_ip:
-            self._limiter.count([(RESET_IP, caller.client_ip)])
+        if caller.limit_ip:
+            self._limiter.count(
+                [(RESET_IP if caller.trusted else RESET_IP_KEYLESS, caller.limit_ip)]
+            )
         try:
             password_hash = hash_password(password)  # outside the transaction: Argon2 is slow
         except UnicodeEncodeError:

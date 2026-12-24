@@ -15,7 +15,7 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from app.api.services import get_caller, get_identity, get_services
 from app.core.errors import AppError
 from app.core.permissions import ROLE_PERMISSIONS, Role
-from app.core.rate_limit import ACCOUNT_READS, ACCOUNT_WRITES
+from app.core.rate_limit import ACCOUNT_READS, ACCOUNT_WRITES, AUTH_FAILED_IP
 from app.modules.identity.principal import Principal
 
 _MAX_TOKEN_LENGTH = 512
@@ -35,7 +35,17 @@ def current_principal(request: Request) -> Principal:
     services = get_services(request)
     if token is None or services is None:
         raise AppError(401, headers={"WWW-Authenticate": "Bearer"})
-    principal = get_identity(request).authenticate(token, get_caller(request))
+    caller = get_caller(request)
+    try:
+        principal = get_identity(request).authenticate(token, caller)
+    except AppError as error:
+        # A guessed token still costs a hash and a database round-trip; today each failure is
+        # counted against nothing (MOBILE_SESSION_REVIEW.md G11). Meter failed attempts from a
+        # keyless peer so an untrusted device cannot hammer the token lookup for free. The web
+        # and admin BFFs are trusted and are not metered here.
+        if error.status_code == 401 and not caller.trusted and caller.limit_ip:
+            services.limiter.count([(AUTH_FAILED_IP, caller.limit_ip)])
+        raise
     limit = ACCOUNT_READS if request.method in ("GET", "HEAD") else ACCOUNT_WRITES
     services.limiter.count([(limit, str(principal.user_id))])
     return principal

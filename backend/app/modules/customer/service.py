@@ -24,9 +24,12 @@ from app.core.rate_limit import (
     REGISTRATION_ALL,
     REGISTRATION_EMAIL,
     REGISTRATION_IP,
+    REGISTRATION_IP_KEYLESS,
     RESEND_EMAIL,
     RESEND_IP,
+    RESEND_IP_KEYLESS,
     VERIFY_IP,
+    VERIFY_IP_KEYLESS,
     RateLimiter,
 )
 from app.core.security import hash_password, hash_token
@@ -65,9 +68,10 @@ class CustomerService:
         Rate-limited by IP, by email and overall. Always succeeds (never reveals account
         existence).
         """
-        ip = caller.source_ip or "unknown"
+        ip = caller.limit_ip or "unknown"
+        registration_ip = REGISTRATION_IP if caller.trusted else REGISTRATION_IP_KEYLESS
         self._limiter.count(
-            [(REGISTRATION_IP, ip), (REGISTRATION_EMAIL, email), (REGISTRATION_ALL, GLOBAL_KEY)]
+            [(registration_ip, ip), (REGISTRATION_EMAIL, email), (REGISTRATION_ALL, GLOBAL_KEY)]
         )
 
         password_hash = hash_password(password)
@@ -105,8 +109,8 @@ class CustomerService:
         Raises 422 when the token is unknown, already used or expired.
         Rate-limited by IP to prevent brute-force scanning.
         """
-        ip = caller.source_ip or "unknown"
-        self._limiter.count([(VERIFY_IP, ip)])
+        ip = caller.limit_ip or "unknown"
+        self._limiter.count([(VERIFY_IP if caller.trusted else VERIFY_IP_KEYLESS, ip)])
 
         token_hash = hash_token(token)
 
@@ -122,10 +126,12 @@ class CustomerService:
         """Re-queue a verification email for an unverified account.
 
         Always returns without error; unknown or already-verified emails are silently ignored.
-        Rate-limited by email (3/hr) and IP (10/hr).
+        Rate-limited by email (3/hr) and per IP (10/hr for the web, 60/hr keyless).
         """
-        ip = caller.source_ip or "unknown"
-        self._limiter.count([(RESEND_EMAIL, email), (RESEND_IP, ip)])
+        ip = caller.limit_ip or "unknown"
+        self._limiter.count(
+            [(RESEND_EMAIL, email), (RESEND_IP if caller.trusted else RESEND_IP_KEYLESS, ip)]
+        )
 
         def work(session: Session) -> None:
             advisory_lock_text(session, "register", email)

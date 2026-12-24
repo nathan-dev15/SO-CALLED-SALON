@@ -18,6 +18,7 @@ from app.core.rate_limit import (
     LOGIN_ACCOUNT,
     LOGIN_ACCOUNT_AND_IP,
     LOGIN_IP,
+    LOGIN_IP_KEYLESS,
     RateLimiter,
 )
 from app.core.secretbox import SecretBox
@@ -84,9 +85,11 @@ class IdentityService:
         admin = self._admin_access(caller) if is_admin else None
 
         checks = []
-        if caller.client_ip:  # without a trusted address all callers would share one counter
-            checks.append((LOGIN_ACCOUNT_AND_IP, f"{email}\0{caller.client_ip}"))
-            checks.append((LOGIN_IP, caller.client_ip))
+        limit_ip = caller.limit_ip  # the vouched client, or the peer for a keyless caller
+        if limit_ip:  # behind the gateway every caller has a peer, so this no longer skips
+            login_ip = LOGIN_IP if caller.trusted else LOGIN_IP_KEYLESS
+            checks.append((LOGIN_ACCOUNT_AND_IP, f"{email}\0{limit_ip}"))
+            checks.append((login_ip, limit_ip))
         checks.append((ADMIN_LOGIN_ACCOUNT if is_admin else LOGIN_ACCOUNT, email))
         attempt = self._limiter.count(checks)  # before the password is checked
 

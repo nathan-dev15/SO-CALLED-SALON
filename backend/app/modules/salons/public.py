@@ -9,7 +9,8 @@ import threading
 from collections import defaultdict
 from collections.abc import Callable
 
-from app.core.rate_limit import PUBLIC_IP, RateLimiter
+from app.core.caller import Caller
+from app.core.rate_limit import PUBLIC_IP, PUBLIC_IP_KEYLESS, RateLimiter
 from app.db.roles import DbRole
 from app.db.session import Database
 from app.modules.salons import public_repository as repository
@@ -29,9 +30,10 @@ class PublicListing:
         self._cached: list[PublicSalon] = []
         self._expires = float("-inf")
 
-    def salons(self, client_ip: str | None) -> list[PublicSalon]:
-        if client_ip:
-            self._limiter.count([(PUBLIC_IP, client_ip)])
+    def salons(self, caller: Caller) -> list[PublicSalon]:
+        if caller.limit_ip:  # keyless callers are metered on the peer, not skipped
+            limit = PUBLIC_IP if caller.trusted else PUBLIC_IP_KEYLESS
+            self._limiter.count([(limit, caller.limit_ip)])
         with self._lock:
             now = self._clock()
             if now >= self._expires:
