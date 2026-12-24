@@ -1,6 +1,9 @@
-"""`GET /public/salons` and `/public/salons/{salon_id}`.
+"""`GET /public/salons` and `/public/salons/{salon_id}`: no `/api/v1` prefix (design 3, contract).
 
-Neither has the `/api/v1` prefix (design 3, contract).
+The list pages with the management convention (`limit`, opaque `cursor`; design 7.3), but its
+body stays the bare `Salon[]` the marketplace validates, so the next page's cursor travels in
+the `X-Next-Cursor` header instead of an envelope. A caller that sends no query gets the first
+50 salons, as before.
 """
 
 from uuid import UUID
@@ -11,10 +14,13 @@ from app.api.access import public
 from app.api.services import get_caller, get_listing
 from app.core.caller import Caller
 from app.core.errors import AppError
+from app.core.paging import Page, page
 from app.modules.salons.public import CACHE_SECONDS, PublicListing
 from app.modules.salons.public_schemas import PublicSalon
 
 router = APIRouter(prefix="/public")
+
+NEXT_CURSOR_HEADER = "X-Next-Cursor"
 
 
 def _cacheable(response: Response) -> None:
@@ -26,10 +32,13 @@ def _cacheable(response: Response) -> None:
 def salons(
     response: Response,
     caller: Caller = Depends(get_caller),
+    paging: Page = Depends(page),
     listing: PublicListing = Depends(get_listing),
 ) -> list[PublicSalon]:
-    listed = listing.salons(caller.client_ip)
+    listed, next_cursor = listing.page(caller.client_ip, paging)
     _cacheable(response)
+    if next_cursor:
+        response.headers[NEXT_CURSOR_HEADER] = next_cursor
     return listed
 
 

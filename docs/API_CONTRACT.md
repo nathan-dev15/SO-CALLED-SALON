@@ -76,7 +76,14 @@ No sign-in is needed: the one-time token in the body is the proof. Source: [acco
 
 ### `GET /public/salons` (`API_MARKETPLACE_PATH`), no auth
 
-Returns the whole catalogue as an array. No query parameters or pagination.
+Returns an array of listed salons, one page at a time.
+
+| Query | Rule |
+|---|---|
+| `limit` | 1 to 100, default 50. Out of range is `422` |
+| `cursor` | The opaque value of the previous page's `X-Next-Cursor` header, at most 500 characters. Malformed is `422` |
+
+The body is the bare array (no envelope), so the cursor for the next page is the response header `X-Next-Cursor`. It is absent on the last page. A caller that sends no query gets the first 50 salons; a cursor pointing past the end gives `[]`.
 
 ```ts
 type Salon = {

@@ -1,9 +1,10 @@
 """`GET /public/salons` and `/public/salons/{salon_id}`.
 
-Listing rules, response shape, cache, the 404 that hides an unlisted salon, the rate limit and
-the selected columns.
+Listing rules, response shape, cache, paging, the 404 that hides an unlisted salon, the rate
+limit and the selected columns.
 """
 
+import base64
 from contextlib import contextmanager
 from decimal import Decimal
 from types import SimpleNamespace as Row
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 
 from app.api.services import Services
+from app.core.paging import Page
 from app.db.roles import DbRole
 from app.modules.salons import public, public_repository
 from app.modules.salons.public import PublicListing, assemble
@@ -158,7 +160,7 @@ def test_the_limit_is_per_trusted_client_ip_and_skipped_without_one():
 def test_a_call_for_one_salon_counts_against_the_same_limit_as_the_list():
     limiter = _Limiter()
     listing = PublicListing(_Database(), limiter, lambda: 0.0)
-    listing.salons("203.0.113.7")
+    listing.page("203.0.113.7", Page())
     listing.salon("203.0.113.7", str(uuid4()))
     assert limiter.counted == [("public.ip", "203.0.113.7")] * 2
 
@@ -211,6 +213,51 @@ def test_the_route_answers_without_a_session_and_may_be_cached(app):
     [salon] = response.json()
     assert "rating" in salon and salon["rating"] is None
     assert isinstance(salon["services"][0]["price"], float)
+
+
+def test_a_caller_that_sends_no_query_gets_a_bare_array_and_no_cursor(app):
+    response = _serving(app, _made(3)).get("/public/salons")
+
+    names = [salon["name"] for salon in response.json()]
+    assert names == ["Studio 000", "Studio 001", "Studio 002"]
+    assert "X-Next-Cursor" not in response.headers
+
+
+def test_the_list_pages_fifty_at_a_time_and_names_the_next_page_in_a_header(app):
+    client = _serving(app, _made(51))
+
+    first = client.get("/public/salons")
+    following = client.get("/public/salons", params={"cursor": first.headers["X-Next-Cursor"]})
+
+    assert [s["name"] for s in first.json()] == [f"Studio {n:03d}" for n in range(50)]
+    assert [s["name"] for s in following.json()] == ["Studio 050"]
+    assert "X-Next-Cursor" not in following.headers
+    assert following.headers["Cache-Control"] == "public, max-age=60"
+
+
+@pytest.mark.parametrize(("limit", "returned", "more"), [(1, 1, True), (100, 51, False)])
+def test_the_limit_bounds_are_accepted(app, limit, returned, more):
+    response = _serving(app, _made(51)).get("/public/salons", params={"limit": limit})
+
+    assert len(response.json()) == returned
+    assert ("X-Next-Cursor" in response.headers) is more
+
+
+@pytest.mark.parametrize(
+    "query", [{"limit": 0}, {"limit": 101}, {"cursor": "%%"}, {"cursor": "x" * 501}]
+)
+def test_a_limit_out_of_range_or_a_malformed_cursor_is_refused(app, query):
+    assert _serving(app, _made(3)).get("/public/salons", params=query).status_code == 422
+
+
+def test_a_cursor_past_the_end_is_an_empty_list_and_not_an_error(app):
+    stale = base64.urlsafe_b64encode(b"999").decode()
+
+    response = _serving(app, _made(3)).get("/public/salons", params={"cursor": stale})
+
+    assert response.status_code == 200
+    assert response.json() == []
+    assert "X-Next-Cursor" not in response.headers
 
 
 def test_one_salon_is_answered_in_the_same_shape_as_in_the_list(app):

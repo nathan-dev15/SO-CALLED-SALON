@@ -4,14 +4,15 @@ A branch is listed when it has a city, at least one stylist and at least one ser
 active category, and its business is approved and not suspended. An approval or suspension
 therefore shows within the cache time.
 
-`salon` serves one entry of that list, from the same cache, so a caller that wants one salon
-does not download the whole catalogue.
+`page` serves one window of that list and `salon` one entry of it, both from the same cache and
+the same ordering, so a caller that wants one salon does not download the whole catalogue.
 """
 
 import threading
 from collections import defaultdict
 from collections.abc import Callable
 
+from app.core.paging import Page
 from app.core.rate_limit import PUBLIC_IP, RateLimiter
 from app.db.roles import DbRole
 from app.db.session import Database
@@ -41,6 +42,12 @@ class PublicListing:
                 self._cached = self._load()
                 self._expires = now + CACHE_SECONDS
             return self._cached
+
+    def page(self, client_ip: str | None, paging: Page) -> tuple[list[PublicSalon], str | None]:
+        """One window of the list, in its stable order, and the cursor for the next (design 7.3)."""
+        listed = self.salons(client_ip)
+        window = listed[paging.offset : paging.offset + paging.limit + 1]
+        return window[: paging.limit], paging.next_cursor(window)
 
     def salon(self, client_ip: str | None, salon_id: str) -> PublicSalon | None:
         """One listed branch, or None.
