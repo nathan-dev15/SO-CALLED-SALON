@@ -74,6 +74,12 @@ def test_the_definer_functions_are_narrow_and_have_a_fixed_search_path(su):
         ' ORDER BY p.oid::regprocedure::text COLLATE "C"'
     ).fetchall()
     path = ["search_path=pg_catalog, pg_temp"]
+    # What the closure functions return: the bookings they cancelled, for the cancellation emails.
+    CLOSURE_ROWS = (
+        "TABLE(out_appointment_id uuid, out_customer_id uuid,"
+        " out_starts_at timestamp with time zone, out_ends_at timestamp with time zone,"
+        " out_total numeric)"
+    )
     assert rows == [
         ("booking.check_appointment_claim()", path, "salon_owner", "trigger", []),
         ("booking.reject_platform_admin_customer()", path, "salon_owner", "trigger", []),
@@ -81,7 +87,10 @@ def test_the_definer_functions_are_narrow_and_have_a_fixed_search_path(su):
         ("identity.reject_member_as_platform_admin()", path, "salon_owner", "trigger", []),
         ("salon.accept_invitation(bytea)", path, "salon_owner",
          "TABLE(user_id uuid, membership_id uuid)", ["salon_auth"]),
+        ("salon.cancel_future_appointments(uuid,uuid)", path, "salon_owner", CLOSURE_ROWS, []),
+        ("salon.close_own_salon()", path, "salon_owner", CLOSURE_ROWS, ["salon_tenant"]),
         ("salon.is_bookable_tenant(uuid)", path, "salon_owner", "boolean", ["salon_customer"]),
+        ("salon.leave_as_stylist()", path, "salon_owner", CLOSURE_ROWS, ["salon_stylist"]),
         ("salon.reject_platform_admin_membership()", path, "salon_owner", "trigger", []),
     ]
 

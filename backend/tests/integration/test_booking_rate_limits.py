@@ -13,7 +13,7 @@ unknown hold still counts against the limit; only the hold test replays the same
 so every call is a clean 200 and the limit is isolated from idempotency or conflict handling.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
@@ -26,7 +26,14 @@ from tests.db.salon_data import make_salon
 
 from .conftest import People, bearer, caller_headers, token_for
 
-MONDAY = date(2027, 3, 10)
+
+def _next_monday() -> date:
+    """A Monday 8 to 14 days ahead: inside the 60-day booking window whenever the tests run."""
+    start = date.today() + timedelta(days=8)
+    return start + timedelta(days=(7 - start.weekday()) % 7)
+
+
+MONDAY = _next_monday()
 
 
 @pytest.fixture

@@ -19,7 +19,7 @@ Use Git Bash on Windows or bash on Linux. From PowerShell, `powershell -NoProfil
 | Setting | Value |
 |---|---|
 | Image | `postgis/postgis:16-3.5`, the one `docker-compose.yml` uses. Override with `SALON_TEST_DB_IMAGE` |
-| Address | `127.0.0.1:55432` only. `SALON_TEST_DB_PORT` accepts 55432 to 55436, the range kept for test databases |
+| Address | `127.0.0.1:55432` only. `SALON_TEST_DB_PORT` accepts 55432 to 55436 and 55600 to 55604, the ranges kept for test databases (Windows can reserve 55425 to 55524; `netsh interface ipv4 show excludedportrange protocol=tcp` shows them) |
 | Data | memory only, `fsync` off, 200 connections: the server is thrown away |
 | Passwords | random for every run, held in the environment of the run only: never printed, never written to a file |
 

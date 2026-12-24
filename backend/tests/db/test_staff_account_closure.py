@@ -60,7 +60,7 @@ def test_closing_leaves_the_other_salon_alone(api, data):
 
 def test_past_and_already_cancelled_bookings_are_not_touched(api, data):
     salon, customer = make_salon(data), data.user()
-    done = b.appointment(data, salon, customer, 0, status="completed", claim=False)
+    done = b.appointment(data, salon, customer, 0, status="completed")
     gone = b.appointment(data, salon, customer, 60, status="cancelled")
     with api.transaction(DbRole.TENANT, salon.owner_scope) as session:
         assert repository.close_own_salon(session) == []
@@ -90,9 +90,10 @@ def test_only_the_active_owner_of_that_salon_can_close_it(api, data, who):
 
 
 def test_a_stylist_leaving_cancels_only_their_own_bookings(api, data):
-    salon, customer = make_salon(data), data.user()
+    salon, customer, other = make_salon(data), data.user(), data.user()
     mine = b.appointment(data, salon, customer, 0)
-    colleagues = b.appointment(data, salon, customer, 0, stylist=salon.colleague)
+    # Another customer: one customer cannot have two overlapping appointments.
+    colleagues = b.appointment(data, salon, other, 0, stylist=salon.colleague)
     my_hold = b.hold(data, salon, customer, 120)
     with api.transaction(DbRole.STYLIST, salon.stylist_scope) as session:
         cancelled = repository.leave_as_stylist(session)

@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.core.security import hash_password
 from app.db.roles import DbRole
 from app.db.session import Scope
 from app.modules.account import repository
@@ -24,7 +25,8 @@ def _row(data, user_id):
 def test_the_account_service_anonymises_a_person(api, data):
     user_id = data.user(name="Asha Verma")
     data.connection.execute(
-        "INSERT INTO identity.credentials (user_id, password_hash) VALUES (%s, 'x')", (user_id,)
+        "INSERT INTO identity.credentials (user_id, password_hash) VALUES (%s, %s)",
+        (user_id, hash_password("a-long-test-password")),
     )
     with api.transaction(DbRole.AUTH, Scope(user_id=user_id)) as session:
         assert repository.anonymise_user(session, user_id)

@@ -13,7 +13,7 @@ from app.core.permissions import Role
 from tests.db.conftest import Data
 from tests.db.salon_data import make_salon
 
-from .conftest import People, bearer, caller_headers, token_for
+from .conftest import PASSWORD_HASH, People, bearer, caller_headers, token_for
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -79,11 +79,10 @@ def customer(su):
 def owner_tok(client, settings, salon_a, su):
     """Sign-in token for salon A's owner (TENANT_ADMIN)."""
     email = f"{salon_a.owner.hex}@example.test"
-    from app.core.security import hash_password
     su.execute(
         "INSERT INTO identity.credentials (user_id, password_hash) VALUES (%s, %s)"
         " ON CONFLICT DO NOTHING",
-        (salon_a.owner, hash_password("password123")),
+        (salon_a.owner, PASSWORD_HASH),
     )
     su.execute(
         "UPDATE identity.users SET email_verified_at = now() WHERE id = %s",
@@ -96,11 +95,10 @@ def owner_tok(client, settings, salon_a, su):
 def stylist_tok(client, settings, salon_a, su):
     """Sign-in token for salon A's stylist."""
     email = f"{salon_a.stylist_user.hex}@example.test"
-    from app.core.security import hash_password
     su.execute(
         "INSERT INTO identity.credentials (user_id, password_hash) VALUES (%s, %s)"
         " ON CONFLICT DO NOTHING",
-        (salon_a.stylist_user, hash_password("password123")),
+        (salon_a.stylist_user, PASSWORD_HASH),
     )
     su.execute(
         "UPDATE identity.users SET email_verified_at = now() WHERE id = %s",

@@ -27,7 +27,7 @@
 #
 # Environment (all optional):
 #   SALON_TEST_DB_IMAGE  image to start             default postgis/postgis:16-3.5
-#   SALON_TEST_DB_PORT   host port, 55432 to 55436  default 55432
+#   SALON_TEST_DB_PORT   host port, 55432-55436 or 55600-55604 (default 55432; Windows may reserve 55425-55524)
 #   PYTHON               interpreter to use         default python, then python3
 #
 # Exit codes: 0 all passed; 1 to 5 as pytest (1 = some tests failed); 10 Docker not usable;
@@ -117,8 +117,8 @@ cd "$BACKEND_DIR"
 HELPER="scripts/db_tests_support.py"
 
 case "$PORT" in
-  55432 | 55433 | 55434 | 55435 | 55436) ;;
-  *) fail "$EX_SETUP" "SALON_TEST_DB_PORT must be 55432 to 55436, the range kept for test databases." ;;
+  55432 | 55433 | 55434 | 55435 | 55436 | 55600 | 55601 | 55602 | 55603 | 55604) ;;
+  *) fail "$EX_SETUP" "SALON_TEST_DB_PORT must be 55432 to 55436 or 55600 to 55604, the ranges kept for test databases." ;;
 esac
 
 # --- 1. Checks. Nothing has been started yet. ---------------------------------------------

@@ -110,15 +110,18 @@ def _status(client, admin, tenant, status):
     return client.patch(f"{ADMIN}/tenants/{tenant}/status", json={"status": status}, headers=admin)
 
 
-def test_a_pending_salon_is_approved_and_no_email_is_queued(client, admin, su, pending_salon):
+def test_a_pending_salon_is_approved_and_one_email_is_queued_to_its_owner(
+    client, admin, su, pending_salon
+):
     r = _status(client, admin, pending_salon.tenant, "active")
     assert (r.status_code, r.json()) == (200, {"status": "active"})
     assert su.execute(
         "SELECT approved_at IS NOT NULL FROM salon.tenants WHERE id = %s", (pending_salon.tenant,)
     ).fetchone() == (True,)
     assert su.execute(
-        "SELECT count(*) FROM messaging.email_outbox WHERE tenant_id = %s", (pending_salon.tenant,)
-    ).fetchone() == (0,)
+        "SELECT kind, user_id, status, attempts FROM messaging.email_outbox WHERE tenant_id = %s",
+        (pending_salon.tenant,),
+    ).fetchall() == [("salon_approved", pending_salon.owner, "pending", 0)]
 
 
 def test_rejecting_a_salon_queues_one_email_to_its_owner_and_audits_it(

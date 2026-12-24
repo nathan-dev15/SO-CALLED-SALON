@@ -133,11 +133,12 @@ def test_r5_reschedule_confirm_moves_the_same_appointment(
     assert appt_rows[0][1] != orig_start, "the appointment's time must have actually moved"
     assert appt_rows[0][2] == "confirmed"
 
-    # The old slot is freed: exactly one live claim for this stylist, at the new time.
+    # The old slot is freed: exactly one live claim for this appointment, at the new time. The
+    # reschedule may pick the colleague, so the claim is found by appointment, not by stylist.
     claim_rows = su.execute(
         "SELECT appointment_id, lower(during) FROM booking.stylist_claims"
-        " WHERE stylist_id = %s",
-        (salon.stylist,),
+        " WHERE appointment_id = %s",
+        (appt_id,),
     ).fetchall()
     assert len(claim_rows) == 1, f"expected exactly one stylist claim, found: {claim_rows}"
     assert claim_rows[0][0] == appt_id
