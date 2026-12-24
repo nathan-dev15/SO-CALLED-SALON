@@ -4,11 +4,12 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.core.caller import BffApp, Caller
 from app.core.errors import AppError
 from app.core.permissions import Role
-from app.core.rate_limit import LOGIN_ACCOUNT
+from app.core.rate_limit import LOGIN_ACCOUNT, LOGIN_IP, LOGIN_IP_KEYLESS, PUBLIC_IP_KEYLESS
 from app.modules.identity import service
 
 from .conftest import PASSWORD, bearer, caller_headers, log_in, token_for
@@ -164,3 +165,72 @@ def test_signed_in_requests_are_limited_per_account(client, people, app, su):
     assert client.get("/api/v1/session", headers=bearer(other_token)).status_code == 200
     limiter = app.state.services.limiter
     assert limiter.key_hash(LOGIN_ACCOUNT, person.email)  # sign-in keys are separate
+
+
+# --- B4: the keyless caller, driven over a real peer address and the real counter ---
+
+KEYLESS_PEER = "198.51.100.4"
+SHARED_IP = "203.0.113.50"
+
+
+def _keyless(app, peer: str) -> TestClient:
+    """A client that sends no BFF key, with a real TCP peer the gateway would forward."""
+    return TestClient(app, client=(peer, 12345))
+
+
+def _fill_to_max(app, su, limit, subject: str) -> None:
+    """Leave `limit`'s counter for `subject` sitting at exactly its maximum, so the next
+    real request is one over. Uses the app's own limiter to write the row in the frozen
+    window, then raises its count with the superuser connection."""
+    limiter = app.state.services.limiter
+    limiter.count([(limit, subject)])  # creates the row at the correct (frozen) window
+    su.execute(
+        "UPDATE identity.rate_limits SET count = %s WHERE key_hash = %s",
+        (limit.maximum, limiter.key_hash(limit, subject)),
+    )
+
+
+def test_a_keyless_peer_is_limited_per_ip(app, su, people):
+    """The G9 regression: login and the public list used to skip the per-IP limit entirely
+    for a caller with no BFF key. They now count against the peer the gateway forwarded, at
+    the loosened keyless number, and a forged X-Client-IP does not change the bucket."""
+    peer = _keyless(app, KEYLESS_PEER)
+
+    # Login: fill login.ip.keyless for this peer, then one more keyless attempt is 429.
+    _fill_to_max(app, su, LOGIN_IP_KEYLESS, KEYLESS_PEER)
+    blocked = log_in(peer, nobody(), "CUSTOMER", password=WRONG)
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+    # The claimed address is ignored without a key: the bucket still follows the peer.
+    forged = log_in(peer, nobody(), "CUSTOMER", password=WRONG, headers={"X-Client-IP": "9.9.9.9"})
+    assert forged.status_code == 429
+    # A different peer has its own empty bucket, so it reaches the password check (401).
+    other_peer = _keyless(app, "198.51.100.5")
+    assert log_in(other_peer, nobody(), "CUSTOMER", password=WRONG).status_code == 401
+
+    # The public list: same story, at 600/min.
+    _fill_to_max(app, su, PUBLIC_IP_KEYLESS, KEYLESS_PEER)
+    assert peer.get("/public/salons").status_code == 429
+
+
+def test_the_keyless_and_web_buckets_for_one_ip_are_separate(app, su, client, settings, people):
+    """Ruling B: keyless (300) and web/vouched (30) login.ip limits must not share a counter
+    row. On one shared CGNAT address, filling the keyless bucket must not lock out a trusted
+    web user judged against the much tighter number."""
+    person = people.add()
+    _fill_to_max(app, su, LOGIN_IP_KEYLESS, SHARED_IP)
+
+    # The keyless caller on this IP is now blocked...
+    keyless = _keyless(app, SHARED_IP)
+    assert log_in(keyless, nobody(), "CUSTOMER", password=WRONG).status_code == 429
+
+    # ...but a trusted web caller forwarding the *same* client address signs in fine: it is
+    # judged against login.ip (30) in a different counter row, well under the full keyless one.
+    web = log_in(
+        client, person.email, "CUSTOMER", headers=caller_headers(settings, ip=SHARED_IP)
+    )
+    assert web.status_code == 200, web.text
+
+    # Prove it really is a separate row keyed on the distinct name, not luck.
+    limiter = app.state.services.limiter
+    assert limiter.key_hash(LOGIN_IP, SHARED_IP) != limiter.key_hash(LOGIN_IP_KEYLESS, SHARED_IP)
