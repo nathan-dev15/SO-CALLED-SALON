@@ -86,14 +86,20 @@ class Storage:
         )
         return PresignedUpload(url=result["url"], fields=result["fields"], key=key)
 
-    def presign_download(self, *, key: str, filename: str) -> str:
-        """A short-lived GET URL that downloads under the original file name."""
+    def presign_download(self, *, key: str, filename: str, as_attachment: bool = True) -> str:
+        """A short-lived GET URL for one object under its original file name.
+
+        `as_attachment` forces a download; False lets the browser show it inline.
+        """
+        disposition = "attachment" if as_attachment else "inline"
         return self._client.generate_presigned_url(
             "get_object",
             Params={
                 "Bucket": self._bucket,
                 "Key": key,
-                "ResponseContentDisposition": f'attachment; filename="{_safe_filename(filename)}"',
+                "ResponseContentDisposition": (
+                    f'{disposition}; filename="{_safe_filename(filename)}"'
+                ),
             },
             ExpiresIn=DOWNLOAD_URL_TTL_SECONDS,
         )

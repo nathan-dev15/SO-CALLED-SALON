@@ -23,6 +23,8 @@ from app.modules.identity.service import AdminAccess, IdentityService
 from app.modules.salons.public import PublicListing
 from app.modules.staff.service import StylistService
 from app.modules.tenants.service import Onboarding
+from app.modules.uploads.service import UploadService
+from app.modules.uploads.storage import Storage
 
 CONNECT_TIMEOUT_SECONDS = "5"
 MIN_HMAC_KEY_LENGTH = 32
@@ -43,6 +45,7 @@ class Services:
     stylists: StylistService | None = None
     onboarding: Onboarding | None = None
     customer: CustomerService | None = None
+    uploads: UploadService | None = None
 
     def dispose(self) -> None:
         for database in (self.api, self.admin):
@@ -96,6 +99,8 @@ def build_services(
     directory = memberships or DatabaseMemberships()
     identity = IdentityService(api, limiter, directory, admin_access, clock)
     invitations = Invitations(token_storage)
+    storage = Storage.from_settings(settings)
+    uploads = UploadService(api, storage) if storage else None
     return Services(
         settings,
         api=api,
@@ -108,6 +113,7 @@ def build_services(
         stylists=StylistService(invitations, limiter),
         onboarding=Onboarding(invitations, limiter),
         customer=CustomerService(api, limiter, clock),
+        uploads=uploads,
     )
 
 
@@ -141,6 +147,13 @@ def get_limiter(request: Request) -> RateLimiter:
     if services is None or services.limiter is None:
         raise AppError(503)
     return services.limiter
+
+
+def get_uploads(request: Request) -> UploadService:
+    services = get_services(request)
+    if services is None or services.uploads is None:
+        raise AppError(503)
+    return services.uploads
 
 
 def get_caller(request: Request) -> Caller:

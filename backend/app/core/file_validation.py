@@ -75,6 +75,11 @@ class ValidatedContent:
     size: int
 
 
+def kind_for_content_type(content_type: str) -> FileKind | None:
+    """The canonical kind for a stored Content-Type, or None if unsupported."""
+    return _CONTENT_TYPES.get(_bare_content_type(content_type))
+
+
 def _reject(message: str, *, code: str = "unsupported_file") -> AppError:
     return AppError(422, code=code, message=message)
 

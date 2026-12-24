@@ -272,10 +272,26 @@ The client controls every id and can edit the role and screen arguments of a ser
 4. Require MFA and a separate token audience for `SUPER_ADMIN`.
 5. Rate limit sign-in and registration.
 
+## Uploads (images and PDFs)
+
+A signed-in customer or salon partner uploads an image (JPEG/PNG) or PDF, ≤5 MiB. The browser gets a presigned POST and uploads straight to a private S3 bucket; the server then reads the bytes, validates the real content (not the name or declared type), and promotes the file. Every file is owned by the session account: another account's id, or a file not yet `ready`, is a 404. Allowed to `CUSTOMER`, `TENANT_ADMIN` and `STYLIST`. Setup: [docs/uploads/AWS_SETUP.md](uploads/AWS_SETUP.md).
+
+| Method and path | Request | Response |
+|---|---|---|
+| `POST /api/v1/uploads/presign` | `{filename, content_type, size}` | `{upload_id, url, fields, key}` (a presigned POST) |
+| `POST /api/v1/uploads/{id}/complete` | none | `UploadSummary`, or 422 with a code (`content_type_mismatch`, `file_too_large`, `corrupt_image`, …) |
+| `GET /api/v1/uploads` | none | `{items: UploadSummary[]}` (the caller's ready files) |
+| `GET /api/v1/uploads/{id}` | none | `{url}` (1-hour presigned GET, inline) |
+| `GET /api/v1/uploads/{id}/download` | none | `{url}` (1-hour presigned GET, attachment) |
+
+```ts
+type UploadSummary = { id: string; original_name: string; content_type: string; size: number; created_at: DateTime };
+```
+
 ## Keeping this file true
 
 `backend/tests/unit/test_api_contract.py` reads this file and compares it with the routes of the app, in both directions. It needs no database. An endpoint is a code span `METHOD /path` in a heading or in the first cell of a table row, and a bare `PATCH` after a path in the same cell shares that path; prose is ignored. In the screen tables the last column decides the methods: `read only` is `GET`; code spans naming methods list exactly those, plus `GET`; anything else lists writable fields and means `GET`, `POST` and `PATCH`. A role in a heading, in a `Role` column or `(no auth)` is compared with the role the route declares. Parameter names do not matter. A new route needs a line here. A documented route the code lacks fails the test unless it is in `KNOWN_GAPS` in that file, with its reason.
 
 ## Not yet defined
 
-No contract exists for: deleting records other than a person's own account, staff-created bookings, permissions assignment, owner sign-up, MFA enrollment, payments, notifications, reviews, report export, image upload, or location search.
+No contract exists for: deleting records other than a person's own account, staff-created bookings, permissions assignment, owner sign-up, MFA enrollment, payments, notifications, reviews, report export, or location search.
