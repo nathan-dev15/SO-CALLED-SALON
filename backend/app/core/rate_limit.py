@@ -33,6 +33,17 @@ LOGIN_IP = Limit("login.ip", 30, _QUARTER_HOUR)
 LOGIN_ACCOUNT = Limit("login.account", 20, _QUARTER_HOUR)
 ADMIN_LOGIN_ACCOUNT = Limit("admin_login.account", 5, _QUARTER_HOUR)
 
+# Per-IP limits come in two sizes, selected by whether a trusted BFF key matched
+# (MOBILE_SESSION_REVIEW.md section 2.2, decision B4). A key-bearing caller (the web)
+# keeps the tight number and has its address vouched for; a keyless caller -- a phone, or
+# an attacker, straight off the internet -- shares carrier NAT, so its per-IP bucket is a
+# coarse abuse limit, loosened to match. The per-account and per-email limits below are the
+# precise backstop and are deliberately unchanged. `login.account_ip` (5) is keyed on the
+# account *and* the address, so NAT cannot make it fire for an innocent user; it is not
+# loosened. These keyless limits share the name (and so the counter) of their tight twin,
+# as Rahul's table presents them: the subject normally differs (vouched client vs peer).
+LOGIN_IP_KEYLESS = Limit("login.ip", 300, _QUARTER_HOUR)
+
 # Closing an account asks for the password again, so a stolen session cannot guess it.
 # Counted before the check and given back on success, as at sign-in.
 ACCOUNT_CLOSURE = Limit("account.closure", 5, _QUARTER_HOUR)
@@ -52,25 +63,41 @@ BOOKING_AVAILABILITY = Limit("booking.availability", 60, 60)
 BOOKING_HOLD = Limit("booking.hold", 10, 60)
 BOOKING_MUTATE = Limit("booking.mutate", 20, 60)
 
-# Per client IP, so skipped when the caller passed no trusted address.
+# Per client IP. Counted against the vouched address for a BFF caller and against the peer
+# for a keyless one; see the two-size note above.
 PUBLIC_IP = Limit("public.ip", 120, 60)
+PUBLIC_IP_KEYLESS = Limit("public.ip", 600, 60)
 
 _HOUR = 60 * 60
 
 # One-time links (design 9). Every call counts, whatever its outcome.
 FORGOT_IP = Limit("forgot.ip", 10, _HOUR)
+FORGOT_IP_KEYLESS = Limit("forgot.ip", 60, _HOUR)
 FORGOT_EMAIL = Limit("forgot.email", 3, _HOUR)
 RESET_IP = Limit("reset.ip", 10, _HOUR)
+RESET_IP_KEYLESS = Limit("reset.ip", 60, _HOUR)
 ACCEPT_IP = Limit("accept.ip", 10, _HOUR)
+ACCEPT_IP_KEYLESS = Limit("accept.ip", 60, _HOUR)
 INVITATIONS = Limit("invitation.tenant", 20, _HOUR)
 
 # Customer registration, verification and resend (design 9).
 REGISTRATION_IP = Limit("registration.ip", 5, _HOUR)
+REGISTRATION_IP_KEYLESS = Limit("registration.ip", 60, _HOUR)
 REGISTRATION_EMAIL = Limit("registration.email", 3, _HOUR)
 REGISTRATION_ALL = Limit("registration.all", 100, _HOUR)
 RESEND_EMAIL = Limit("resend.email", 3, _HOUR)
 RESEND_IP = Limit("resend.ip", 10, _HOUR)
+# Rahul's 2.2 table loosens every keyless per-IP limit but omits resend; resend sits in the
+# same keyless group (G10) and shares verify's number, so it is loosened to match. Flagged
+# to Arjun as an omission in the doc, not a silent choice.
+RESEND_IP_KEYLESS = Limit("resend.ip", 60, _HOUR)
 VERIFY_IP = Limit("verify.ip", 10, _HOUR)
+VERIFY_IP_KEYLESS = Limit("verify.ip", 60, _HOUR)
+
+# Failed authentication, per keyless IP (MOBILE_SESSION_REVIEW.md G11, 2.5 item 5). A guessed
+# token still costs a hash and a database round-trip; today each failure is counted against
+# nothing. Only keyless callers are metered here -- the web and admin BFFs are trusted.
+AUTH_FAILED_IP = Limit("auth.failed_ip", 60, _QUARTER_HOUR)
 
 # Subject for a limit that is not per-account or per-IP, such as `REGISTRATION_ALL`.
 GLOBAL_KEY = "*"
