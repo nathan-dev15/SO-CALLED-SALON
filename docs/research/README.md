@@ -6,3 +6,4 @@ Each document opens with the decision it supports, then keeps three things apart
 
 | Document | Question | State |
 |---|---|---|
+| [WHATSAPP_BOOKING.md](WHATSAPP_BOOKING.md) | Can customers book salon appointments through WhatsApp, with an AI assistant or another method? Is it feasible, what does it cost, what are the risks, and what should we build first? | Draft for Product Owner decision (2026-12-24) |
