@@ -3,6 +3,9 @@
 A branch is listed when it has a city, at least one stylist and at least one service in an
 active category, and its business is approved and not suspended. An approval or suspension
 therefore shows within the cache time.
+
+`salon` serves one entry of that list, from the same cache, so a caller that wants one salon
+does not download the whole catalogue.
 """
 
 import threading
@@ -38,6 +41,14 @@ class PublicListing:
                 self._cached = self._load()
                 self._expires = now + CACHE_SECONDS
             return self._cached
+
+    def salon(self, client_ip: str | None, salon_id: str) -> PublicSalon | None:
+        """One listed branch, or None.
+
+        A branch that is not listed is not in the list at all, so an unapproved, suspended or
+        inactive salon answers exactly as an id that never existed does (isolation rule T8).
+        """
+        return next((salon for salon in self.salons(client_ip) if salon.id == salon_id), None)
 
     def _load(self) -> list[PublicSalon]:
         with self._database.transaction(DbRole.PUBLIC) as session:

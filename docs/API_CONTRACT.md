@@ -91,6 +91,12 @@ Note: the path lacks the `/api/v1` prefix used elsewhere.
 
 The backend always sends every key (`rating` is `null`, missing text is `""`), caches the list for 60 seconds, and lists a branch only when its business is approved and not suspended, the branch has a city, and there is at least one stylist and one service. `id` is a branch id: the booking calls take it as `salon_id`.
 
+### `GET /public/salons/{salon_id}` (`API_MARKETPLACE_PATH` with the id appended), no auth
+
+One listed salon, so a client showing a single salon does not download the catalogue. The response is one `Salon` object — the same shape, the same values and the same `Cache-Control: public, max-age=60` as the entry in the list.
+
+`salon_id` is the branch id from the list. `404` for an id that is not listed, whatever the reason: unknown, awaiting approval, suspended or inactive all answer the same `not_found`, so the existence of a salon that is not public is never revealed. A `salon_id` that is not a UUID is `422`.
+
 ## Customer booking
 
 All need a `CUSTOMER` bearer token except registration. Schemas: [model.ts](../frontend/apps/web/features/booking/model.ts). HTTP 409 shows "Availability changed"; other errors are generic. Ids are 1-128 characters.

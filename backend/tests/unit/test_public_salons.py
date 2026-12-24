@@ -1,10 +1,15 @@
-"""`GET /public/salons`: listing rules, response shape, cache, limit and selected columns."""
+"""`GET /public/salons` and `/public/salons/{salon_id}`.
+
+Listing rules, response shape, cache, the 404 that hides an unlisted salon, the rate limit and
+the selected columns.
+"""
 
 from contextlib import contextmanager
 from decimal import Decimal
 from types import SimpleNamespace as Row
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 
@@ -12,6 +17,7 @@ from app.api.services import Services
 from app.db.roles import DbRole
 from app.modules.salons import public, public_repository
 from app.modules.salons.public import PublicListing, assemble
+from app.modules.salons.public_schemas import PublicSalon
 
 TENANT, BRANCH = uuid4(), uuid4()
 
@@ -149,6 +155,14 @@ def test_the_limit_is_per_trusted_client_ip_and_skipped_without_one():
     assert limiter.counted == [("public.ip", "203.0.113.7")]
 
 
+def test_a_call_for_one_salon_counts_against_the_same_limit_as_the_list():
+    limiter = _Limiter()
+    listing = PublicListing(_Database(), limiter, lambda: 0.0)
+    listing.salons("203.0.113.7")
+    listing.salon("203.0.113.7", str(uuid4()))
+    assert limiter.counted == [("public.ip", "203.0.113.7")] * 2
+
+
 def _selected(statement) -> str:
     return str(statement.compile(dialect=postgresql.dialect()))
 
@@ -167,13 +181,30 @@ def test_only_columns_granted_to_salon_public_are_read():
     assert "users" not in branches_sql + services_sql + stylists_sql
 
 
-def test_the_route_answers_without_a_session_and_may_be_cached(app):
+def _made(count: int) -> list[PublicSalon]:
+    """`count` listed branches, one business each, in the order the list keeps them in."""
+    salons: list[PublicSalon] = []
+    for number in range(count):
+        tenant, branch_id = uuid4(), uuid4()
+        salons += assemble(
+            [branch(id=branch_id, tenant_id=tenant, tenant_name=f"Studio {number:03d}")],
+            [service(tenant_id=tenant)],
+            [stylist(branch_id=branch_id)],
+        )
+    return salons
+
+
+def _serving(app, salons: list[PublicSalon]) -> TestClient:
+    """The app with a listing already loaded, so no database is touched."""
     listing = PublicListing(_Database(), _Limiter(), lambda: 0.0)
-    listing._cached = assemble([branch()], [service()], [stylist()])
+    listing._cached = salons
     listing._expires = 1.0
     app.state.services = Services(app.state.settings, listing=listing)
+    return TestClient(app)
 
-    response = TestClient(app).get("/public/salons")
+
+def test_the_route_answers_without_a_session_and_may_be_cached(app):
+    response = _serving(app, assemble([branch()], [service()], [stylist()])).get("/public/salons")
 
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "public, max-age=60"
@@ -182,5 +213,43 @@ def test_the_route_answers_without_a_session_and_may_be_cached(app):
     assert isinstance(salon["services"][0]["price"], float)
 
 
-def test_without_a_database_the_route_is_unavailable(client):
-    assert client.get("/public/salons").status_code == 503
+def test_one_salon_is_answered_in_the_same_shape_as_in_the_list(app):
+    [listed] = _made(1)
+    client = _serving(app, [listed])
+
+    response = client.get(f"/public/salons/{listed.id}")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "public, max-age=60"
+    assert response.json() == client.get("/public/salons").json()[0]
+
+
+def _refusal(response) -> tuple:
+    error = response.json()["error"]
+    return (
+        response.status_code,
+        error["code"],
+        error["message"],
+        response.headers["Cache-Control"],
+    )
+
+
+def test_an_unlisted_salon_answers_exactly_as_one_that_never_existed(app):
+    # Row security keeps an unapproved, suspended or inactive branch out of the list entirely,
+    # so the route cannot tell it from an id nobody ever had, and must not try.
+    unlisted = branch(id=uuid4(), tenant_id=uuid4())
+    client = _serving(app, _made(1))
+
+    hidden = client.get(f"/public/salons/{unlisted.id}")
+    never = client.get(f"/public/salons/{uuid4()}")
+
+    assert _refusal(hidden) == _refusal(never) == (404, "not_found", "Not found", "no-store")
+
+
+def test_a_salon_id_that_is_not_a_branch_id_is_refused(app):
+    assert _serving(app, _made(1)).get("/public/salons/not-a-uuid").status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/public/salons", f"/public/salons/{uuid4()}"])
+def test_without_a_database_the_route_is_unavailable(client, path):
+    assert client.get(path).status_code == 503
