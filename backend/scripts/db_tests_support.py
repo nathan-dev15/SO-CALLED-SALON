@@ -154,12 +154,6 @@ def command_deps() -> int:
         return 0
     print(f"Missing Python packages: {', '.join(missing)}", file=sys.stderr)
     print("Install them with: python -m pip install -r requirements-dev.txt", file=sys.stderr)
-    if "schemathesis" in missing:
-        print(
-            "schemathesis is imported by tests/integration/test_schemathesis.py but is not in"
-            " requirements-dev.txt: python -m pip install schemathesis",
-            file=sys.stderr,
-        )
     return EXIT_SETUP
 
 
