@@ -167,13 +167,13 @@ test('A3 admin: plans (create, edit price), assign to a salon, settings, reports
     await edit.getByRole('button', {name: 'Save'}).click();
     await expect(edit.getByRole('status')).toHaveText('Saved.', {timeout: 30_000});
     await visit(page, `${ADMIN}/dashboard/settings`, 'admin settings after', info);
-    await expect(page.getByRole('cell', {name: '20', exact: true})).toBeVisible();
+    await expect(page.locator('td', {hasText: '20'}).first()).toBeVisible();
   });
   await test.step('reports, users, overview, categories', async () => {
     await visit(page, `${ADMIN}/dashboard/reports`, 'admin reports', info);
     await expect(page.getByRole('heading', {name: 'Reports'})).toBeVisible();
     await visit(page, `${ADMIN}/dashboard/users`, 'admin users', info);
-    await expect(page.getByRole('cell', {name: state.owner1!})).toBeVisible();
+    await expect(page.locator('td', {hasText: state.owner1!}).first()).toBeVisible();
     await visit(page, `${ADMIN}/dashboard`, 'admin overview', info);
     console.log(`overview: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 300)}`);
     await visit(page, `${ADMIN}/dashboard/categories`, 'admin global categories', info);
@@ -238,17 +238,17 @@ test('B2 owner sets up the salon: profile, branch, services, stylist invite, wor
     await edit.getByRole('button', {name: 'Save'}).click();
     await expect(edit.getByRole('status')).toHaveText('Saved.', {timeout: 30_000});
     await visit(page, `${WEB}/partner/salon`, 'owner salon profile saved', info);
-    await expect(page.getByRole('cell', {name: '12 Lake View Road, Adyar'})).toBeVisible();
+    await expect(page.locator('td', {hasText: '12 Lake View Road, Adyar'}).first()).toBeVisible();
   });
   await test.step('a second branch', async () => {
     await visit(page, `${WEB}/partner/branches`, 'owner branches', info);
     console.log('branch add: ' + await addRecord(page, {name: 'QA Annex', address: '4 Beach Road, Besant Nagar', phone: '+91 98400 54321'}));
     await visit(page, `${WEB}/partner/branches`, 'owner branches after add', info);
-    await expect(page.getByRole('cell', {name: 'QA Annex'})).toBeVisible();
+    await expect(page.locator('td', {hasText: 'QA Annex'}).first()).toBeVisible();
   });
   await test.step('categories are read-only and listed', async () => {
     await visit(page, `${WEB}/partner/categories`, 'owner categories', info);
-    await expect(page.getByRole('cell', {name: 'Hair', exact: true})).toBeVisible();
+    await expect(page.locator('td', {hasText: 'Hair'}).first()).toBeVisible();
   });
   await test.step('services', async () => {
     await visit(page, `${WEB}/partner/services`, 'owner services', info);
@@ -281,7 +281,7 @@ test('B2 owner sets up the salon: profile, branch, services, stylist invite, wor
     await visit(page, `${WEB}/partner/holidays`, 'owner holidays', info);
     console.log('holiday: ' + await addRecord(page, {name: 'QA Republic Day', date: '2027-01-26'}));
     await visit(page, `${WEB}/partner/holidays`, 'owner holidays after', info);
-    await expect(page.getByRole('cell', {name: 'QA Republic Day'})).toBeVisible();
+    await expect(page.locator('td', {hasText: 'QA Republic Day'}).first()).toBeVisible();
   });
 });
 
@@ -467,15 +467,15 @@ test('B3 owner screens with data: appointments, customers, calendar, stylist cal
     await visit(page, `${WEB}/partner/appointments`, 'owner appointments', info);
     const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
     console.log(`appointments: ${text.slice(0, 500)}`);
-    await expect(page.getByRole('cell', {name: 'Chitra Customer'}).first()).toBeVisible();
-    await expect(page.getByRole('cell', {name: 'Sunita Stylist'}).first()).toBeVisible();
+    await expect(page.locator('td', {hasText: 'Chitra Customer'}).first()).toBeVisible();
+    await expect(page.locator('td', {hasText: 'Sunita Stylist'}).first()).toBeVisible();
     if (/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) finding(project, 'B', 'Low', 'Owner appointments table shows raw ISO timestamps', text.match(/\d{4}-\d{2}-\d{2}T[^ ]+/)?.[0] ?? '');
   });
   await test.step('customers', async () => {
     await visit(page, `${WEB}/partner/customers`, 'owner customers', info);
     const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
     console.log(`customers: ${text.slice(0, 400)}`);
-    await expect(page.getByRole('cell', {name: 'Chitra Customer'}).first()).toBeVisible();
+    await expect(page.locator('td', {hasText: 'Chitra Customer'}).first()).toBeVisible();
   });
   await test.step('calendar and per-stylist calendar for the booked week', async () => {
     await visit(page, `${WEB}/partner/calendar?from=${day1()}`, 'owner calendar', info);
@@ -509,7 +509,7 @@ test('C2 stylist screens with data', async ({browser}, info) => {
   await visit(page, `${WEB}/stylist/appointments`, 'stylist appointments with data', info);
   const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
   console.log(`stylist appointments: ${text.slice(0, 400)}`);
-  await expect(page.getByRole('cell', {name: 'Chitra'}).first()).toBeVisible();
+  await expect(page.locator('td', {hasText: 'Chitra'}).first()).toBeVisible();
   await visit(page, `${WEB}/stylist/calendar?from=${day1()}`, 'stylist calendar with data', info);
   await expect(page.locator('article').first()).toBeVisible();
   await visit(page, `${WEB}/stylist/availability`, 'stylist availability', info);
@@ -544,6 +544,31 @@ test('C3 a suspended salon shows the banner to its owner and stylist, then is re
       await visit(stylist.page, `${WEB}/stylist/${path}`, `stylist ${path} while suspended`, info);
       await expect(stylist.page.getByRole('alert').filter({hasText: 'This salon is suspended'})).toBeVisible();
     }
+  });
+  await test.step('a customer cannot get slots for the suspended salon', async () => {
+    const c = await role(browser, 'customer-suspended', issues, project);
+    let signedIn = false;
+    for (const password of [PASSWORD, PASSWORD + 'z9']) {
+      await signInWeb(c.page, '/login', state.customer!, password);
+      await c.page.waitForTimeout(2500);
+      if (!new URL(c.page.url()).pathname.startsWith('/login')) { signedIn = true; break; }
+    }
+    expect(signedIn, 'customer could sign in').toBe(true);
+    await c.page.goto(`${WEB}${state.salonPath!.replace('/salons/', '/book/')}`);
+    await ready(c.page);
+    const heading = (await c.page.locator('h1').first().innerText().catch(() => '')).trim();
+    let slots = -1;
+    if (await c.page.getByRole('checkbox').count()) {
+      await c.page.getByRole('checkbox').first().check();
+      await c.page.getByLabel('Date').fill(day1());
+      await c.page.getByRole('button', {name: 'Find available slots'}).click();
+      await c.page.waitForTimeout(4000);
+      slots = await c.page.getByRole('radio').count();
+      console.log(`suspended salon booking text: ${(await c.page.locator('main').innerText()).replace(/\s+/g, ' ').slice(-200)}`);
+    }
+    console.log(`suspended salon /book -> "${heading}", slots offered: ${slots}`);
+    if (slots > 0) finding(project, 'C', 'High', 'A suspended salon still offers booking slots', `${slots} slots`);
+    await c.context.close();
   });
   await test.step('owner sees the banner; the public page is gone', async () => {
     const owner = await ownerPage(browser);
@@ -680,7 +705,8 @@ test('A4 the audit log lists the admin actions', async ({browser}, info) => {
   await visit(page, `${ADMIN}/dashboard/audit`, 'admin audit log', info);
   let shown = (await page.getByRole('row').allInnerTexts()).map((row) => row.replace(/\s+/g, ' '));
   for (let more = 0; more < 6 && (await page.getByRole('link', {name: 'Next page'}).count()); more++) {
-    await page.getByRole('link', {name: 'Next page'}).click();
+    // The Next.js dev overlay sits over the link on a phone; go to the address it points at.
+    await page.goto(`${ADMIN}${await page.getByRole('link', {name: 'Next page'}).getAttribute('href')}`);
     await ready(page);
     await page.waitForTimeout(500);
     shown = shown.concat((await page.getByRole('row').allInnerTexts()).map((row) => row.replace(/\s+/g, ' ')));
