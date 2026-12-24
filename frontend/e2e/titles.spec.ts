@@ -14,6 +14,7 @@ test('pages name themselves in the title', async ({page}) => {
   for (const [path, title] of [
     ['/', 'SO-CALLED SALON'],
     ['/discover', 'Discover salons | SO-CALLED SALON'],
+    ['/for-salons', 'For salon owners | SO-CALLED SALON'],
     ['/partner/login', 'Salon owner sign in | SO-CALLED SALON'],
     ['/password/forgot', 'Forgot your password | SO-CALLED SALON'],
     ['/salons/e2e-studio', 'Lime Test Studio | SO-CALLED SALON'],

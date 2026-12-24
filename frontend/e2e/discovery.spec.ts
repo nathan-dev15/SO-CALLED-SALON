@@ -1,4 +1,5 @@
 import {expect, hydrated, test} from './fixtures';
+import {WEB_URL} from './test-data';
 
 test('a visitor searches from the home page and opens a salon and a stylist', async ({page}) => {
   await page.goto('/');
@@ -44,4 +45,15 @@ test('a visitor who wants to book is sent to customer sign-in', async ({page}) =
   await page.goto('/salons/e2e-studio');
   await page.getByRole('link', {name: 'Book appointment'}).click();
   await expect(page).toHaveURL('/login');
+});
+
+test('a salon page can be shared on WhatsApp', async ({page}) => {
+  await page.goto('/salons/e2e-studio');
+  const share = page.getByRole('link', {name: /Share on WhatsApp/});
+  const href = (await share.getAttribute('href')) ?? '';
+  expect(href).toMatch(/^https:\/\/wa\.me\/\?text=/);
+  // SITE_URL is the test server's address (playwright.config.ts), so the message carries the salon's page.
+  expect(new URL(href).searchParams.get('text')).toBe(`Lime Test Studio, Adyar, Chennai on SO-CALLED SALON: ${WEB_URL}/salons/e2e-studio`);
+  await expect(share).toHaveAttribute('target', '_blank');
+  await expect(share).toHaveAttribute('rel', 'noopener noreferrer');
 });

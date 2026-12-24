@@ -63,6 +63,7 @@ const setPassword = async (page: Page) => {
 
 const publicScreens: Screen[] = [
   {name: 'home', path: '/', reach: all(button('Find salons'), link('Business portal'), ...header)},
+  {name: 'for-salons', path: '/for-salons', reach: all(link('Business portal'), ...header)},
   {name: 'discover', path: '/discover', reach: all(button('Find salons'), link('View salon'), ...header)},
   {name: 'discover-no-match', path: '/discover?city=Nowhere', reach: all(link('Clear filters'), ...header)},
   {name: 'salon', path: '/salons/e2e-studio', reach: all(link('Book appointment'), link('← Discover'), ...header)},

@@ -1,5 +1,40 @@
 import Link from 'next/link';
-import {Header,Footer,SearchForm} from '../features/marketplace/components';
+import {Header, Footer, SearchForm} from '../features/marketplace/components';
 import {bookingEnabled} from '../features/marketplace/flags';
 import {categories} from '../features/marketplace/model';
-export default function Home(){return <><Header/><main className="mx-auto max-w-7xl px-6"><section className="rounded-[2rem] bg-[#20231f] px-8 py-16 text-[#faf9f2] md:px-16"><p className="text-sm tracking-widest text-[#d9f76e]">BEAUTY. STYLE. SIMPLIFIED.</p><h1 className="mt-5 max-w-3xl text-5xl font-bold tracking-tight md:text-7xl">Find your style. {bookingEnabled()?'Book':'Find'} your salon.</h1><p className="my-6 text-lg text-white/75">Discover beauty and grooming services.</p><SearchForm/></section><section className="py-12"><h2 className="mb-6 text-3xl font-bold">Explore services</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">{categories.map(c=><Link key={c} href={`/discover?category=${c}`} className="rounded-2xl border bg-white p-6 font-bold hover:bg-[#e9eccf]">{c} →</Link>)}</div></section><section className="rounded-2xl bg-[#e9eccf] p-8"><h2 className="mb-4 text-3xl font-bold">Grow your salon business</h2><Link href="/partner/login" className="inline-block rounded-full bg-[#20231f] px-6 py-3 text-white">Business portal</Link></section></main><Footer/></>}
+import {getMarketplace} from '../features/marketplace/repository';
+import {supportEmail} from '../features/marketing/contact';
+import {pickSalons} from '../features/marketing/featured';
+import {Cities, ClosingCta, HomeFaq, HomeHero, HowItWorks, OwnersBand, SalonsStrip, TrustRow} from '../features/marketing/home-sections';
+
+// The home page is built from sections in features/marketing/home-sections.tsx. Variants: booking on or off.
+export default async function Home() {
+  const booking = bookingEnabled();
+  // The strip is left out when salon data cannot be read, or is demo data: the rest of the page does not depend on it.
+  const data = await getMarketplace();
+  const salons = data.error || data.demo ? [] : pickSalons(data.salons);
+  return (
+    <>
+      <Header />
+      <main className="overflow-x-clip">
+        <HomeHero booking={booking} search={<SearchForm />} />
+        <SalonsStrip salons={salons} />
+        <HowItWorks booking={booking} />
+        <Cities />
+        <section className="mx-auto w-full max-w-[1200px] px-6 pb-20">
+          <h2 className="mb-6 text-3xl font-bold">Explore services</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {categories.map((c) => (
+              <Link key={c} href={`/discover?category=${c}`} className="rounded-2xl border bg-white p-6 font-bold hover:bg-[#e9eccf]">{c} →</Link>
+            ))}
+          </div>
+        </section>
+        <OwnersBand />
+        <TrustRow booking={booking} />
+        <HomeFaq booking={booking} contact={supportEmail()} />
+        <ClosingCta />
+      </main>
+      <Footer />
+    </>
+  );
+}

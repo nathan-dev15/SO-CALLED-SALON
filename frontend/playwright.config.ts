@@ -36,7 +36,7 @@ export default defineConfig({
   webServer: [
     {command: 'node e2e/mock-backend.mjs', url: `${MOCK_URL}/__health`, reuseExistingServer: false},
     // Customer booking is off by default; the flows here need it. playwright.booking-off.config.ts covers it off.
-    app('web', WEB_URL, {MARKETPLACE_DEMO: 'false', BOOKING_ENABLED: 'true'}),
+    app('web', WEB_URL, {MARKETPLACE_DEMO: 'false', BOOKING_ENABLED: 'true', SITE_URL: WEB_URL}),
     // The admin root is a 404 by design, so readiness is checked on robots.txt.
     app('admin', `${ADMIN_URL}/robots.txt`, {ADMIN_ENTRY_TOKEN: ADMIN_ENTRY}),
   ],

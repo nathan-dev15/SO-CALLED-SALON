@@ -6,7 +6,7 @@ Owner: Arjun. For review by the Product Owner. Status: **plan and draft copy onl
 
 Today `/` is a basic landing page: a hero ("BEAUTY. STYLE. SIMPLIFIED."), a search box, category links and a "Grow your salon business" block. It meets FR-01 in its basic form. It is not a full public website: no sections that explain the product, no pricing, no legal or contact pages, no search-engine basics, a one-line footer.
 
-Goal: a home page that makes a **customer** want to book and a **salon owner** want to register, plus the pages a real product must have (privacy, terms, contact), and the basics that make the site findable and shareable.
+Goal: a home page that makes a **customer** want to book and a **salon owner** want to join (by invitation), plus the pages a real product must have (privacy, terms, contact), and the basics that make the site findable and shareable.
 
 ## 2. Rules for the content
 
@@ -22,7 +22,7 @@ Goal: a home page that makes a **customer** want to book and a **salon owner** w
 |---|---|---|
 | Home (rebuilt) | `/` | approve copy; images or approval for plain colour blocks |
 | For salons | `/for-salons` | approve copy; plan prices if shown |
-| Pricing | `/pricing` | plan names, prices, what each plan includes. **Blocked until decided.** Until then the section is left out and "For salons" says "Register your salon" |
+| Pricing | `/pricing` | plan names, prices, what each plan includes. **Blocked until decided.** Until then the section is left out and "For salons" explains that salons join by invitation |
 | Contact and support | `/contact` | a support email address (and phone if wanted) |
 | Privacy policy | `/privacy` | the text (legal), contact for data requests, how long `audit.events.source_ip` is kept |
 | Terms of use | `/terms` | the text (legal) |
@@ -35,9 +35,9 @@ All pages use the existing header and footer components. The footer grows into a
 1. **Hero.** Kicker: BEAUTY. STYLE. SIMPLIFIED. Headline: "Find your salon. Book your time." (when booking is off: "Find your salon.") Sub-line: "Salons in Chennai, Coimbatore and Trichy: compare services and prices in rupees, and pick a time that suits you." Search box (existing). Secondary link: "I run a salon →".
 2. **How it works (customers), three steps.** "1 Search: by service, city or category." "2 Choose: a salon, a stylist and a time that is free." "3 Book: we hold the slot for a few minutes while you confirm, then email you the details." (Booking-off variant: the steps stop at "Choose" and say "Online booking opens soon".)
 3. **Cities and popular services.** Three city tiles, Chennai, Coimbatore and Trichy, each linking to the Discover page filtered by that city (`/discover?city=Chennai`), then the existing category links as tiles.
-4. **For salon owners.** Headline: "Run your salon from one place." Four points: "Your public page: services, prices and stylists." "Working hours and holidays that stop double bookings." "A calendar and a list of today's appointments, for you and for each stylist." "Your customers and your subscription in one portal." Button: "Register your salon".
+4. **For salon owners.** Headline: "Run your salon from one place." Four points: "Your public page: services, prices and stylists." "Working hours and holidays that stop double bookings." "A calendar and a list of today's appointments, for you and for each stylist." "Your customers and your subscription in one portal." Button: "Business portal" (sign in) and a link to the For salons page. **There is no self-registration:** a salon is created by the platform, the owner accepts an emailed invitation, and the salon is approved before it is listed.
 5. **Trust and clarity.** "Times are shown in India time. Prices are in rupees. You can cancel or reschedule from your account while the salon's notice period allows." (The notice period is D-018; wording checked against the rule before launch.)
-6. **FAQ (short).** Is it free for customers? Yes, no fee to search or book. How do I cancel or reschedule? From My appointments. How do I list my salon? Register; we review it and email you when it is approved. Which cities? Chennai, Coimbatore and Trichy, with more to follow. Where is my data kept and can I delete my account? Account deletion is in your profile; see the Privacy policy.
+6. **FAQ (short).** Is it free for customers? Yes, no fee to search or book. How do I cancel or reschedule? From My appointments. How does my salon get listed? Salons join by invitation: we create the salon and email an invitation, and we approve every salon before it appears. Which cities? Chennai, Coimbatore and Trichy, with more to follow. Where is my data kept and can I delete my account? Account deletion is in your profile; see the Privacy policy.
 7. **Closing call to action.** "Ready? Find a salon" and "List your salon".
 
 Every sentence above is checked against the code before it ships. Anything not true on launch day is removed, not softened.
@@ -105,3 +105,17 @@ Decided by the Product Owner on 2026-12-24. What it changes in this plan:
 - **Launch data:** the first salons in the three cities need to be created and approved before launch, otherwise Discover is empty. Super Admin setup and salon invitations are in [SUPER_ADMIN_SETUP.md](../../SUPER_ADMIN_SETUP.md). The demo catalogue must stay off (`MARKETPLACE_DEMO` unset).
 - **Language:** the product is English only. A Tamil version needs every screen and email translated and is a separate project; the plan keeps English for launch and records this as an open question for the Product Owner (recommended: after launch).
 - **Time and money:** unchanged; India time and rupees already apply everywhere.
+
+## 11. Status, 2026-12-24 (branch `feat/P8-marketing-home`)
+
+Built and tested, waiting for the Product Owner's approval to merge into `development`:
+
+| Task | State |
+|---|---|
+| M2 Home page | Built (3D design A). Sections: hero with search, how it works, salons strip, city tiles, services, owner section, trust row, FAQ, closing call to action. Booking on and booking off both covered by tests. |
+| M3 For salons page | Built at `/for-salons` (what the owner portal does, how a salon joins, FAQ). Joining is by invitation. |
+| M6 SEO (partly) | `robots.txt` and `sitemap.xml` built; both need `SITE_URL`. The home page and For salons page have descriptions. Open Graph, favicon and structured data are not done (need the production address and a logo). |
+| Added: Share on WhatsApp | Link on every salon page (`https://wa.me/?text=`). Loads nothing from WhatsApp until clicked. |
+| Added: salons strip | Up to six listed salons, taken in turn from each city. It does **not** say "new": the public salon list carries no approval date, and the database hides it from the public on purpose. Showing "new" would need a migration that opens that column or adds a public function, and a security decision. |
+
+Still open: M1 (copy approval), M4 (privacy, terms, contact need the Product Owner's text), M5 (prices), M8 (claims review and CSP check in a browser), M9 (city spelling). Configuration: `SUPPORT_EMAIL` and `SITE_URL` in `docs/RELEASE_CONFIG.md`.
