@@ -184,3 +184,44 @@ export const mail = async (recipient: string, part = ''): Promise<Mail> => JSON.
 export async function fillForm(form: import('@playwright/test').Locator, values: Record<string, string>) {
   for (const [label, value] of Object.entries(values)) await form.getByLabel(label, {exact: true}).fill(value);
 }
+
+/** Opens the newest invitation link sent to `email` and sets the password. Returns the heading text seen after. */
+export async function acceptInvitation(page: Page, email: string, subjectPart = 'invit') {
+  expect(await waitMail(email, subjectPart), `an invitation mail for ${email}`).toBe(true);
+  const message = await mail(email, subjectPart);
+  const link = message?.links.find((candidate) => candidate.includes('/invitation/accept#token='));
+  if (!link) throw new Error(`no invitation link in the mail for ${email}`);
+  await page.goto(link);
+  await ready(page);
+  await page.getByLabel('New password', {exact: true}).fill(PASSWORD);
+  await page.getByLabel('Repeat password', {exact: true}).fill(PASSWORD);
+  await page.getByRole('button', {name: 'Set password'}).click();
+  return link;
+}
+
+export async function signInWeb(page: Page, loginPath: string, email: string, password = PASSWORD) {
+  await page.goto(`${WEB}${loginPath}`);
+  await ready(page);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', {name: 'Sign in'}).click();
+}
+
+/** Fills the generic "Add record" form (inputs and selects) and saves. Returns the status text. */
+export async function addRecord(page: Page, values: Record<string, string>, heading = 'Add record') {
+  const form = page.locator('form').filter({has: page.getByRole('heading', {name: heading})}).first();
+  for (const [label, value] of Object.entries(values)) {
+    const field = form.locator(`[name="${label.replaceAll(' ', '_')}"]`);
+    const tag = await field.evaluate((element) => element.tagName.toLowerCase());
+    if (tag === 'select') await field.selectOption({label: value});
+    else await field.fill(value);
+  }
+  const answered = page.waitForResponse((response) => response.request().method() === 'POST', {timeout: 30_000});
+  await form.getByRole('button', {name: 'Save'}).click();
+  await answered;
+  const status = form.getByRole('status');
+  await expect(form.getByRole('button', {name: 'Save'})).toBeEnabled({timeout: 30_000});
+  await expect(status).not.toHaveText('', {timeout: 30_000});
+  await page.waitForTimeout(300);
+  return (await status.innerText()).trim();
+}

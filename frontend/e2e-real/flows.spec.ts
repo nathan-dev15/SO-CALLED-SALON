@@ -182,3 +182,183 @@ test('A3 admin: plans (create, edit price), assign to a salon, settings, reports
     finding(project, 'A', 'Medium', 'Global categories nav item leads to a dead screen', `the page says: ${seen.slice(0, 160)}; /api/v1/admin/categories has no backend route`);
   });
 });
+
+import {acceptInvitation, signInWeb} from './lib';
+
+test('B1 owners accept the invitation, set a password and sign in; a used link is refused', async ({browser}, info) => {
+  test.skip(!state.owner1, 'A1 has not run');
+  for (const [label, email, salon] of [['owner1', state.owner1!, state.salon1!], ['owner2', state.owner2!, state.salon2!]]) {
+    const {page} = await role(browser, label, issues, project);
+    const link = await acceptInvitation(page, email);
+    await expect(page.getByRole('link', {name: 'Salon owner sign in'})).toBeVisible({timeout: 30_000});
+    await page.getByRole('link', {name: 'Salon owner sign in'}).click();
+    await ready(page);
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', {name: 'Sign in'}).click();
+    await page.waitForURL((url) => url.pathname.startsWith('/partner') && !url.pathname.startsWith('/partner/login'), {timeout: 60_000});
+    console.log(`${label} landed on ${new URL(page.url()).pathname}`);
+    await expect(page.getByText(salon).first()).toBeVisible();
+    if (label === 'owner1') {
+      await test.step('the used link is refused', async () => {
+        const second = await role(browser, 'owner1-reuse', issues, project);
+        await second.page.goto(link);
+        await ready(second.page);
+        await second.page.getByLabel('New password', {exact: true}).fill(PASSWORD + 'x');
+        await second.page.getByLabel('Repeat password', {exact: true}).fill(PASSWORD + 'x');
+        await second.page.getByRole('button', {name: 'Set password'}).click();
+        await expect(second.page.getByRole('alert').filter({hasText: /./})).toBeVisible({timeout: 30_000});
+        console.log(`reused link says: ${await second.page.getByRole('alert').filter({hasText: /./}).first().innerText()}`);
+        await second.context.close();
+      });
+    }
+    await page.context().close();
+  }
+});
+
+import {addRecord} from './lib';
+
+const ownerPage = async (browser: import('@playwright/test').Browser, label = 'owner1', email = () => state.owner1!) => {
+  const session = await role(browser, label, issues, project);
+  await signInWeb(session.page, '/partner/login', email());
+  await session.page.waitForURL((url) => url.pathname.startsWith('/partner') && !url.pathname.startsWith('/partner/login'), {timeout: 60_000});
+  return session;
+};
+
+test('B2 owner sets up the salon: profile, branch, services, stylist invite, working hours, holiday', async ({browser}, info) => {
+  test.skip(!state.owner1, 'A1/B1 have not run');
+  const {page} = await ownerPage(browser);
+  state.stylist = `stylist-${state.run}-${project}@example.test`;
+  state.stylistName = 'Sunita Stylist';
+  await test.step('salon profile', async () => {
+    await visit(page, `${WEB}/partner/salon`, 'owner salon profile', info);
+    const edit = page.locator('form').filter({has: page.getByRole('heading', {name: 'Edit record'})});
+    await edit.getByLabel('address', {exact: true}).fill('12 Lake View Road, Adyar');
+    await edit.getByLabel('phone', {exact: true}).fill('+91 98400 12345');
+    await edit.getByRole('button', {name: 'Save'}).click();
+    await expect(edit.getByRole('status')).toHaveText('Saved.', {timeout: 30_000});
+    await visit(page, `${WEB}/partner/salon`, 'owner salon profile saved', info);
+    await expect(page.getByRole('cell', {name: '12 Lake View Road, Adyar'})).toBeVisible();
+  });
+  await test.step('a second branch', async () => {
+    await visit(page, `${WEB}/partner/branches`, 'owner branches', info);
+    console.log('branch add: ' + await addRecord(page, {name: 'QA Annex', address: '4 Beach Road, Besant Nagar', phone: '+91 98400 54321'}));
+    await visit(page, `${WEB}/partner/branches`, 'owner branches after add', info);
+    await expect(page.getByRole('cell', {name: 'QA Annex'})).toBeVisible();
+  });
+  await test.step('categories are read-only and listed', async () => {
+    await visit(page, `${WEB}/partner/categories`, 'owner categories', info);
+    await expect(page.getByRole('cell', {name: 'Hair', exact: true})).toBeVisible();
+  });
+  await test.step('services', async () => {
+    await visit(page, `${WEB}/partner/services`, 'owner services', info);
+    console.log('service 1: ' + await addRecord(page, {name: 'QA Haircut', price: '500', 'duration minutes': '30', category: 'Hair'}));
+    console.log('service 2: ' + await addRecord(page, {name: 'QA Facial', price: '1200', 'duration minutes': '45', category: 'Skin'}));
+    await visit(page, `${WEB}/partner/services`, 'owner services after add', info);
+    await expect(page.getByRole('row').filter({hasText: 'QA Haircut'}).first()).toContainText('Hair');
+    await expect(page.getByRole('row').filter({hasText: 'QA Facial'}).first()).toContainText('Skin');
+  });
+  await test.step('invite a stylist', async () => {
+    await visit(page, `${WEB}/partner/stylists`, 'owner stylists', info);
+    console.log('stylist add: ' + await addRecord(page, {name: state.stylistName!, email: state.stylist!}));
+    await visit(page, `${WEB}/partner/stylists`, 'owner stylists after invite', info);
+    const row = page.getByRole('row').filter({hasText: state.stylistName!});
+    console.log(`stylist row: ${(await row.innerText()).replace(/\s+/g, ' ')}`);
+    expect(await waitMail(state.stylist!, 'invit'), 'stylist invitation mail').toBe(true);
+    await page.getByRole('button', {name: 'Resend invitation'}).first().click();
+    await expect(page.getByRole('group', {name: `Actions for ${state.stylistName}`}).getByRole('status')).not.toHaveText('', {timeout: 30_000});
+  });
+  await test.step('working hours Monday to Sunday', async () => {
+    await visit(page, `${WEB}/partner/working-hours`, 'owner working hours', info);
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+      const message = await addRecord(page, {day, start: '09:00', end: '19:00'});
+      if (message !== 'Saved.') finding(project, 'B', 'Medium', `working hours ${day} did not save`, message);
+    }
+    await visit(page, `${WEB}/partner/working-hours`, 'owner working hours after', info);
+    await expect(page.getByRole('row').filter({hasText: 'Sunday'}).first()).toBeVisible();
+  });
+  await test.step('holiday', async () => {
+    await visit(page, `${WEB}/partner/holidays`, 'owner holidays', info);
+    console.log('holiday: ' + await addRecord(page, {name: 'QA Republic Day', date: '2027-01-26'}));
+    await visit(page, `${WEB}/partner/holidays`, 'owner holidays after', info);
+    await expect(page.getByRole('cell', {name: 'QA Republic Day'})).toBeVisible();
+  });
+});
+
+test('C1 stylist accepts the invitation, signs in, sets availability and profile', async ({browser}, info) => {
+  test.skip(!state.stylist, 'B2 has not run');
+  const {page} = await role(browser, 'stylist', issues, project);
+  await acceptInvitation(page, state.stylist!);
+  const signInLink = page.getByRole('link', {name: /sign in/i}).first();
+  await expect(signInLink).toBeVisible({timeout: 30_000});
+  console.log(`after accept the page offers: ${await signInLink.innerText()} -> ${await signInLink.getAttribute('href')}`);
+  await signInWeb(page, '/stylist/login', state.stylist!);
+  await page.waitForURL((url) => url.pathname.startsWith('/stylist') && !url.pathname.startsWith('/stylist/login'), {timeout: 60_000});
+  console.log(`stylist landed on ${new URL(page.url()).pathname}`);
+  await test.step('availability', async () => {
+    await visit(page, `${WEB}/stylist/availability`, 'stylist availability', info);
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+      const message = await addRecord(page, {day, start: '10:00', end: '18:00'});
+      if (message !== 'Saved.') finding(project, 'C', 'Medium', `stylist availability ${day} did not save`, message);
+    }
+    await visit(page, `${WEB}/stylist/availability`, 'stylist availability after', info);
+    console.log(`availability table: ${(await page.getByRole('table').first().innerText()).replace(/\s+/g, ' ').slice(0, 300)}`);
+  });
+  for (const [path, label] of [['dashboard', 'stylist dashboard'], ['appointments', 'stylist appointments'], ['calendar', 'stylist calendar'], ['profile', 'stylist profile'], ['day-off', 'stylist day off']] as const) {
+    await test.step(label, async () => {
+      await visit(page, `${WEB}/stylist/${path}`, label, info);
+      console.log(`==== ${label}\n${(await page.locator('main').ariaSnapshot()).slice(0, 1500)}`);
+    });
+  }
+  const nav = (await page.locator('nav, aside').first().innerText()).replace(/\s+/g, ' ');
+  console.log(`stylist nav: ${nav}`);
+});
+
+async function customerSession(browser: import('@playwright/test').Browser, email: string, label = 'customer') {
+  const session = await role(browser, label, issues, project);
+  await signInWeb(session.page, '/login', email);
+  await session.page.waitForURL((url) => !url.pathname.startsWith('/login'), {timeout: 60_000});
+  return session;
+}
+
+test('D1 customer registers, verifies the email and signs in', async ({browser}, info) => {
+  test.skip(!state.stylist, 'B2 has not run');
+  state.customer = `customer-${state.run}-${project}@example.test`;
+  state.customer2 = `customerb-${state.run}-${project}@example.test`;
+  const {page} = await role(browser, 'customer-reg', issues, project);
+  await visit(page, `${WEB}/register`, 'customer register', info);
+  const form = page.locator('main form');
+  await form.getByLabel('name', {exact: true}).fill('Chitra Customer');
+  await form.getByLabel('email', {exact: true}).fill(state.customer!);
+  await form.getByLabel('phone', {exact: true}).fill('+91 90000 11111');
+  await form.getByLabel('Password', {exact: true}).fill(PASSWORD);
+  await form.getByRole('button', {name: 'Register'}).click();
+  await expect(form.getByRole('status')).not.toHaveText('', {timeout: 30_000});
+  console.log(`register says: ${(await form.getByRole('status').innerText()).trim()} | url ${new URL(page.url()).pathname}`);
+  await test.step('signing in before verifying is refused', async () => {
+    const second = await role(browser, 'customer-unverified', issues, project);
+    await signInWeb(second.page, '/login', state.customer!);
+    await expect(second.page.getByRole('alert').filter({hasText: /./})).toBeVisible({timeout: 30_000});
+    console.log(`unverified sign-in says: ${(await second.page.getByRole('alert').filter({hasText: /./}).first().innerText()).trim()}`);
+    await second.context.close();
+  });
+  await test.step('the verification mail has a working link', async () => {
+    expect(await waitMail(state.customer!, 'verif'), 'verification mail').toBe(true);
+    const message = await mail(state.customer!, 'verif');
+    const link = message?.links.find((candidate) => candidate.includes('/verify-email#token='));
+    expect(link, 'verification link in the mail').toBeTruthy();
+    expect(message?.empty_href).toBe(false);
+    await page.goto(link!);
+    await ready(page);
+    console.log(`verify page: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
+    const confirm = page.getByRole('button', {name: /verify|confirm/i});
+    if (await confirm.count()) await confirm.first().click();
+    await expect(page.getByText(/verified|you can sign in|now sign in/i).first()).toBeVisible({timeout: 30_000});
+  });
+  await test.step('sign in', async () => {
+    const {page: signedIn, context} = await customerSession(browser, state.customer!);
+    console.log(`customer landed on ${new URL(signedIn.url()).pathname}`);
+    console.log(`==== account\n${(await signedIn.locator('main').ariaSnapshot()).slice(0, 1500)}`);
+    await context.close();
+  });
+});
