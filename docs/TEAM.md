@@ -15,6 +15,22 @@ Product Owner: Shanmuga. Names and personalities are role styles for AI agents; 
 | Rahul | Security and code review | [rahul_security](../.codex/agents/rahul_security.toml) | Integrated sprint on `development` |
 | Nisha | Business analysis and research | [nisha-business-analyst](../.claude/agents/nisha-business-analyst.md) (Claude agent) | Feasibility studies, market and competitor research, business cases. Writes `docs/research/` only |
 
+## Mobile app team
+
+A separate team for the React Native and Expo app, so mobile and web progress without waiting
+for each other. Deepak plans and assigns; Sneha reports to Arjun, not to Deepak, so the build
+is judged by someone who did not write it.
+
+| Name | Role | Claude definition | Scope |
+|---|---|---|---|
+| Deepak | Mobile App Lead | [deepak-mobile-lead](../.claude/agents/deepak-mobile-lead.md) | App shell, navigation, theme, typed API client, release config. Plans the programme and splits it into developer tasks |
+| Kavya | Mobile customer experience | [kavya-mobile-customer](../.claude/agents/kavya-mobile-customer.md) | Discovery, salon detail, service and stylist choice, slots, hold and confirmation, appointments, profile |
+| Manoj | Mobile partner and stylist experience | [manoj-mobile-partner](../.claude/agents/manoj-mobile-partner.md) | Dashboard, bookings, calendars, opening hours, holidays, staff, services, salon profile |
+| Sneha | Independent mobile QA | [sneha-mobile-qa](../.claude/agents/sneha-mobile-qa.md) | End-to-end tests, real-device matrix, accessibility and performance. Tests and reports only |
+
+The mobile team never edits `backend/` or `frontend/`. A missing endpoint becomes a written
+gap and a proposed contract from Deepak to Arjun, who gives the work to Vikram.
+
 QA runs **once per completed sprint**, not after each task. Developers run unit tests per task; Arjun checks the evidence. Two Claude QA subagents ([qa-automation-engineer](../.claude/agents/qa-automation-engineer.md), [security-code-reviewer](../.claude/agents/security-code-reviewer.md)) exist but run only when Shanmuga asks, so QA tokens are not spent twice.
 
 File ownership is listed in each definition. No file has two owners.

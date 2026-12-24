@@ -6,7 +6,10 @@
 **Assumed start:** Monday 28 December 2026, the first working day after the 25 December web release
 
 Sprints are two weeks. Every task below names an owner, what it waits for, and how we will
-know it is done. Nothing starts until the three decisions at the end of `MOBILE_PLAN.md` are
+know it is done. The work is carried by the mobile team — **Deepak** (lead: shell, navigation,
+theme, API client, release), **Kavya** (customer screens), **Manoj** (partner and stylist
+screens) and **Sneha** (QA) — so no task here competes with the web product. The only shared
+person is Vikram, for the four backend unblockers in M1. Nothing starts until the three decisions at the end of `MOBILE_PLAN.md` are
 answered.
 
 ---
@@ -40,10 +43,10 @@ Three tracks run in parallel. The store enrolment track matters most and costs t
 | Task | Owner | Waits for | Done when |
 |---|---|---|---|
 | **M-G1** Start Apple and Google developer enrolment | Product Owner + Team Lead | Decision on company vs individual accounts, and the fees | Both applications submitted; D-U-N-S requested if enrolling as an organisation |
-| **M-B1** Expo app scaffold: strict TypeScript, Expo Router, lint, Vitest or Jest, folder structure | Priya | Repo-location decision, app name and identifier | `npx expo start` opens the app in Expo Go on a real Android phone and a real iPhone; lint and an example test pass in CI |
-| **M-B2** Theme from the brand tokens and the base components: button, input, card, header, loader, skeleton, empty state, error state | Priya | M-B1 | Every component has typed props, a rendered test, a 44 px minimum tap target, and reads correctly in light and dark |
-| **M-B3** Typed API client: base URL per environment, bearer attachment, timeout, cancellation, consistent error mapping | Priya | M-B1 | A request to `GET /public/salons` against the dev API returns parsed, Zod-validated data; a 401, a 500 and a network failure each map to a distinct typed error, covered by tests |
-| **M-B4** Secure session storage in Expo SecureStore | Priya | M-B3 | A token survives an app restart; `SecureStore` is the only place it is written; no token appears in any log |
+| **M-B1** Expo app scaffold: strict TypeScript, Expo Router, lint, Vitest or Jest, folder structure | Deepak | Repo-location decision, app name and identifier | `npx expo start` opens the app in Expo Go on a real Android phone and a real iPhone; lint and an example test pass in CI |
+| **M-B2** Theme from the brand tokens and the base components: button, input, card, header, loader, skeleton, empty state, error state | Deepak | M-B1 | Every component has typed props, a rendered test, a 44 px minimum tap target, and reads correctly in light and dark |
+| **M-B3** Typed API client: base URL per environment, bearer attachment, timeout, cancellation, consistent error mapping | Deepak | M-B1 | A request to `GET /public/salons` against the dev API returns parsed, Zod-validated data; a 401, a 500 and a network failure each map to a distinct typed error, covered by tests |
+| **M-B4** Secure session storage in Expo SecureStore | Deepak | M-B3 | A token survives an app restart; `SecureStore` is the only place it is written; no token appears in any log |
 | **M-A1** Session refresh, or a longer mobile session (gap B3) | Vikram | Product Owner decision 4 | New behaviour has tests for success, 401, expired and revoked; the existing one-hour web behaviour is unchanged |
 | **M-A2** Rate limiting for untrusted callers (gap B4) | Vikram, reviewed by Rahul | — | A device without a BFF key is limited per account or per device rather than per shared IP; Rahul signs off in writing |
 | **M-A3** `GET /public/salons/{id}` (gap B1) | Vikram | — | Returns one salon; tests cover found, not found, and a salon that is not approved |
@@ -58,13 +61,13 @@ the dev API, and stores a session securely.
 
 | Task | Owner | Waits for | Done when |
 |---|---|---|---|
-| **M-C1** Sign-in screens for customer and for salon staff | Ananya | M-B2, M-B3 | A wrong password, a locked account and a network failure each show a specific message; no partner sign-up is offered anywhere |
-| **M-C2** Session restore and role-aware navigation | Ananya | M-B4, M-A1 | On launch the app calls `GET /session` and opens the experience the backend's roles allow, never the one a UI choice implied |
-| **M-C3** Account states: unverified email, pending partner, disabled, revoked session | Ananya | M-C2 | Each state has a screen that says what is wrong and what to do; an expired session returns the user to sign-in without losing their place |
-| **M-C4** Logout and cache clearing | Ananya | M-C2 | Logout clears SecureStore and every per-user query; signing in as another account shows none of the previous account's data |
-| **M-C5** Customer registration, email verification and password reset | Ananya | M-C1 | All three flows complete against the real API, including resending a verification mail |
-| **M-D1** Salon discovery list | Ananya | M-A4 | Paged list with loading, empty, error and offline states; pull to refresh; search by name and city |
-| **M-F1** Test harness: component and integration test patterns, fixtures, a mock API layer | Divya | M-B3 | A new screen can be tested without hitting the network; the pattern is documented |
+| **M-C1** Sign-in screens for customer and for salon staff | Kavya | M-B2, M-B3 | A wrong password, a locked account and a network failure each show a specific message; no partner sign-up is offered anywhere |
+| **M-C2** Session restore and role-aware navigation | Kavya | M-B4, M-A1 | On launch the app calls `GET /session` and opens the experience the backend's roles allow, never the one a UI choice implied |
+| **M-C3** Account states: unverified email, pending partner, disabled, revoked session | Kavya | M-C2 | Each state has a screen that says what is wrong and what to do; an expired session returns the user to sign-in without losing their place |
+| **M-C4** Logout and cache clearing | Kavya | M-C2 | Logout clears SecureStore and every per-user query; signing in as another account shows none of the previous account's data |
+| **M-C5** Customer registration, email verification and password reset | Kavya | M-C1 | All three flows complete against the real API, including resending a verification mail |
+| **M-D1** Salon discovery list | Kavya | M-A4 | Paged list with loading, empty, error and offline states; pull to refresh; search by name and city |
+| **M-F1** Test harness: component and integration test patterns, fixtures, a mock API layer | Sneha | M-B3 | A new screen can be tested without hitting the network; the pattern is documented |
 
 **Milestone 2, Friday 22 January:** a customer, an owner and a stylist each sign in on a
 phone and reach their own experience, with the wrong one unreachable.
@@ -77,12 +80,12 @@ phone and reach their own experience, with the wrong one unreachable.
 
 | Task | Owner | Waits for | Done when |
 |---|---|---|---|
-| **M-D2** Salon detail: services, stylists, hours, contact | Ananya | M-A3 | One request fills the screen; a salon with no rating and no description still looks finished |
-| **M-D3** Service and stylist selection | Ananya | M-D2 | Price and duration come from the API, never computed on the device |
-| **M-D4** Date and slot picking | Ananya | M-D3 | Slots come from `POST /booking/availability`; the device never invents availability; times are shown in India time |
-| **M-D5** Hold, confirm, and recovery | Ananya | M-D4 | The 120-second hold is visible and counts down; an expired hold, a taken slot and a lost connection each have a recovery path; a confirmation appears only after the backend confirms |
-| **M-D6** My appointments and cancellation | Ananya | M-C2 | Past and upcoming are separated; cancellation follows the backend's answer, not a local rule |
-| **M-D7** Profile and delete account | Ananya | M-C2 | Editing persists; deletion warns clearly and signs the user out |
+| **M-D2** Salon detail: services, stylists, hours, contact | Kavya | M-A3 | One request fills the screen; a salon with no rating and no description still looks finished |
+| **M-D3** Service and stylist selection | Kavya | M-D2 | Price and duration come from the API, never computed on the device |
+| **M-D4** Date and slot picking | Kavya | M-D3 | Slots come from `POST /booking/availability`; the device never invents availability; times are shown in India time |
+| **M-D5** Hold, confirm, and recovery | Kavya | M-D4 | The 120-second hold is visible and counts down; an expired hold, a taken slot and a lost connection each have a recovery path; a confirmation appears only after the backend confirms |
+| **M-D6** My appointments and cancellation | Kavya | M-C2 | Past and upcoming are separated; cancellation follows the backend's answer, not a local rule |
+| **M-D7** Profile and delete account | Kavya | M-C2 | Editing persists; deletion warns clearly and signs the user out |
 
 **Milestone 3, Friday 5 February:** a real appointment booked from a phone, visible in the
 owner's web portal.
@@ -91,11 +94,11 @@ owner's web portal.
 
 | Task | Owner | Waits for | Done when |
 |---|---|---|---|
-| **M-E1** Partner dashboard and today's bookings | Meera | M-C2 | Counts and the day's list match the web portal for the same salon on the same day |
-| **M-E2** Booking detail and the status actions the backend permits | Meera | M-E1 | An action the role lacks is absent, and is also refused by the API if forced |
-| **M-E3** Calendar and per-stylist calendar | Meera | M-E1 | Day and week views; a month with no bookings shows an empty state, not a blank screen |
-| **M-E4** Opening hours and holidays | Meera | M-E1 | Changes appear in the web portal; overlapping or invalid ranges are refused with a clear message |
-| **M-G2** Android beta build and distribution | Priya | M-B1 | A signed APK installs on a phone that has never had a development build |
+| **M-E1** Partner dashboard and today's bookings | Manoj | M-C2 | Counts and the day's list match the web portal for the same salon on the same day |
+| **M-E2** Booking detail and the status actions the backend permits | Manoj | M-E1 | An action the role lacks is absent, and is also refused by the API if forced |
+| **M-E3** Calendar and per-stylist calendar | Manoj | M-E1 | Day and week views; a month with no bookings shows an empty state, not a blank screen |
+| **M-E4** Opening hours and holidays | Manoj | M-E1 | Changes appear in the web portal; overlapping or invalid ranges are refused with a clear message |
+| **M-G2** Android beta build and distribution | Deepak | M-B1 | A signed APK installs on a phone that has never had a development build |
 
 **Milestone 4, Friday 19 February:** the Android beta is in the Product Owner's hands.
 
@@ -103,20 +106,20 @@ owner's web portal.
 
 | Task | Owner | Waits for | Done when |
 |---|---|---|---|
-| **M-E5** Stylists and invitations | Meera | M-E1 | An invited stylist receives the mail and can accept it on the phone |
-| **M-E6** Services and categories | Meera | M-E1 | Price and duration edits reach the public listing |
-| **M-E7** Salon profile and plan | Meera | M-E1 | The plan is read-only; nothing in the app can change billing |
-| **M-E8** Stylist availability and profile | Meera | M-C2 | A stylist's day off blocks slots for customers |
-| **M-F2** Integration tests for both journeys | Divya | M-D5, M-E3 | Booking hold, conflict, expiry and tenant isolation are each covered |
+| **M-E5** Stylists and invitations | Manoj | M-E1 | An invited stylist receives the mail and can accept it on the phone |
+| **M-E6** Services and categories | Manoj | M-E1 | Price and duration edits reach the public listing |
+| **M-E7** Salon profile and plan | Manoj | M-E1 | The plan is read-only; nothing in the app can change billing |
+| **M-E8** Stylist availability and profile | Manoj | M-C2 | A stylist's day off blocks slots for customers |
+| **M-F2** Integration tests for both journeys | Sneha | M-D5, M-E3 | Booking hold, conflict, expiry and tenant isolation are each covered |
 | **M-G3** Closed test opens on Google Play | Team Lead | M-G1, M-G2 | Testers opted in; the 14-day clock has started (see section 5) |
 
 ### M6 — quality · Mon 8 Mar to Fri 19 Mar
 
 | Task | Owner | Waits for | Done when |
 |---|---|---|---|
-| **M-F3** End-to-end flows on real devices | Divya | M-F2 | The seven critical flows pass on at least two Android phones and one iPhone |
-| **M-F4** Accessibility and reduced motion | Divya | — | Screen-reader labels on every control; contrast checked; no essential information carried by animation |
-| **M-F5** Performance on a mid-range Android phone | Divya | — | Lists are virtualised; the discovery screen is usable on a slow connection; no dropped frames on the booking flow |
+| **M-F3** End-to-end flows on real devices | Sneha | M-F2 | The seven critical flows pass on at least two Android phones and one iPhone |
+| **M-F4** Accessibility and reduced motion | Sneha | — | Screen-reader labels on every control; contrast checked; no essential information carried by animation |
+| **M-F5** Performance on a mid-range Android phone | Sneha | — | Lists are virtualised; the discovery screen is usable on a slow connection; no dropped frames on the booking flow |
 | **M-F6** Security review | Rahul | M-C4 | Tenant isolation, token storage, deep-link validation and logging all signed off |
 | **M-G4** Store listings, screenshots, privacy disclosures, DPDP privacy notice | Nisha + Product Owner | — | Both store forms complete; the privacy notice names what the app collects and why |
 
@@ -125,7 +128,7 @@ owner's web portal.
 ### M7 — release · Mon 22 Mar to Fri 2 Apr
 
 Build profiles and signing, release-candidate smoke tests, rollback and support plan, then
-submission to both stores. Owner: Team Lead, with Priya on the builds.
+submission to both stores. Owner: Team Lead, with Deepak on the builds.
 
 ---
 
@@ -160,7 +163,7 @@ thing on this plan.
 | Apple organisation enrolment stalls | iOS release slips indefinitely | Start in week 1; consider individual enrolment as a fallback |
 | We enrol on Play as an individual | Adds at least 14 days plus finding 12 testers | Decide the account type in week 1 |
 | Decisions 1 to 3 are not answered in week 1 | Everything slips one for one | They are the first thing on the plan |
-| Post-release defects on the web product | Ananya and Meera are the same people who own the web flows | Keep M1 light on them; Priya carries the foundation alone |
+| Post-release defects on the web product | None on the mobile timeline | The mobile team is separate: Deepak, Kavya, Manoj and Sneha work on nothing else. Only Vikram is shared, for the four backend unblockers |
 | Backend unblockers slip | M2 and M3 stall | They are small and start in M1 alongside the foundation |
 | No physical iPhone for testing | iOS bugs found late | Expo Go on any iPhone covers most of it; confirm device access before M6 |
 | Scope grows back to the full blueprint | Four to six weeks of backend work before any screen | The v1 scope in `MOBILE_PLAN.md` is the thing being approved |

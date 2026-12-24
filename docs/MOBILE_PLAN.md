@@ -134,19 +134,29 @@ These are my estimates, not commitments, and they assume mobile work starts on M
 
 ## 6. Who does what
 
-| Agent | Mobile responsibility |
-|---|---|
-| Priya | Foundation, theme, navigation, reusable components — she owns shared UI |
-| Ananya | Customer screens — she owns the customer flows on web |
-| Meera | Partner and stylist screens — she owns those portals on web |
-| Vikram | Backend unblockers B1–B4, then the Phase 5 features |
-| Karthik | Coordinate backfill and any radius query, if nearby search is approved |
-| Surya | Push notifications and device tokens when B7 is approved |
-| Divya | QA on real Android and iOS devices |
-| Rahul | Security review of the untrusted-device posture before Phase 2 ends |
-| Nisha | Store compliance research: DPDP privacy notice, store privacy disclosures, permission copy |
+The mobile app has its own team, so the web product keeps all of its people. Four agents are
+new; the rest appear only where the work is genuinely theirs.
 
-File ownership follows the same split as the web apps, so two agents do not edit one screen.
+| Agent | Mobile responsibility | Team |
+|---|---|---|
+| **Deepak** | Mobile App Lead. App shell, navigation, theme, typed API client, error mapping, session storage, release configuration. Plans the programme and splits it into tasks for Kavya, Manoj and Sneha | Mobile (new) |
+| **Kavya** | Customer screens: discovery, salon detail, service and stylist choice, slots, hold and confirmation, appointments, profile | Mobile (new) |
+| **Manoj** | Partner and stylist screens: dashboard, bookings, calendars, opening hours, holidays, staff, services, salon profile | Mobile (new) |
+| **Sneha** | Independent mobile QA: end-to-end tests, real-device matrix, accessibility, performance. Reports to Arjun, not to Deepak | Mobile (new) |
+| Vikram | Backend unblockers B1–B4, then the version 2 features. The only person shared with the web team | Web |
+| Karthik | Coordinate backfill and any radius query, if nearby search is approved | Web |
+| Surya | Push notifications and device tokens, when B7 is approved | Web |
+| Rahul | Security review of the untrusted-device posture, before M2 ends | Web |
+| Nisha | Store compliance research: DPDP privacy notice, store privacy disclosures, permission copy | Web |
+
+Priya, Ananya, Meera and Divya are **not** on the mobile programme. They stay on the web
+product, which is what makes both plans hold at once: mobile does not stall when a web defect
+lands, and the web release does not wait for a mobile sprint.
+
+No file has two owners. Deepak owns the shell and the shared layer and publishes its
+signatures before Kavya and Manoj build against it. The mobile team never edits `backend/` or
+`frontend/`: a missing endpoint becomes a written gap and a proposed contract from Deepak to
+Arjun, who gives the work to Vikram.
 
 ---
 

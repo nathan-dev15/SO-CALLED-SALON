@@ -27,6 +27,27 @@ Product Owner: Shanmuga (scope, priorities, architecture approval, final merge).
 | Rahul | Independent security and code quality review | `rahul_security` |
 | Nisha | Business analysis and research: feasibility studies, market and competitor research, business cases (writes `docs/research/` only, no product code) | `nisha-business-analyst` (Claude agent, `.claude/agents/`) |
 
+### Mobile app team
+
+A separate team builds the React Native and Expo app. It does not share people with the web
+team, so work on the web product and work on the mobile app run side by side without either
+waiting for the other.
+
+| Name | Role | Codex session or agent |
+|---|---|---|
+| Deepak | Mobile App Lead: app shell, navigation, theme, typed API client, release configuration; plans the mobile programme and splits it into developer tasks | `deepak-mobile-lead` (Claude agent, `.claude/agents/`) |
+| Kavya | Mobile customer experience: discovery, salon detail, service and stylist choice, slots, hold and confirmation, appointments, profile | `kavya-mobile-customer` (Claude agent, `.claude/agents/`) |
+| Manoj | Mobile partner and stylist experience: dashboard, bookings, calendars, opening hours, holidays, staff, services, salon profile | `manoj-mobile-partner` (Claude agent, `.claude/agents/`) |
+| Sneha | Independent mobile QA for Android and iOS: end-to-end tests, real-device matrix, accessibility and performance (tests and reports only, no application code) | `sneha-mobile-qa` (Claude agent, `.claude/agents/`) |
+
+**How the two teams meet.** Deepak reports to Arjun and assigns tasks to Kavya, Manoj and
+Sneha. The mobile team never edits `backend/` or `frontend/`: when a screen needs an endpoint
+that does not exist, Deepak writes the gap and a proposed contract and sends it to Arjun, who
+gives the work to Vikram. Backend contracts, database schemas and the web apps stay with the
+web team. Sneha reports to Arjun rather than to Deepak, so the mobile build is judged by
+someone who did not write it. Every merge into `development`, `uat` or `main` still needs the
+Product Owner's approval through Arjun. See `docs/MOBILE_PLAN.md` and `docs/MOBILE_TASKS.md`.
+
 Use the native Codex definitions in `.codex/agents/` and the workflow in `docs/TEAM.md`. Existing Claude sessions hand off by branch, worktree and sprint notes. Before resuming, record the exact commit and inspect the working tree for unsaved work.
 
 ## 4. Team Lead workflow
