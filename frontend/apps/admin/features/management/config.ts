@@ -37,7 +37,9 @@ export const modules = {
         },
         {
           "name": "billing_interval",
-          "type": "text"
+          "type": "text",
+          "options": ["monthly", "yearly"],
+          "defaultValue": "monthly"
         }
       ],
       "editable": true,
@@ -116,7 +118,9 @@ export const modules = {
     }
   }
 } as const;
-export type Module={label:string;fields:readonly {name:string;type:string}[];editable:boolean;create?:boolean;edit?:boolean;endpoint:string;permission:string;writePermission:string};
+/** `options` limits the field to a list, which the form shows as a select and the save checks; `defaultValue` fills the add form. */
+type Field={name:string;type:string;options?:readonly string[];defaultValue?:string};
+export type Module={label:string;fields:readonly Field[];editable:boolean;create?:boolean;edit?:boolean;endpoint:string;permission:string;writePermission:string};
 // The Overview's endpoint arrives in a later phase: it is neither linked nor served until then.
 const released:Record<string,readonly string[]>={
   SUPER_ADMIN:['dashboard','tenants','users','plans','subscriptions','categories','audit','reports','settings'],

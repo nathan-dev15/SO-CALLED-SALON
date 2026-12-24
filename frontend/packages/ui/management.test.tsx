@@ -164,3 +164,38 @@ describe('RecordEditor option fields', () => {
     expect(action).not.toHaveBeenCalled();
   });
 });
+
+describe('RecordEditor default value', () => {
+  const intervalField: Field[] = [{name: 'billing_interval', type: 'text', options: ['monthly', 'yearly'], defaultValue: 'monthly'}];
+  const interval = () => screen.getByRole('combobox', {name: 'billing interval'});
+
+  it('starts the add form on the default and sends it when nothing else is chosen', async () => {
+    const action = replies('Saved.');
+    render(<RecordEditor fields={intervalField} action={action} />);
+
+    expect(interval()).toHaveValue('monthly');
+    await save();
+
+    await screen.findByText('Saved.');
+    expect(sent(action, 'billing_interval')).toBe('monthly');
+  });
+
+  it('starts an edit form on the stored value, or empty when none is stored', () => {
+    const {unmount} = render(<RecordEditor fields={intervalField} row={{id: '1', values: {billing_interval: 'yearly'}}} action={replies('Saved.')} />);
+    expect(interval()).toHaveValue('yearly');
+    unmount();
+
+    render(<RecordEditor fields={intervalField} row={{id: '1', values: {billing_interval: null}}} action={replies('Saved.')} />);
+    expect(interval()).toHaveValue('');
+  });
+
+  it('goes back to the default after a successful add', async () => {
+    render(<RecordEditor fields={intervalField} action={replies('Saved.')} />);
+
+    await userEvent.selectOptions(interval(), 'yearly');
+    await save();
+
+    await screen.findByText('Saved.');
+    await waitFor(() => expect(interval()).toHaveValue('monthly'));
+  });
+});

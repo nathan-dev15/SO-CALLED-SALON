@@ -1,8 +1,8 @@
 'use client';
 import {startTransition,useActionState,useEffect,useRef,type FormEvent} from 'react';
 export type RecordRow={id:string;values:Record<string,string|number|boolean|null>};
-/** `options` turns the field into a select limited to those values; `type` is then ignored. */
-export type Field={name:string;type:string;options?:readonly string[]};
+/** `options` turns the field into a select limited to those values; `type` is then ignored. `defaultValue` is what the add form starts with; an edit form starts with the stored value. */
+export type Field={name:string;type:string;options?:readonly string[];defaultValue?:string};
 export type Mutation=(previous:string,form:FormData)=>Promise<string>;
 /** The message a Mutation returns on success. */
 const SAVED='Saved.';
@@ -14,7 +14,7 @@ export function RecordEditor({fields,action,row}:{fields:Field[];action:Mutation
   // that; `action` stays so the form still posts before hydration. Reset only once the save succeeded.
   const save=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const data=new FormData(event.currentTarget);startTransition(()=>submit(data));};
   useEffect(()=>{if(!pending&&message===SAVED)formRef.current?.reset();},[pending,message]);
-  return <form ref={formRef} action={submit} onSubmit={save} className="grid gap-2 rounded-xl border p-4"><h3 className="font-bold">{row?'Edit record':'Add record'}</h3>{fields.map(f=><label key={f.name} className="grid gap-1 text-sm">{readable(f.name)}<FieldControl field={f} value={String(row?.values[f.name]??'')}/></label>)}<button disabled={pending} className="rounded bg-[#d9f76e] p-2 font-bold">{pending?'Saving…':'Save'}</button><p role="status">{message}</p></form>}
+  return <form ref={formRef} action={submit} onSubmit={save} className="grid gap-2 rounded-xl border p-4"><h3 className="font-bold">{row?'Edit record':'Add record'}</h3>{fields.map(f=><label key={f.name} className="grid gap-1 text-sm">{readable(f.name)}<FieldControl field={f} value={row?String(row.values[f.name]??''):f.defaultValue??''}/></label>)}<button disabled={pending} className="rounded bg-[#d9f76e] p-2 font-bold">{pending?'Saving…':'Save'}</button><p role="status">{message}</p></form>}
 function FieldControl({field:{name,type,options},value}:{field:Field;value:string}){
   const shared={name,required:true,className:'rounded border p-2'};
   if(!options)return <input {...shared} type={type} step={type==='number'?'any':undefined} defaultValue={value}/>;
