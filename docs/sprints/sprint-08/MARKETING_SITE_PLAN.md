@@ -1,0 +1,95 @@
+# Phase 8: marketing home page and public pages (plan)
+
+Owner: Arjun. For review by the Product Owner. Status: **plan and draft copy only, nothing is built.**
+
+## 1. What we have and what we want
+
+Today `/` is a basic landing page: a hero ("BEAUTY. STYLE. SIMPLIFIED."), a search box, category links and a "Grow your salon business" block. It meets FR-01 in its basic form. It is not a full public website: no sections that explain the product, no pricing, no legal or contact pages, no search-engine basics, a one-line footer.
+
+Goal: a home page that makes a **customer** want to book and a **salon owner** want to register, plus the pages a real product must have (privacy, terms, contact), and the basics that make the site findable and shareable.
+
+## 2. Rules for the content
+
+- Say only what the product does today. Features that exist: find salons by service, city and category; salon and stylist pages with services and prices in rupees; online booking with a short hold, confirmation, cancel and reschedule (when booking is on); confirmation emails; an owner portal (salon profile, branches, services, stylists, working hours, holidays, calendar, appointments, customers, dashboard, subscription); a stylist portal; times in India time.
+- Do not claim: online payment, SMS or WhatsApp reminders, reviews and ratings, loyalty, offers, or a mobile app. None exists. Do not invent customer numbers, testimonials or awards.
+- Prices appear only after the Product Owner decides plan names and prices (section 6).
+- No copied text or images from other sites (dasalon.com was inspiration only, FR-01).
+- Plain English, short sentences, no jargon. Indian format for prices (₹1,250).
+
+## 3. Pages
+
+| Page | Address | Needs from the Product Owner |
+|---|---|---|
+| Home (rebuilt) | `/` | approve copy; images or approval for plain colour blocks |
+| For salons | `/for-salons` | approve copy; plan prices if shown |
+| Pricing | `/pricing` | plan names, prices, what each plan includes. **Blocked until decided.** Until then the section is left out and "For salons" says "Register your salon" |
+| Contact and support | `/contact` | a support email address (and phone if wanted) |
+| Privacy policy | `/privacy` | the text (legal), contact for data requests, how long `audit.events.source_ip` is kept |
+| Terms of use | `/terms` | the text (legal) |
+| FAQ | `/faq` | approve answers (draft below); can also sit on the home page |
+
+All pages use the existing header and footer components. The footer grows into a real footer: About line, Discover, For salons, Pricing, Contact, Privacy, Terms.
+
+## 4. Home page structure and draft copy
+
+1. **Hero.** Kicker: BEAUTY. STYLE. SIMPLIFIED. Headline: "Find your salon. Book your time." (when booking is off: "Find your salon.") Sub-line: "Compare salons near you, see services and prices in rupees, and pick a time that suits you." Search box (existing). Secondary link: "I run a salon →".
+2. **How it works (customers), three steps.** "1 Search: by service, city or category." "2 Choose: a salon, a stylist and a time that is free." "3 Book: we hold the slot for a few minutes while you confirm, then email you the details." (Booking-off variant: the steps stop at "Choose" and say "Online booking opens soon".)
+3. **Popular services and categories** (existing category links, shown as tiles).
+4. **For salon owners.** Headline: "Run your salon from one place." Four points: "Your public page: services, prices and stylists." "Working hours and holidays that stop double bookings." "A calendar and a list of today's appointments, for you and for each stylist." "Your customers and your subscription in one portal." Button: "Register your salon".
+5. **Trust and clarity.** "Times are shown in India time. Prices are in rupees. You can cancel or reschedule from your account while the salon's notice period allows." (The notice period is D-018; wording checked against the rule before launch.)
+6. **FAQ (short).** Is it free for customers? Yes, no fee to search or book. How do I cancel or reschedule? From My appointments. How do I list my salon? Register; we review it and email you when it is approved. Where is my data kept and can I delete my account? Account deletion is in your profile; see the Privacy policy.
+7. **Closing call to action.** "Ready? Find a salon" and "List your salon".
+
+Every sentence above is checked against the code before it ships. Anything not true on launch day is removed, not softened.
+
+## 5. Search and sharing basics (needs the production address)
+
+- Page titles (done for existing pages) and a **meta description** per public page.
+- **Open Graph and Twitter card** tags with one share image (`1200x630`), provided or generated as plain brand colours and the name.
+- `sitemap.xml` (public pages plus salon and stylist pages that are approved), `robots.txt` (admin already has one; web gets one that blocks `/account`, `/partner`, `/stylist`, `/book`).
+- **Canonical URL** from one setting `SITE_URL`; `lang="en-IN"`.
+- **Favicon and app icons** (needs the logo or approval of a simple wordmark icon).
+- `Organization` structured data on the home page only. No review or rating markup, because there are no reviews.
+- Salon pages keep a per-salon title and description built from real data.
+
+## 6. Decisions and inputs needed
+
+1. Plan names and prices, and what each plan includes (also needed to assign plans at all; `platform.plans` is empty).
+2. Support email address; privacy contact.
+3. Privacy policy and terms text, written or approved by someone qualified.
+4. The production address (for `SITE_URL`, sitemap, share image).
+5. Logo or approval of a wordmark; brand colours stay as they are.
+6. Is customer booking on at launch? Home and "How it works" have a booking-on and a booking-off version.
+7. Launch city or "all India" wording for the hero.
+
+## 7. Technical approach
+
+- Stays in `frontend/apps/web`, server components, existing Tailwind styling and components; no new dependencies, no images from outside, no third-party scripts (the Content-Security-Policy is strict and stays strict).
+- Pages render per request because the nonce-based policy requires it; they are small and fast. Revisit caching only if measured slow.
+- Copy lives in one file per page so the Product Owner can edit text without touching layout.
+- Metadata through Next's `generateMetadata`, `sitemap.ts`, `robots.ts`, `icon` files in `app/`.
+- Accessibility: one `h1` per page, landmarks, visible focus, contrast as today, axe passes.
+
+## 8. Tasks, owners, order
+
+| # | Task | Owner | Depends on |
+|---|---|---|---|
+| M1 | Footer with real links, contact and legal page shells, `SITE_URL` setting | Priya | decisions 2, 4 |
+| M2 | Home page rebuild with sections 1 to 7 (booking on/off variants) | Priya | copy approved |
+| M3 | For salons page | Priya | copy approved |
+| M4 | Privacy, Terms, Contact, FAQ pages with the approved text | Priya | decisions 2, 3 |
+| M5 | Pricing page and plan cards from real plans | Priya, Vikram (public plans route if wanted) | decision 1 |
+| M6 | Metadata, Open Graph, sitemap, robots, favicon, structured data | Priya | decisions 4, 5 |
+| M7 | Tests: page tests, titles, axe, responsive 390/768/1024/1280, e2e for links; `app/public-links.test.tsx` extended | Priya, Divya | M1 to M6 |
+| M8 | Review of every claim against the code, CSP check in a browser | Arjun, Ananya | M2 to M6 |
+
+Estimate once inputs exist: M1 to M4 and M6 about one working day for one developer; M5 half a day after prices; M7 and M8 half a day. Without the inputs only M2 and M3 (with draft copy) and M6 (without the production address) can start.
+
+## 9. Acceptance criteria
+
+- Every public page has one `h1`, a unique title and meta description, and passes axe at 390, 768, 1024 and 1280 px with no sideways scroll.
+- No claim on any page that the code does not support; no placeholder text such as "lorem" or "coming soon" without a reason.
+- Footer links all resolve (no 404); privacy and terms carry the approved text and a date.
+- `sitemap.xml` and `robots.txt` correct; admin and signed-in areas are not indexable.
+- The production Content-Security-Policy shows no violation on any new page.
+- Booking on and booking off both read correctly.
