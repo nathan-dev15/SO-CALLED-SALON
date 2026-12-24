@@ -1,0 +1,168 @@
+# Mobile app — plan and phasing
+
+**Status:** Proposed, awaiting Product Owner approval
+**Written:** 2026-12-24 · Team Lead (Arjun)
+**Audit it rests on:** `docs/MOBILE_API_MAPPING.md`
+**Blueprint it answers:** the Product Owner's mobile architecture document
+
+One React Native + Expo app, Android and iOS, Customer and Salon Partner experiences, on
+the existing backend. This document records what that costs, what currently blocks it, and
+the order the work should happen in. It does not approve itself.
+
+---
+
+## 1. The three findings that shape the plan
+
+**1. The backend expects a trusted server, not a phone.** The web browser never calls the
+API; the Next.js server does, holding a BFF key. A phone cannot hold a secret. The app will
+call the API directly as an untrusted client, which the API accepts, but rate limiting and
+session length were both designed around the server-side assumption. Four small backend
+changes (B1–B4 in the mapping) make the API safe and practical for devices.
+
+**2. Roughly a third of the blueprint has no backend at all.** Wallet, referrals, offers,
+live queue, walk-ins, push notifications, earnings summaries and every image field do not
+exist in `backend/app/`. These are not mobile tasks; they are new product features, and
+each needs its own design, migration, RLS policy and tests before a screen can be drawn.
+
+**3. Shared code is thinner than the blueprint assumes.** `packages/ui` is React DOM and
+cannot be imported. The web API client is `server-only`. The only portable asset is the Zod
+schemas, and those still live inside `apps/web/features/*`.
+
+---
+
+## 2. Scope recommendation: ship what the backend already supports
+
+| | Customer | Partner / Stylist |
+|---|---|---|
+| **In v1** | Sign up, sign in, email verification, password reset, browse salons, salon detail, services, stylists, date and slot picking, hold, confirm, cancel, my appointments, profile, delete account | Sign in, dashboard, today's bookings, booking detail, calendar, per-stylist calendar, opening hours, holidays, stylists, invite a stylist, services, categories, salon profile, plan, availability, delete account |
+| **Not in v1** | Nearby/map search, wallet, referral points, offers, live queue, push notifications, reschedule, photos | Queue and walk-ins, offers, earnings summary, push notifications |
+
+Everything in the left column is reachable through endpoints that exist today. Everything in
+the right column needs backend work first and should be a separate, later decision.
+
+This is the scope cut I recommend. The alternative — build the full blueprint — means
+roughly four to six weeks of backend feature work before the mobile team can start on those
+screens, with no customer-visible mobile app in the meantime.
+
+---
+
+## 3. Free-tier path, and what it does not cover
+
+The Product Owner asked for the free version. This is what free actually buys.
+
+| Need | Free option | Cost | Note |
+|---|---|---|---|
+| Develop and preview on a real phone | Expo Go, from either store | Free | Our whole stack is Expo SDK and JS, so Expo Go covers development without a single cloud build |
+| Android builds on this Windows machine | `npx expo run:android` with Android Studio | Free, unlimited | |
+| Cloud builds | Expo free plan: 15 Android + 15 iOS builds a month, low-priority queue, 60 min CI/CD time; free accounts cannot be charged overage | Free | Enough for a release cadence, not for build-on-every-commit |
+| **iOS binary** | **No local option on Windows** | — | iOS needs either an Expo cloud build or a Mac. This is the one hard platform constraint |
+| iOS testing without a binary | Expo Go on an iPhone | Free | |
+| Push notifications | Expo push service, FCM | Free | Blocked anyway by gap B7; APNs also needs the Apple programme |
+| **Google Play release** | — | **US$25, once** | Unavoidable to publish |
+| **App Store release** | — | **US$99 a year** | Unavoidable to publish. Apple lists 99 USD, charged in local currency at enrolment; enrolment in India goes through the Apple Developer app. No rupee figure was confirmed — check the enrolment screen |
+
+**So the genuinely zero-cost deliverable is an Android app, installed from an APK we hand
+out directly, with iOS previewed through Expo Go.** Publishing to either store costs money:
+about US$124 in year one, US$99 a year after. Nothing in the build pipeline requires a paid
+Expo plan.
+
+Pin the Expo SDK at setup with `create-expo-app@latest` rather than from this document. SDK
+58 is the newest stable release I could confirm, with 59 in beta; Expo Go only supports the
+current SDK, so the pin and Expo Go must agree.
+
+---
+
+## 4. Where the code goes
+
+Two options, and the decision belongs to the Product Owner.
+
+**A. `frontend/apps/mobile`, inside the pnpm workspace.** Shares the lockfile and makes the
+Zod schemas importable once they are extracted. Costs: Metro and pnpm's symlinked
+`node_modules` need explicit configuration, and adding a workspace member changes
+`pnpm-lock.yaml`, which the web build depends on.
+
+**B. A separate `mobile/` folder with its own lockfile.** Cannot break the web build, starts
+in minutes, but sharing types means publishing or copying them.
+
+**Recommendation: B to start, move to A when the schemas are extracted.** The reason is
+sequencing, not taste — option A touches `frontend/` and its lockfile, and the web release
+is tomorrow. Starting outside the workspace keeps the release surface untouched.
+
+**No mobile work touches `frontend/` before the 25 Dec release ships.**
+
+---
+
+## 5. Phases
+
+Estimates are team-weeks for the existing agent team, and they assume the backend unblockers
+land when the phase that needs them starts. A phase that is blocked is marked.
+
+| Phase | Work | Needs first | Estimate |
+|---|---|---|---|
+| **0. Audit** | API mapping, gap list, this plan | — | **Done 24 Dec** |
+| **1. Foundation** | Expo app, TypeScript strict, Expo Router, theme from the brand tokens, base components, query client, typed API client, error mapping, lint and tests | Repo-location and app-identifier decisions | 1 week |
+| **2. Auth and role routing** | Real backend login, secure token storage, session restore, role-aware navigation, pending/disabled accounts, logout and cache clearing | **B3 session refresh, B4 rate limiting** | 1 week |
+| **3. Customer booking** | Discovery, salon detail, service and stylist choice, slots, hold, confirm, my appointments, cancel, every screen state | **B1 salon detail, B2 paging** | 2–3 weeks |
+| **4. Partner and stylist** | Dashboard, bookings, calendars, availability, holidays, services, stylists, salon profile | — | 2–3 weeks |
+| **5. Supporting features** | Wallet, referrals, offers, queue, push, nearby | **B5, B7, B8, B9, B10 — all new backend features** | 4–6 weeks of backend work, then 3–4 of mobile |
+| **6. Quality** | Unit, component, integration and Maestro e2e; real-device testing; accessibility; performance; security review | — | 2 weeks |
+| **7. Release** | Build profiles, signing, icons, splash, store privacy disclosures, release-candidate smoke tests, rollback plan | Store accounts paid for | 1–2 weeks plus store review |
+
+### What that means in dates
+
+| Milestone | Realistic date |
+|---|---|
+| Android customer beta, installed from an APK | **mid-February 2027** |
+| Both platforms, customer and partner, in the stores | **late March 2027** |
+| Full blueprint including wallet, referrals and queue | **May 2027 or later** |
+
+These are my estimates, not commitments, and they assume mobile work starts on 26 December
+with the web release behind us.
+
+---
+
+## 6. Who does what
+
+| Agent | Mobile responsibility |
+|---|---|
+| Priya | Foundation, theme, navigation, reusable components — she owns shared UI |
+| Ananya | Customer screens — she owns the customer flows on web |
+| Meera | Partner and stylist screens — she owns those portals on web |
+| Vikram | Backend unblockers B1–B4, then the Phase 5 features |
+| Karthik | Coordinate backfill and any radius query, if nearby search is approved |
+| Surya | Push notifications and device tokens when B7 is approved |
+| Divya | QA on real Android and iOS devices |
+| Rahul | Security review of the untrusted-device posture before Phase 2 ends |
+| Nisha | Store compliance research: DPDP privacy notice, store privacy disclosures, permission copy |
+
+File ownership follows the same split as the web apps, so two agents do not edit one screen.
+
+---
+
+## 7. Rules this plan inherits
+
+- Task branches off `development`; never commit to `development`, `uat` or `main` without
+  Product Owner approval.
+- Every new backend route needs tests for success, 401, 403 and another tenant's id.
+- Authorization stays on the backend. Hiding a button is not security; tenant isolation is
+  enforced by RLS, and the app never sends a tenant id the server did not establish.
+- No secrets in the bundle. Tokens go in Expo SecureStore, never AsyncStorage, and are never
+  logged.
+- Backend availability is authoritative. The app never computes or promises a slot, never
+  shows a confirmation the backend did not return, and respects the 120 s hold.
+- Migrations are forward-only; never edit a pushed migration.
+
+---
+
+## 8. Decisions needed before Phase 1 starts
+
+1. Approve this plan and the v1 scope cut in section 2.
+2. Repo location: separate `mobile/` folder first (recommended), or straight into
+   `frontend/apps/mobile`.
+3. App name as it appears on the home screen, and the bundle/package identifier.
+4. B3: add a session refresh endpoint, lengthen mobile sessions, or accept hourly re-login.
+5. Pay the store fees now or at Phase 7 (US$25 Play once, US$99 a year Apple), and which
+   company accounts own the listings.
+6. Is nearby/map search wanted at all? It needs a coordinate backfill for every salon.
+7. Are photos wanted? There is no image field anywhere today, and image hosting is the first
+   recurring cost this project would take on.
