@@ -279,6 +279,21 @@ def test_an_owner_reads_only_their_own_subscription(client, owner, other_owner, 
     assert client.get("/api/v1/partner/subscriptions").status_code == 401
 
 
+def test_the_owner_sees_the_plan_assigned_to_their_salon_and_the_other_owner_does_not(
+    client, admin, owner, other_owner, salon
+):
+    name = f"Visible plan {uuid4().hex[:8]}"
+    assert _assign(client, admin, salon.tenant, _plan(client, admin, name=name)).status_code == 200
+    assert name in client.get("/api/v1/partner/subscriptions", headers=owner).text
+    assert name not in client.get("/api/v1/partner/subscriptions", headers=other_owner).text
+
+
+@pytest.mark.parametrize("who", ["stylist", "customer", "admin"])
+def test_only_a_salon_owner_may_read_a_salon_subscription(request, client, who):
+    headers = request.getfixturevalue(who)
+    assert client.get("/api/v1/partner/subscriptions", headers=headers).status_code == 403
+
+
 # -- settings, reports, users and audit -----------------------------------------------------
 
 
