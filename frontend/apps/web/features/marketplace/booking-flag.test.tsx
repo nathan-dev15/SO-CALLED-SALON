@@ -40,7 +40,7 @@ const salon = {
 const salonPage = async () => render(await SalonPage({params: Promise.resolve({id: 'salon-1'})}));
 const stylistPage = async () => render(await StylistPage({params: Promise.resolve({id: 'sty-1'}), searchParams: Promise.resolve({})}));
 const bookPage = () => BookPage({params: Promise.resolve({id: 'salon-1'}), searchParams: Promise.resolve({})});
-const link = (name: string) => screen.queryByRole('link', {name});
+const link = (name: string | RegExp) => screen.queryByRole('link', {name});
 
 beforeEach(() => {
   vi.stubEnv('MARKETPLACE_DEMO', 'false');
@@ -63,8 +63,8 @@ describe('with booking off', () => {
     expect(link('For business')).toHaveAttribute('href', '/partner/login');
   });
 
-  it('does not invite booking on the home page', () => {
-    render(<Home />);
+  it('does not invite booking on the home page', async () => {
+    render(await Home());
     expect(screen.getByRole('heading', {level: 1})).toHaveTextContent(/^Find your salon\.$/);
     expect(screen.queryByText(/Book/)).not.toBeInTheDocument();
     expect(document.querySelector('a[href^="/book"], a[href="/register"], a[href="/login"]')).toBeNull();
@@ -75,6 +75,13 @@ describe('with booking off', () => {
     expect(link('Book appointment')).not.toBeInTheDocument();
     expect(container.querySelector('a[href^="/book"], a[href="/register"], a[href="/login"]')).toBeNull();
     expect(screen.getByText('Online booking is not open yet.')).toBeInTheDocument();
+  });
+
+  it('offers sharing the salon on WhatsApp', async () => {
+    await salonPage();
+    const href = link(/Share on WhatsApp/)?.getAttribute('href') ?? '';
+    expect(href).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    expect(new URL(href).searchParams.get('text')).toContain('Test Salon, Adyar, Chennai on SO-CALLED SALON');
   });
 
   it('has no booking sentence on the stylist page', async () => {
@@ -112,9 +119,16 @@ describe('with booking on', () => {
     expect(link('Sign in')).toHaveAttribute('href', '/login');
   });
 
-  it('invites booking on the home page', () => {
-    render(<Home />);
+  it('invites booking on the home page', async () => {
+    render(await Home());
     expect(screen.getByRole('heading', {level: 1})).toHaveTextContent(/^Find your salon\.\s*Book your time\.$/);
+  });
+
+  it('offers sharing the salon on WhatsApp', async () => {
+    await salonPage();
+    const href = link(/Share on WhatsApp/)?.getAttribute('href') ?? '';
+    expect(href).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    expect(new URL(href).searchParams.get('text')).toContain('Test Salon, Adyar, Chennai on SO-CALLED SALON');
   });
 
   it('links to booking from the salon page', async () => {

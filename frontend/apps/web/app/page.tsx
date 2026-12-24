@@ -2,17 +2,23 @@ import Link from 'next/link';
 import {Header, Footer, SearchForm} from '../features/marketplace/components';
 import {bookingEnabled} from '../features/marketplace/flags';
 import {categories} from '../features/marketplace/model';
+import {getMarketplace} from '../features/marketplace/repository';
 import {supportEmail} from '../features/marketing/contact';
-import {Cities, ClosingCta, HomeFaq, HomeHero, HowItWorks, OwnersBand, TrustRow} from '../features/marketing/home-sections';
+import {pickSalons} from '../features/marketing/featured';
+import {Cities, ClosingCta, HomeFaq, HomeHero, HowItWorks, OwnersBand, SalonsStrip, TrustRow} from '../features/marketing/home-sections';
 
 // The home page is built from sections in features/marketing/home-sections.tsx. Variants: booking on or off.
-export default function Home() {
+export default async function Home() {
   const booking = bookingEnabled();
+  // The strip is left out when salon data cannot be read, or is demo data: the rest of the page does not depend on it.
+  const data = await getMarketplace();
+  const salons = data.error || data.demo ? [] : pickSalons(data.salons);
   return (
     <>
       <Header />
       <main className="overflow-x-clip">
         <HomeHero booking={booking} search={<SearchForm />} />
+        <SalonsStrip salons={salons} />
         <HowItWorks booking={booking} />
         <Cities />
         <section className="mx-auto w-full max-w-[1200px] px-6 pb-20">

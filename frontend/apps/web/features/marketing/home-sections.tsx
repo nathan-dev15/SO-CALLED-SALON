@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import type {ReactNode} from 'react';
+import {formatPrice} from '../../lib/format';
+import {formatLocation, type Salon} from '../marketplace/model';
 
 /**
  * The sections of the home page. Styling uses Tailwind classes and the few `home-*` rules in app/globals.css:
@@ -111,6 +113,39 @@ export function HomeHero({booking, search}: {booking: boolean; search: ReactNode
           <BookingScene />
         </div>
       )}
+    </section>
+  );
+}
+
+const tiles = ['bg-[#20231f] text-[#d9f76e]', 'bg-[#d9f76e] text-[#20231f]', 'bg-[#e9eccf] text-[#20231f]'];
+
+/** A few of the listed salons. The public list has no approval date, so this does not claim they are new. */
+export function SalonsStrip({salons}: {salons: Salon[]}) {
+  if (!salons.length) return null;
+  return (
+    <section id="salons" className={`${wrap} flex flex-col gap-10 py-16`}>
+      <div className="flex max-w-[640px] flex-col gap-3">
+        <p className={`${eyebrow} text-[#63752b]`}>LISTED NOW</p>
+        <h2 className={sectionTitle}>Salons you can find today</h2>
+      </div>
+      <ul className="m-0 grid list-none gap-8 p-0 perspective-[1200px] sm:grid-cols-2 lg:grid-cols-3">
+        {salons.map((salon, i) => (
+          <li key={salon.id} className="flex">
+            <Link href={`/salons/${encodeURIComponent(salon.id)}`} className="home-tilt flex w-full min-w-0 flex-col gap-4 rounded-3xl border border-black/10 bg-white p-6">
+              <span aria-hidden="true" className={`flex size-14 flex-none items-center justify-center rounded-2xl text-2xl font-bold ${tiles[i % tiles.length]}`}>
+                {(Array.from(salon.name.trim())[0] ?? '').toUpperCase()}
+              </span>
+              <span className="flex min-w-0 flex-col gap-1">
+                <h3 className="break-words text-[22px] font-bold leading-tight">{salon.name}</h3>
+                <span className="text-[16px] text-[#4b4e46]">{formatLocation(salon)}</span>
+                <span className="text-[16px] font-semibold">{salon.services.length ? `From ${formatPrice(Math.min(...salon.services.map((service) => service.price)))}` : 'Services not listed yet'}</span>
+              </span>
+              <span className="mt-auto font-bold text-[#4b5f1a]">View salon →</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link href="/discover" className="tap w-fit font-semibold underline">See all salons →</Link>
     </section>
   );
 }

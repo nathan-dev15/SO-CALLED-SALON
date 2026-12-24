@@ -65,7 +65,7 @@ const salonDown = () => stubBackend({API_MARKETPLACE_PATH: {body: {}, status: 50
 
 type Page = [name: string, open: () => ReactNode | Promise<ReactNode>, prepare?: () => void];
 const always: Page[] = [
-  ['home', () => <Home />],
+  ['home', () => Home()],
   ['for salons', () => <ForSalons />],
   ['discover', () => Discover({searchParams: Promise.resolve({})}), salonData],
   ['discover, salon data unavailable', () => Discover({searchParams: Promise.resolve({})}), salonDown],
