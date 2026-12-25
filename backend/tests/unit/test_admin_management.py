@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace as Found
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -232,7 +232,11 @@ def test_report_answers_429_when_the_limit_is_full(app, signed_in, monkeypatch):
 
 @pytest.fixture
 def stored(monkeypatch):
-    row = Found(hold_minutes=15, max_sessions=5, home_snow_enabled=True, updated_at=WHEN)
+    row = Found(
+        hold_minutes=15, max_sessions=5, home_snow_enabled=True,
+        home_theme_accent="#d9f76e", home_hero_style="light",
+        home_promo_banner_upload_id=None, updated_at=WHEN,
+    )
     monkeypatch.setattr(repository, "settings", lambda s: row)
 
     def change(session, **values):
@@ -253,6 +257,9 @@ def test_settings_are_read_with_the_screen_names(signed_in, stored):
                 "booking_hold_minutes": 15,
                 "max_sessions": 5,
                 "home_snow_enabled": True,
+                "home_theme_accent": "#d9f76e",
+                "home_hero_style": "light",
+                "home_promo_banner_upload_id": "",
                 "updated_at": WHEN.isoformat(),
             },
         }
@@ -273,7 +280,8 @@ def test_settings_change_is_stored_and_audited(signed_in, stored):
     assert r.status_code == 200
     assert r.json()["rows"][0]["values"] == {
         "booking_hold_minutes": 20, "max_sessions": 5, "home_snow_enabled": True,
-        "updated_at": WHEN.isoformat(),
+        "home_theme_accent": "#d9f76e", "home_hero_style": "light",
+        "home_promo_banner_upload_id": "", "updated_at": WHEN.isoformat(),
     }
     assert stored.hold_minutes == 20
     assert _audited(client) == [("settings.updated", None, None, {"booking_hold_minutes": 20})]
@@ -300,6 +308,41 @@ def test_the_snow_toggle_is_stored_and_audited(signed_in, stored):
     ]
 
 
+def test_theme_and_promo_banner_are_stored(signed_in, stored):
+    client = signed_in()
+    banner = str(uuid4())
+    r = client.patch(
+        f"{ADMIN}/settings",
+        json={
+            "id": "platform",
+            "values": {
+                "home_theme_accent": "#abc",
+                "home_hero_style": "dark",
+                "home_promo_banner_upload_id": banner,
+            },
+        },
+    )
+    assert r.status_code == 200
+    values = r.json()["rows"][0]["values"]
+    assert values["home_theme_accent"] == "#abc"
+    assert values["home_hero_style"] == "dark"
+    assert values["home_promo_banner_upload_id"] == banner
+    # stored as a real UUID, not the string the screen sent.
+    assert stored.home_promo_banner_upload_id == UUID(banner)
+
+
+def test_the_promo_banner_can_be_cleared(signed_in, stored):
+    stored.home_promo_banner_upload_id = uuid4()
+    client = signed_in()
+    r = client.patch(
+        f"{ADMIN}/settings",
+        json={"id": "platform", "values": {"home_promo_banner_upload_id": ""}},
+    )
+    assert r.status_code == 200
+    assert stored.home_promo_banner_upload_id is None
+    assert r.json()["rows"][0]["values"]["home_promo_banner_upload_id"] == ""
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -311,6 +354,13 @@ def test_the_snow_toggle_is_stored_and_audited(signed_in, stored):
         {"id": "platform", "values": {"home_snow_enabled": None}},
         {"id": "platform", "values": {"home_snow_enabled": "maybe"}},
         {"id": "platform", "values": {"home_snow_enabled": 5}},
+        {"id": "platform", "values": {"home_theme_accent": "d9f76e"}},  # no leading #
+        {"id": "platform", "values": {"home_theme_accent": "#ggg"}},  # not hex
+        {"id": "platform", "values": {"home_theme_accent": "#12345"}},  # neither 3 nor 6
+        {"id": "platform", "values": {"home_theme_accent": "red"}},
+        {"id": "platform", "values": {"home_hero_style": "blue"}},  # not in the enum
+        {"id": "platform", "values": {"home_hero_style": "LIGHT"}},  # exact case only
+        {"id": "platform", "values": {"home_promo_banner_upload_id": "not-a-uuid"}},
         {"id": "platform", "values": {"unknown": 1}},
         {"id": "other", "values": {"max_sessions": 3}},
         {"id": str(uuid4()), "values": {"max_sessions": 3}},

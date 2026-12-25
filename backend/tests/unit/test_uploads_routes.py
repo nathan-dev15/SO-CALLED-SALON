@@ -294,6 +294,43 @@ def test_download_url_is_404_when_not_ready():
     assert exc.value.status_code == 404
 
 
+def _ready(upload_id, content_type="image/png", ext="png") -> UploadRow:
+    from datetime import UTC, datetime
+
+    return UploadRow(
+        id=upload_id,
+        original_name=f"banner.{ext}",
+        content_type=content_type,
+        s3_key=f"SCPRO/u/images/{upload_id}.{ext}",
+        size=10,
+        status="ready",
+        created_at=datetime(2026, 12, 25, tzinfo=UTC),
+    )
+
+
+def test_public_image_url_returns_the_permanent_url_for_a_ready_image():
+    uid = uuid.uuid4()
+    storage = _FakeStorage()
+    with patch("app.modules.uploads.repository.find", return_value=_ready(uid)):
+        url = _service(storage).public_image_url(uid)
+    assert url == f"https://bucket.test/SCPRO/u/images/{uid}.png"
+
+
+def test_public_image_url_is_none_for_a_ready_but_non_image_file():
+    uid = uuid.uuid4()
+    with patch(
+        "app.modules.uploads.repository.find",
+        return_value=_ready(uid, content_type="application/pdf", ext="pdf"),
+    ):
+        assert _service(_FakeStorage()).public_image_url(uid) is None
+
+
+def test_public_image_url_is_none_when_no_ready_row_and_for_a_null_id():
+    with patch("app.modules.uploads.repository.find", return_value=None):
+        assert _service(_FakeStorage()).public_image_url(uuid.uuid4()) is None
+    assert _service(_FakeStorage()).public_image_url(None) is None
+
+
 # ---------------------------------------------------------------------------
 # Public URLs. Finished files are anonymously readable by Product Owner decision
 # (docs/uploads/PUBLIC_FILES.md); these tests pin what that does and does not open up.

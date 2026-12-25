@@ -152,6 +152,10 @@ def _settings_data(stored) -> ModuleData:
                     "booking_hold_minutes": stored.hold_minutes,
                     "max_sessions": stored.max_sessions,
                     "home_snow_enabled": bool(stored.home_snow_enabled),
+                    "home_theme_accent": stored.home_theme_accent,
+                    "home_hero_style": stored.home_hero_style,
+                    # The upload id as a string, or "" when no banner is set.
+                    "home_promo_banner_upload_id": str(stored.home_promo_banner_upload_id or ""),
                     "updated_at": stored.updated_at.isoformat(),
                 },
             )
@@ -167,11 +171,21 @@ def read_settings(actor: Actor) -> ModuleData:
     return _settings_data(stored)
 
 
+def _as_column(name: str, value):
+    """Map a settings screen field to its stored column and value.
+
+    `booking_hold_minutes` is the screen name for `hold_minutes`; the promo banner comes in as
+    a UUID string or "" (clear) and is stored as a UUID or NULL. Everything else is 1:1.
+    """
+    if name == "booking_hold_minutes":
+        return "hold_minutes", value
+    if name == "home_promo_banner_upload_id":
+        return name, (None if value == "" else UUID(value))
+    return name, value
+
+
 def update_settings(actor: Actor, changes: dict) -> ModuleData:
-    columns = {
-        "hold_minutes" if name == "booking_hold_minutes" else name: value
-        for name, value in changes.items()
-    }
+    columns = dict(_as_column(name, value) for name, value in changes.items())
     with actor.db.transaction() as session:
         stored = repository.change_settings(session, **columns)
         if stored is None:

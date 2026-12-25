@@ -13,5 +13,10 @@ from app.db.models.catalogue import Settings
 def home_settings(session: Session) -> Row | None:
     """The one `platform` row's home-page columns, or None if the singleton is missing."""
     return session.execute(
-        select(Settings.home_snow_enabled).where(Settings.id == "platform")
+        select(
+            Settings.home_snow_enabled,
+            Settings.home_theme_accent,
+            Settings.home_hero_style,
+            Settings.home_promo_banner_upload_id,
+        ).where(Settings.id == "platform")
     ).first()

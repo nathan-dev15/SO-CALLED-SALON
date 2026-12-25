@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Index, Numeric, text
+from sqlalchemy import Index, Numeric, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, created_at, updated_at, uuid_key
@@ -22,6 +22,9 @@ class Settings(Base):
     # Home-page config. The CHECK constraints and the public row-security live in migrations
     # 0023 and 0024 only; autogenerate does not compare them.
     home_snow_enabled: Mapped[bool] = mapped_column(server_default=text("true"))
+    home_theme_accent: Mapped[str] = mapped_column(server_default=text("'#d9f76e'"))
+    home_hero_style: Mapped[str] = mapped_column(server_default=text("'light'"))
+    home_promo_banner_upload_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     updated_at: Mapped[datetime] = updated_at()
 
 

@@ -116,7 +116,7 @@ def build_services(
         onboarding=Onboarding(invitations, limiter),
         customer=CustomerService(api, limiter, clock),
         uploads=uploads,
-        home=HomeConfig(api),
+        home=HomeConfig(api, uploads),
     )
 
 

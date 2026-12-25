@@ -151,6 +151,27 @@ class UploadService:
             raise AppError(404)
         return self._storage.public_url(ready.s3_key)
 
+    def public_image_url(self, upload_id) -> str | None:
+        """The permanent URL of a ready image upload, or None — never raises.
+
+        For the public home-page config: a missing, unready, non-image or unset banner id must
+        leave the banner null, not fail the whole page. Reads as the public role (policy 0021
+        sees ready rows only), then confirms the file is an image before exposing its URL, so an
+        id pointing at a ready PDF is treated as no banner.
+        """
+        if upload_id is None:
+            return None
+        ready = self._database.run(
+            lambda s: repo.find(s, upload_id=upload_id, status=UploadStatus.READY),
+            DbRole.PUBLIC,
+        )
+        if ready is None:
+            return None
+        kind = kind_for_content_type(ready.content_type)
+        if kind is None or not kind.is_image:
+            return None
+        return self._storage.public_url(ready.s3_key)
+
     def download_url(self, principal: Principal, upload_id, *, as_attachment: bool) -> str:
         """A short-lived URL for one of the caller's own ready files, else 404."""
         ready = self._run(

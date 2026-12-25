@@ -110,7 +110,18 @@ One listed salon, so a client showing a single salon does not download the catal
 
 The home page's Super-Admin-managed configuration, readable with no session. Cacheable: `Cache-Control: public, max-age=60`. The Super Admin edits these values through `PATCH /api/v1/admin/settings`.
 
-v1 response: `{"snow_enabled": boolean}` — whether the home page shows the snow effect.
+Response:
+
+```ts
+type HomeConfig = {
+  snow_enabled: boolean;                 // whether the home page shows the snow effect
+  theme: { accent: string;               // a CSS hex colour with a leading '#', e.g. #d9f76e
+           hero_style: 'light' | 'dark' };
+  promo_banner_url: string | null;       // the promo banner image's permanent public URL,
+};                                        // null when none is set or it cannot be resolved
+```
+
+`promo_banner_url` is the public URL of the upload referenced by `home_promo_banner_upload_id`, resolved through `GET /public/uploads/{id}` only when that upload is a ready, publicly readable image; otherwise it is `null`.
 
 ## Customer booking
 
