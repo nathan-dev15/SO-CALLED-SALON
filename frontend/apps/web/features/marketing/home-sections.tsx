@@ -96,9 +96,8 @@ export function PortalScene() {
 
 export function HomeHero({booking, search}: {booking: boolean; search: ReactNode}) {
   return (
-    <section className={`${wrap} relative flex flex-wrap items-center gap-12 pb-16 pt-6`}>
-      <Snow />
-      <div className="relative z-10 flex min-w-0 flex-[1_1_440px] flex-col gap-6">
+    <section className={`${wrap} flex flex-wrap items-center gap-12 pb-16 pt-6`}>
+      <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
         <p className={`${eyebrow} text-[#63752b]`}>BEAUTY. STYLE. SIMPLIFIED.</p>
         <h1 className="text-[clamp(40px,6vw,68px)] font-bold leading-[1.02] tracking-tight">
           Find your salon.
@@ -111,7 +110,7 @@ export function HomeHero({booking, search}: {booking: boolean; search: ReactNode
         <a href="#owners" className="tap w-fit font-semibold">I run a salon →</a>
       </div>
       {booking && (
-        <div className="relative z-10 flex min-w-0 flex-[1_1_420px] justify-center">
+        <div className="flex min-w-0 flex-[1_1_420px] justify-center">
           <BookingScene />
         </div>
       )}
@@ -222,8 +221,9 @@ const ownerPoints = [
 
 export function OwnersBand() {
   return (
-    <section id="owners" className="bg-[#20231f] text-[#faf9f2]">
-      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-6 py-20">
+    <section id="owners" className="relative bg-[#20231f] text-[#faf9f2]">
+      <Snow color="255, 255, 255" bold />
+      <div className="relative z-10 mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-6 py-20">
         <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
           <p className={`${eyebrow} text-[#d9f76e]`}>FOR SALON OWNERS</p>
           <h2 className="text-[clamp(32px,4.4vw,50px)] font-bold leading-[1.06] tracking-tight">Run your salon from one place.</h2>

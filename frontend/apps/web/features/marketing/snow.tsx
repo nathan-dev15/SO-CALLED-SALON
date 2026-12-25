@@ -35,12 +35,18 @@ type Flake = {x: number; y: number; r: number; o: number; vy: number; amp: numbe
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
-export function Snow() {
+/**
+ * @param color RGB triplet, e.g. '255, 255, 255' for white on a dark section.
+ * @param bold  Raise the opacity floor so flakes read brighter and more present.
+ */
+export function Snow({color = SETTINGS.color, bold = false}: {color?: string; bold?: boolean} = {}) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
+    const minOpacity = bold ? 0.55 : SETTINGS.minOpacity;
+    const maxOpacity = bold ? 1 : SETTINGS.maxOpacity;
     // matchMedia is absent under jsdom; treat that as "no preference" and let the ctx guard below bail.
     const reduce = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     if (reduce?.matches) return;
@@ -61,7 +67,7 @@ export function Snow() {
       x: rand(0, Math.max(width, 1)),
       y: fromTop ? rand(-20, -2) : rand(0, Math.max(height, 1)),
       r: rand(SETTINGS.minRadius, SETTINGS.maxRadius),
-      o: rand(SETTINGS.minOpacity, SETTINGS.maxOpacity),
+      o: rand(minOpacity, maxOpacity),
       vy: rand(SETTINGS.minFallSpeed, SETTINGS.maxFallSpeed),
       amp: rand(SETTINGS.driftAmplitude * 0.3, SETTINGS.driftAmplitude),
       freq: rand(SETTINGS.driftFrequency * 0.6, SETTINGS.driftFrequency * 1.4),
@@ -91,7 +97,7 @@ export function Snow() {
         }
         ctx.beginPath();
         ctx.arc(f.x + Math.sin(f.phase) * f.amp, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${SETTINGS.color}, ${f.o})`;
+        ctx.fillStyle = `rgba(${color}, ${f.o})`;
         ctx.fill();
       }
     };
@@ -148,7 +154,7 @@ export function Snow() {
       ro?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [color, bold]);
 
   return <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0" />;
 }
