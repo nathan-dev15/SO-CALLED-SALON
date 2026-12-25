@@ -243,6 +243,62 @@ export function OwnersBand() {
   );
 }
 
+/**
+ * The three sign-in doors, in plain words: customer, salon owner, stylist.
+ * The customer card is shown only while customer booking is on, because /login answers 404 when the flag is off.
+ */
+export function SignInDoors({booking}: {booking: boolean}) {
+  return (
+    <section id="sign-in" className="border-y border-black/10 bg-[#faf9f2]">
+      <div className={`${wrap} flex flex-col gap-10 py-20`}>
+        <div className="flex max-w-[640px] flex-col gap-3">
+          <p className={`${eyebrow} text-[#63752b]`}>SIGN IN</p>
+          <h2 className={sectionTitle}>Which one are you?</h2>
+          <p className="text-[18px] leading-relaxed text-[#4b4e46]">Pick the card that describes you, and sign in there.</p>
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,290px),1fr))] gap-8 perspective-[1200px]">
+          {booking && (
+            <div className="home-tilt flex min-w-0 flex-col gap-3 rounded-3xl border border-black/10 bg-white p-7">
+              <span aria-hidden="true" className="flex size-14 flex-none items-center justify-center rounded-2xl bg-[#e9eccf]">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.9 3.1-6 7-6s7 2.1 7 6" />
+                </svg>
+              </span>
+              <h3 className="text-[26px] font-bold leading-tight">I book appointments</h3>
+              <p className="text-[17px] leading-normal text-[#4b4e46]">You come to the salon as a customer. Sign in to book a time and to see your appointments.</p>
+              <Link href="/login" className="tap mt-auto w-fit rounded-full bg-[#20231f] px-7 py-3 text-[16px] font-bold text-[#faf9f2]">Customer sign in</Link>
+              <p className="text-[16px] text-[#4b4e46]">First time here? <Link href="/register" className="tap font-semibold underline">Create an account</Link></p>
+            </div>
+          )}
+          <div className="home-tilt flex min-w-0 flex-col gap-3 rounded-3xl border border-black/10 bg-white p-7">
+            <span aria-hidden="true" className="flex size-14 flex-none items-center justify-center rounded-2xl bg-[#d9f76e]">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 20V10l8-6 8 6v10" /><path d="M9.5 20v-5.5h5V20" />
+              </svg>
+            </span>
+            <h3 className="text-[26px] font-bold leading-tight">I own a salon</h3>
+            <p className="text-[17px] leading-normal text-[#4b4e46]">You run the salon. Sign in to the business portal for your services, prices, stylists and bookings.</p>
+            <Link href="/partner/login" className="tap mt-auto w-fit rounded-full bg-[#20231f] px-7 py-3 text-[16px] font-bold text-[#faf9f2]">Salon owner sign in</Link>
+            <p className="text-[16px] text-[#4b4e46]">Not listed yet? <Link href="/for-salons" className="tap font-semibold underline">How salons join</Link></p>
+          </div>
+          <div className="home-tilt flex min-w-0 flex-col gap-3 rounded-3xl border border-black/10 bg-white p-7">
+            <span aria-hidden="true" className="flex size-14 flex-none items-center justify-center rounded-2xl bg-[#e9eccf]">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6.5 4.5l11 11M17.5 4.5l-11 11" /><circle cx="5" cy="18" r="2.2" /><circle cx="19" cy="18" r="2.2" />
+              </svg>
+            </span>
+            <h3 className="text-[26px] font-bold leading-tight">I work as a stylist</h3>
+            <p className="text-[17px] leading-normal text-[#4b4e46]">You work at a salon on the platform. Sign in to see your own appointments for the day.</p>
+            <Link href="/stylist/login" className="tap mt-auto w-fit rounded-full bg-[#20231f] px-7 py-3 text-[16px] font-bold text-[#faf9f2]">Stylist sign in</Link>
+            <p className="text-[16px] text-[#4b4e46]">Your salon owner adds you and emails you an invitation.</p>
+          </div>
+        </div>
+        {!booking && <p className="text-[17px] text-[#4b4e46]">Customer accounts open together with online booking, soon.</p>}
+      </div>
+    </section>
+  );
+}
+
 function TrustItem({title, children, icon}: {title: string; children: ReactNode; icon: ReactNode}) {
   return (
     <div className="flex min-w-0 flex-[1_1_260px] items-start gap-3.5">
