@@ -102,7 +102,7 @@ def build_services(
     identity = IdentityService(api, limiter, directory, admin_access, clock)
     invitations = Invitations(token_storage)
     storage = Storage.from_settings(settings)
-    uploads = UploadService(api, storage) if storage else None
+    uploads = UploadService(api, storage, admin) if storage else None
     return Services(
         settings,
         api=api,

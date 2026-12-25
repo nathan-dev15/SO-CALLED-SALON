@@ -7,11 +7,15 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
+from app.core.permissions import Role
 from app.db.roles import DbRole
 from app.db.session import Scope
 from app.modules.admin.repository import daily_report, is_platform_image
 from app.modules.home import repository
+from app.modules.identity.principal import Principal
 from app.modules.uploads import repository as uploads
+from app.modules.uploads.service import UploadService
+from app.modules.uploads.storage import PresignedUpload
 
 
 def test_public_role_reads_the_home_config(api):
@@ -125,3 +129,19 @@ def test_the_platform_role_cannot_find_or_finish_someone_elses_upload(admin, su,
     admin.run(work, DbRole.PLATFORM, Scope(user_id=me))
     row = su.execute("SELECT status FROM files.uploads WHERE id = %s", (theirs,)).fetchone()
     assert "pending" in str(row)
+
+
+class _Presigner:
+    """Stands in for storage: presign is the only step that needs both databases to be right."""
+
+    def presign_upload(self, *, key, content_type):
+        return PresignedUpload(url="https://files.example.test", fields={}, key=key)
+
+
+def test_the_upload_service_uses_the_admin_database_for_a_super_admin(api, admin, su, data):
+    me = _super_admin(su, data)
+    principal = Principal(user_id=me, role=Role.SUPER_ADMIN, mfa_verified=True)
+    service = UploadService(api, _Presigner(), admin)
+    made = service.presign(principal, filename="b.png", content_type="image/png", size=10)
+    row = su.execute("SELECT user_id FROM files.uploads WHERE id = %s", (made.upload_id,))
+    assert str(me) in str(row.fetchone())
