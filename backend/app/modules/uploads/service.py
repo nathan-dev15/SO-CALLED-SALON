@@ -28,6 +28,7 @@ _DB_ROLE = {
     Role.CUSTOMER: DbRole.CUSTOMER,
     Role.TENANT_ADMIN: DbRole.TENANT,
     Role.STYLIST: DbRole.STYLIST,
+    Role.SUPER_ADMIN: DbRole.PLATFORM,
 }
 _LIST_LIMIT = 100
 
@@ -89,8 +90,12 @@ class UploadService:
         the row ready. An invalid file is deleted and the row marked rejected.
         A missing or already-handled upload is a 404.
         """
+        # The platform role can read every row, so ownership is filtered here as well as by RLS.
         pending = self._run(
-            principal, lambda s: repo.find(s, upload_id=upload_id, status=UploadStatus.PENDING)
+            principal,
+            lambda s: repo.find(
+                s, upload_id=upload_id, status=UploadStatus.PENDING, owner_id=principal.user_id
+            ),
         )
         if pending is None:
             raise AppError(404)

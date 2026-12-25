@@ -59,19 +59,25 @@ def insert_pending(
     )
 
 
-def find(session: Session, *, upload_id: UUID, status: str) -> UploadRow | None:
-    """The caller's own row of this id and status, or None (covers not-mine)."""
-    found = session.execute(
-        select(
-            Upload.id,
-            Upload.original_name,
-            Upload.content_type,
-            Upload.s3_key,
-            Upload.size,
-            Upload.status,
-            Upload.created_at,
-        ).where(Upload.id == upload_id, Upload.status == status)
-    ).first()
+def find(
+    session: Session, *, upload_id: UUID, status: str, owner_id: UUID | None = None
+) -> UploadRow | None:
+    """The row of this id and status that row security shows, or None.
+
+    Pass owner_id for a role whose policy shows more than its own rows.
+    """
+    query = select(
+        Upload.id,
+        Upload.original_name,
+        Upload.content_type,
+        Upload.s3_key,
+        Upload.size,
+        Upload.status,
+        Upload.created_at,
+    ).where(Upload.id == upload_id, Upload.status == status)
+    if owner_id is not None:
+        query = query.where(Upload.user_id == owner_id)
+    found = session.execute(query).first()
     return None if found is None else _row(found)
 
 

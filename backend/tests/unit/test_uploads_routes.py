@@ -76,20 +76,18 @@ def _client(fake, principal) -> TestClient:
     return TestClient(_app(fake, principal))
 
 
+def test_a_super_admin_is_refused_on_the_shared_upload_route():
+    client = _client(FakeUploadService(), _principal(Role.SUPER_ADMIN))
+    body = {"filename": "a.png", "content_type": "image/png", "size": 10}
+    assert client.post("/api/v1/uploads/presign", json=body).status_code == 403
+
+
 def test_presign_requires_a_session():
     response = _client(FakeUploadService(), None).post(
         "/api/v1/uploads/presign",
         json={"filename": "a.png", "content_type": "image/png", "size": 10},
     )
     assert response.status_code == 401
-
-
-def test_presign_refuses_a_non_uploader_role():
-    response = _client(FakeUploadService(), _principal(Role.SUPER_ADMIN)).post(
-        "/api/v1/uploads/presign",
-        json={"filename": "a.png", "content_type": "image/png", "size": 10},
-    )
-    assert response.status_code == 403
 
 
 @pytest.mark.parametrize("role", [Role.CUSTOMER, Role.TENANT_ADMIN, Role.STYLIST])
@@ -186,6 +184,62 @@ class _FakeStorage:
 
     def delete(self, key):
         self.deletes.append(key)
+
+
+_PRESIGN_BODY = {"filename": "a.png", "content_type": "image/png", "size": 10}
+
+
+def test_a_super_admin_without_mfa_cannot_upload():
+    client = _client(FakeUploadService(), _principal(Role.SUPER_ADMIN))
+    assert client.post("/api/v1/admin/uploads/presign", json=_PRESIGN_BODY).status_code == 403
+
+
+def test_a_super_admin_presigns_and_completes_on_the_admin_routes():
+    fake = FakeUploadService(
+        presigned=PresignResponse(upload_id="id1", url="https://s3/post", fields={}, key="tmp/x"),
+        summary=UploadSummary(
+            id="id1", original_name="a.png", content_type="image/png", size=10,
+            created_at="2026-12-26T00:00:00+00:00", public_url="https://s3/a.png",
+        ),
+    )
+    admin = Principal(user_id=uuid.uuid4(), role=Role.SUPER_ADMIN, mfa_verified=True)
+    client = _client(fake, admin)
+    assert client.post("/api/v1/admin/uploads/presign", json=_PRESIGN_BODY).status_code == 201
+    assert client.post(f"/api/v1/admin/uploads/{uuid.uuid4()}/complete").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("principal", "status"),
+    [
+        (None, 401),
+        (_principal(Role.CUSTOMER), 403),
+        (_principal(Role.TENANT_ADMIN), 403),
+        (_principal(Role.STYLIST), 403),
+    ],
+)
+def test_only_a_super_admin_uses_the_admin_upload_routes(principal, status):
+    client = _client(FakeUploadService(), principal)
+    presign = client.post("/api/v1/admin/uploads/presign", json=_PRESIGN_BODY)
+    complete = client.post(f"/api/v1/admin/uploads/{uuid.uuid4()}/complete")
+    assert (presign.status_code, complete.status_code) == (status, status)
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/v1/uploads", "/api/v1/uploads/{id}", "/api/v1/uploads/{id}/download"]
+)
+def test_a_super_admin_uploads_but_gets_no_file_browsing(path):
+    client = _client(FakeUploadService(), _principal(Role.SUPER_ADMIN))
+    assert client.get(path.format(id=uuid.uuid4())).status_code == 403
+
+
+def test_a_super_admin_completes_only_their_own_upload():
+    who = _principal(Role.SUPER_ADMIN)
+    uid = uuid.uuid4()
+    with patch("app.modules.uploads.repository.find", return_value=None) as find:
+        with pytest.raises(AppError) as exc:
+            _service(_FakeStorage()).complete(who, uid)
+    assert exc.value.status_code == 404
+    assert find.call_args.kwargs["owner_id"] == who.user_id
 
 
 def _png() -> bytes:
