@@ -69,7 +69,7 @@ def _user(name="Asha", **values):
 def _event(**values):
     defaults = {
         "id": 1, "occurred_at": WHEN, "action": "tenant.created", "entity_type": "tenant",
-        "entity_id": uuid4(), "actor_role": "SUPER_ADMIN", "actor_name": "Root",
+        "entity_id": uuid4(), "actor_role": "SUPER_ADMIN", "actor_name": "Root", "changes": {},
     }
     return Found(**defaults | values)
 
@@ -138,7 +138,7 @@ def test_an_anonymised_user_has_no_email(signed_in, monkeypatch):
 def test_users_are_paged(signed_in, monkeypatch):
     asked = []
 
-    def fetch(session, *, limit, offset):
+    def fetch(session, *, limit, offset, search=None):
         asked.append((limit, offset))
         return [_user("A"), _user("B"), _user("C")][:limit]
 
@@ -165,7 +165,7 @@ def test_audit_rows_name_who_did_what(signed_in, monkeypatch):
     assert row["id"] == "7"
     assert row["values"] == {
         "actor": "Root", "action": "tenant.created", "target": f"tenant {entity}",
-        "created_at": WHEN.isoformat(),
+        "created_at": WHEN.isoformat(), "changes": "",
     }
 
 
@@ -197,7 +197,7 @@ def test_report_has_one_row_per_day(signed_in, monkeypatch):
         Found(period=date(2026, 12, 20), revenue=Decimal("1250.5"), bookings=4, new_salons=1),
         Found(period=date(2026, 12, 19), revenue=Decimal("0"), bookings=0, new_salons=0),
     ]
-    monkeypatch.setattr(repository, "daily_report", lambda s: days)
+    monkeypatch.setattr(repository, "daily_report", lambda s, **span: days)
     rows = signed_in().get(f"{ADMIN}/reports").json()["rows"]
     assert rows[0] == {
         "id": "2026-12-20",
@@ -207,14 +207,14 @@ def test_report_has_one_row_per_day(signed_in, monkeypatch):
 
 
 def test_report_is_rate_limited_per_admin(signed_in, monkeypatch):
-    monkeypatch.setattr(repository, "daily_report", lambda s: [])
+    monkeypatch.setattr(repository, "daily_report", lambda s, **span: [])
     client = signed_in()
     assert client.get(f"{ADMIN}/reports").status_code == 200
     assert client.counted == [(ADMIN_REPORTS, str(client.who.principal.user_id))]
 
 
 def test_report_answers_429_when_the_limit_is_full(app, signed_in, monkeypatch):
-    monkeypatch.setattr(repository, "daily_report", lambda s: [])
+    monkeypatch.setattr(repository, "daily_report", lambda s, **span: [])
 
     class Full:
         def count(self, checks):
@@ -232,7 +232,7 @@ def test_report_answers_429_when_the_limit_is_full(app, signed_in, monkeypatch):
 
 @pytest.fixture
 def stored(monkeypatch):
-    row = Found(hold_minutes=15, max_sessions=5)
+    row = Found(hold_minutes=15, max_sessions=5, updated_at=WHEN)
     monkeypatch.setattr(repository, "settings", lambda s: row)
 
     def change(session, **values):
@@ -247,7 +247,14 @@ def test_settings_are_read_with_the_screen_names(signed_in, stored):
     r = signed_in().get(f"{ADMIN}/settings")
     assert r.status_code == 200
     assert r.json()["rows"] == [
-        {"id": "platform", "values": {"booking_hold_minutes": 15, "max_sessions": 5}}
+        {
+            "id": "platform",
+            "values": {
+                "booking_hold_minutes": 15,
+                "max_sessions": 5,
+                "updated_at": WHEN.isoformat(),
+            },
+        }
     ]
 
 
@@ -263,7 +270,9 @@ def test_settings_change_is_stored_and_audited(signed_in, stored):
         json={"id": "platform", "values": {"booking_hold_minutes": 20}},
     )
     assert r.status_code == 200
-    assert r.json()["rows"][0]["values"] == {"booking_hold_minutes": 20, "max_sessions": 5}
+    assert r.json()["rows"][0]["values"] == {
+        "booking_hold_minutes": 20, "max_sessions": 5, "updated_at": WHEN.isoformat(),
+    }
     assert stored.hold_minutes == 20
     assert _audited(client) == [("settings.updated", None, None, {"booking_hold_minutes": 20})]
 

@@ -11,6 +11,7 @@ from app.core.errors import AppError
 from app.core.paging import Page, page
 from app.core.permissions import Role
 from app.core.schemas import Create, ModuleData, Update
+from app.core.search import search_text
 from app.modules.identity.actor import Actor
 from app.modules.identity.schemas import Accepted
 from app.modules.tenants import service
@@ -31,8 +32,13 @@ def get_onboarding(request: Request) -> service.Onboarding:
 
 
 @router.get("/tenants", dependencies=_admin("tenants.read"), response_model_exclude_none=True)
-def tenants(actor: Actor = Depends(get_actor), paging: Page = Depends(page)) -> ModuleData:
-    return service.list_tenants(actor, paging)
+def tenants(
+    actor: Actor = Depends(get_actor),
+    paging: Page = Depends(page),
+    search: str | None = Depends(search_text),
+) -> ModuleData:
+    """`search` matches the salon name or the owner's email address, ignoring case."""
+    return service.list_tenants(actor, paging, search)
 
 
 @router.post("/tenants", status_code=201, dependencies=_admin("tenants.write"))

@@ -4,21 +4,43 @@ from collections.abc import Sequence
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Row, case, select, update
+from sqlalchemy import Row, case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.catalogue import Plan
-from app.db.models.salon import Tenant  # noqa: F401 — imported for join
+from app.db.models.salon import Tenant
 
 # ── Plans ──────────────────────────────────────────────────────────────────
 
 
-def list_plans(session: Session) -> Sequence[Row]:
-    return session.execute(
-        select(Plan.id, Plan.name, Plan.price, Plan.billing_interval, Plan.active)
-        .where(Plan.active.is_(True))
-        .order_by(Plan.name)
-    ).all()
+def _plans():
+    """Each plan with the number of salons on it, so a plan is never retired blindly."""
+    salons = (
+        select(func.count())
+        .select_from(Tenant)
+        .where(Tenant.plan_id == Plan.id)
+        .scalar_subquery()
+    )
+    return select(
+        Plan.id,
+        Plan.name,
+        Plan.price,
+        Plan.billing_interval,
+        Plan.active,
+        salons.label("salons"),
+    )
+
+
+def list_plans(session: Session, *, include_inactive: bool = False) -> Sequence[Row]:
+    query = _plans()
+    if not include_inactive:
+        query = query.where(Plan.active.is_(True))
+    return session.execute(query.order_by(Plan.name)).all()
+
+
+def plan_row(session: Session, plan_id: UUID) -> Row | None:
+    """One plan in the same shape as the list, the salon count included."""
+    return session.execute(_plans().where(Plan.id == plan_id)).first()
 
 
 def add_plan(session: Session, *, name: str, price: Decimal, billing_interval: str) -> UUID:

@@ -1,5 +1,6 @@
 """Stylist and owner invitations and salon onboarding, with fake tokens and repositories."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace as Found
 from uuid import uuid4
 
@@ -25,6 +26,8 @@ from app.modules.staff.service import StylistService
 from app.modules.tenants import service as tenants
 from app.modules.tenants.schemas import NewTenant, TenantChanges
 from tests.unit.fakes import Limiter, Tokens, actor, switching
+
+WHEN = datetime(2026, 12, 20, 9, 30, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -399,7 +402,7 @@ def salons(monkeypatch, accounts):
     def add_tenant(session, *, name):
         assert session.role is DbRole.PLATFORM
         tenant_id = uuid4()
-        state.tenants[tenant_id] = {"name": name, "approved_at": None}
+        state.tenants[tenant_id] = {"name": name, "approved_at": None, "created_at": WHEN}
         return tenant_id
 
     def add_owner(session, tenant_id, user_id, email):
@@ -501,7 +504,9 @@ def test_creating_a_salon_invites_its_owner_in_one_transaction(salons):
 
     tenant_id = _onboarding(tokens).create_tenant(admin, NEW)
 
-    assert salons.tenants[tenant_id] == {"name": "Studio", "approved_at": None}
+    assert salons.tenants[tenant_id] == {
+        "name": "Studio", "approved_at": None, "created_at": WHEN
+    }
     assert salons.branches[tenant_id] == {"name": "Studio", "city": "Chennai", "area": ""}
     [token] = tokens.issued
     assert token["user_id"] == salons.owners[tenant_id]
@@ -602,6 +607,7 @@ def test_approval_and_withdrawal_change_only_what_was_sent(salons):
         "area": "",
         "status": "approved",
         "owner_status": "invited",
+        "created_at": WHEN.isoformat(),
     }
     assert admin.events[-1] == ("tenant.updated", tenant_id, tenant_id, {"status": "approved"})
 

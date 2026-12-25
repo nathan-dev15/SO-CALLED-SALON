@@ -17,6 +17,10 @@ def _plan_row(p) -> Row:
             "name": p.name,
             "price": str(p.price),
             "billing_interval": p.billing_interval,
+            "active": bool(p.active),
+            # How many salons are on this plan: a retired plan with salons still on it needs
+            # those salons moved before the retirement means anything.
+            "salons": int(getattr(p, "salons", 0) or 0),
         },
     )
 
@@ -36,9 +40,9 @@ def _sub_row(s) -> Row:
 # ── Plans ──────────────────────────────────────────────────────────────────
 
 
-def list_plans(actor: Actor) -> ModuleData:
+def list_plans(actor: Actor, *, include_inactive: bool = False) -> ModuleData:
     with actor.db.transaction() as session:
-        rows = repository.list_plans(session)
+        rows = repository.list_plans(session, include_inactive=include_inactive)
     return ModuleData(rows=[_plan_row(p) for p in rows])
 
 
@@ -54,12 +58,15 @@ def create_plan(
 
 
 def patch_plan(actor: Actor, plan_id: UUID, values: dict) -> ModuleData:
+    """`active: false` retires a plan: it leaves the list the owner screens offer, while the
+    salons already on it keep it. There is no delete."""
     with actor.db.transaction() as session:
         plan = repository.update_plan(session, plan_id, **values)
         if plan is None:
             raise AppError(404)
         actor.audit(session, "plan.updated", "plan", plan_id, changes=values)
-    return ModuleData(rows=[_plan_row(plan)])
+        # Re-read, so the answer carries the salon count the list sends as well.
+        return ModuleData(rows=[_plan_row(repository.plan_row(session, plan_id) or plan)])
 
 
 # ── Subscriptions ──────────────────────────────────────────────────────────

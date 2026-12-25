@@ -15,7 +15,7 @@ def _found(*, approved=None, rejected=None, closed=None, subscription="trial"):
     return SimpleNamespace(
         id=uuid4(), name="Studio", approved_at=approved, rejected_at=rejected, closed_at=closed,
         subscription_status=subscription, owner_name="Asha", owner_email="a@example.test",
-        owner_status="active", city="Chennai", area="Adyar",
+        owner_status="active", city="Chennai", area="Adyar", created_at=NOW,
     )
 
 

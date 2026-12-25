@@ -1,0 +1,558 @@
+"""S09-02: the Super Admin's categories, filters, report range and four platform lists.
+
+Access, response shapes and the filter rules. No database: the repository is replaced.
+"""
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from types import SimpleNamespace as Found
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.access import current_principal
+from app.api.scope import caller_database
+from app.api.services import get_limiter
+from app.core.permissions import ROLE_PERMISSIONS, Role
+from app.core.search import contains
+from app.db.models.identity import User
+from app.modules.admin import repository
+from app.modules.admin import service as admin_service
+from app.modules.identity import actor as actor_module
+from tests.unit.fakes import actor, switching
+
+ADMIN = "/api/v1/admin"
+WHEN = datetime(2026, 12, 20, 9, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def signed_in(app, monkeypatch):
+    events: list = []
+    monkeypatch.setattr(
+        actor_module, "record_event", lambda session, **event: events.append(event)
+    )
+    switching(monkeypatch, admin_service)
+
+    class Limiter:
+        def count(self, checks):
+            return []
+
+    def sign_in(role=Role.SUPER_ADMIN):
+        who = actor(role)
+        app.dependency_overrides[current_principal] = lambda: who.principal
+        app.dependency_overrides[caller_database] = lambda: who.db
+        app.dependency_overrides[get_limiter] = lambda: Limiter()
+        client = TestClient(app)
+        client.events, client.who = events, who
+        return client
+
+    return sign_in
+
+
+# -- access ---------------------------------------------------------------------------------
+
+NEW_ROUTES = ("categories", "stylists", "appointments", "files", "sessions")
+
+
+@pytest.mark.parametrize("path", NEW_ROUTES)
+def test_the_new_lists_need_a_session(app, path):
+    assert TestClient(app).get(f"{ADMIN}/{path}").status_code == 401
+
+
+@pytest.mark.parametrize("role", [Role.TENANT_ADMIN, Role.STYLIST])
+@pytest.mark.parametrize("path", NEW_ROUTES)
+def test_the_new_lists_refuse_other_roles(signed_in, role, path):
+    assert signed_in(role).get(f"{ADMIN}/{path}").status_code == 403
+
+
+@pytest.mark.parametrize("method", ["post", "patch"])
+def test_writing_a_category_needs_a_super_admin(app, method):
+    body = {"id": str(uuid4()), "values": {"name": "Hair"}}
+    answer = getattr(TestClient(app), method)(f"{ADMIN}/categories", json=body)
+    assert answer.status_code == 401
+
+
+def test_the_admin_dashboard_now_states_its_permission(app):
+    """It used to declare the role only, unlike every other admin route."""
+    from app.api.access import access_rules
+
+    [rules] = [
+        declared for method, path, declared in access_rules(app)
+        if (method, path) == ("GET", f"{ADMIN}/dashboard")
+    ]
+    [rule] = rules
+    assert rule.roles == frozenset({Role.SUPER_ADMIN})
+    # `allow` refuses a permission the role is not granted, so building it proves the grant.
+    assert "super_admin.dashboard.read" in ROLE_PERMISSIONS[Role.SUPER_ADMIN]
+
+
+def test_the_new_lists_add_no_permission_names():
+    """They reuse `tenants.read` and `users.read`; new names would need the frontend config."""
+    assert ROLE_PERMISSIONS[Role.SUPER_ADMIN] == frozenset(
+        f"super_admin.{screen}.{verb}"
+        for screen, verbs in {
+            "tenants": "rw", "plans": "rw", "subscriptions": "rw", "categories": "rw",
+            "settings": "rw", "dashboard": "r", "users": "r", "audit": "r", "reports": "r",
+        }.items()
+        for verb in {"r": ["read"], "rw": ["read", "write"]}[verbs]
+    )
+
+
+# -- categories -----------------------------------------------------------------------------
+
+
+def _category(name="Hair", **values):
+    defaults = {
+        "id": uuid4(), "name": name, "description": "Cuts", "active": True,
+        "created_at": WHEN, "services": 0,
+    }
+    return Found(**defaults | values)
+
+
+@pytest.fixture
+def categories(monkeypatch):
+    """An in-memory `platform.categories`."""
+    store: dict = {}
+
+    def listed(session, *, limit, offset):
+        return sorted(store.values(), key=lambda c: c.name)[offset : offset + limit]
+
+    def one(session, category_id):
+        return store.get(category_id)
+
+    def taken(session, name, *, except_id=None):
+        return any(
+            c.name.lower() == name.lower() and c.id != except_id for c in store.values()
+        )
+
+    def add(session, *, name, description):
+        row = _category(name, description=description)
+        store[row.id] = row
+        return row.id
+
+    def change(session, category_id, **values):
+        row = store.get(category_id)
+        if row is None:
+            return None
+        vars(row).update(values)
+        return row
+
+    monkeypatch.setattr(repository, "categories", listed)
+    monkeypatch.setattr(repository, "category", one)
+    monkeypatch.setattr(repository, "category_name_taken", taken)
+    monkeypatch.setattr(repository, "add_category", add)
+    monkeypatch.setattr(repository, "update_category", change)
+    return store
+
+
+def test_a_retired_category_is_still_listed_with_its_flag(signed_in, categories):
+    retired = _category("Spa", active=False)
+    categories[retired.id] = retired
+    [row] = signed_in().get(f"{ADMIN}/categories").json()["rows"]
+    assert row["values"] == {
+        "name": "Spa", "description": "Cuts", "active": False,
+        "created_at": WHEN.isoformat(), "services": 0,
+    }
+
+
+def test_a_category_is_created_and_audited(signed_in, categories):
+    client = signed_in()
+    r = client.post(f"{ADMIN}/categories", json={"values": {"name": "Beards"}})
+    assert r.status_code == 201
+    assert r.json()["rows"][0]["values"]["name"] == "Beards"
+    assert r.json()["rows"][0]["values"]["description"] == ""
+    assert [e["action"] for e in client.events] == ["category.created"]
+
+
+def test_a_duplicate_category_name_is_409_whatever_the_case(signed_in, categories):
+    row = _category("Hair")
+    categories[row.id] = row
+    client = signed_in()
+    r = client.post(f"{ADMIN}/categories", json={"values": {"name": "hair"}})
+    assert r.status_code == 409
+    assert client.events == []
+
+
+def test_a_category_is_retired_with_active_false(signed_in, categories):
+    row = _category("Spa")
+    categories[row.id] = row
+    client = signed_in()
+    r = client.patch(
+        f"{ADMIN}/categories", json={"id": str(row.id), "values": {"active": False}}
+    )
+    assert r.status_code == 200
+    assert r.json()["rows"][0]["values"]["active"] is False
+    assert row.active is False
+    assert [(e["action"], e["changes"]) for e in client.events] == [
+        ("category.updated", {"active": False})
+    ]
+
+
+def test_renaming_a_category_onto_another_name_is_409(signed_in, categories):
+    hair, spa = _category("Hair"), _category("Spa")
+    categories.update({hair.id: hair, spa.id: spa})
+    r = signed_in().patch(
+        f"{ADMIN}/categories", json={"id": str(spa.id), "values": {"name": "Hair"}}
+    )
+    assert r.status_code == 409
+    assert spa.name == "Spa"
+
+
+def test_renaming_a_category_to_its_own_name_is_allowed(signed_in, categories):
+    row = _category("Hair")
+    categories[row.id] = row
+    r = signed_in().patch(
+        f"{ADMIN}/categories", json={"id": str(row.id), "values": {"name": "Hair"}}
+    )
+    assert r.status_code == 200
+
+
+def test_an_unknown_category_is_404(signed_in, categories):
+    r = signed_in().patch(
+        f"{ADMIN}/categories", json={"id": str(uuid4()), "values": {"name": "X"}}
+    )
+    assert r.status_code == 404
+
+
+def test_an_empty_category_change_writes_nothing(signed_in, categories):
+    row = _category("Hair")
+    categories[row.id] = row
+    client = signed_in()
+    r = client.patch(f"{ADMIN}/categories", json={"id": str(row.id), "values": {}})
+    assert r.status_code == 200
+    assert client.events == []
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"name": ""},
+        {"name": "x" * 121},
+        {"name": None},
+        {"description": "d" * 501},
+        {"unknown": "x"},
+    ],
+)
+def test_bad_category_input_is_422(signed_in, categories, values):
+    assert signed_in().post(f"{ADMIN}/categories", json={"values": values}).status_code == 422
+
+
+def test_there_is_no_way_to_delete_a_category(signed_in, categories):
+    row = _category("Hair")
+    categories[row.id] = row
+    assert signed_in().delete(f"{ADMIN}/categories").status_code == 405
+
+
+# -- search ---------------------------------------------------------------------------------
+
+
+def test_search_is_passed_through_to_the_user_query(signed_in, monkeypatch):
+    asked: list = []
+
+    def fetch(session, *, limit, offset, search=None):
+        asked.append(search)
+        return []
+
+    monkeypatch.setattr(repository, "users", fetch)
+    client = signed_in()
+    client.get(f"{ADMIN}/users?search=%20asha%20")
+    client.get(f"{ADMIN}/users?search=")
+    client.get(f"{ADMIN}/users")
+    assert asked == ["asha", None, None]  # trimmed; blank means "no search"
+
+
+def test_an_over_long_search_is_refused(signed_in, monkeypatch):
+    monkeypatch.setattr(repository, "users", lambda s, **page: [])
+    assert signed_in().get(f"{ADMIN}/users?search={'x' * 81}").status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("term", "expected"),
+    [("100%", "%100\\%%"), ("a_b", "%a\\_b%"), ("c\\d", "%c\\\\d%"), ("plain", "%plain%")],
+)
+def test_like_wildcards_in_a_search_term_are_literal(term, expected):
+    compiled = contains(term, User.name).compile(compile_kwargs={"literal_binds": True})
+    assert expected in str(compiled)
+    assert "lower(" in str(compiled)  # ILIKE compiles to a case-folded comparison
+
+
+# -- audit ----------------------------------------------------------------------------------
+
+
+def _event(**values):
+    defaults = {
+        "id": 1, "occurred_at": WHEN, "action": "tenant.created", "entity_type": "tenant",
+        "entity_id": None, "actor_role": "SUPER_ADMIN", "actor_name": "Root", "changes": {},
+    }
+    return Found(**defaults | values)
+
+
+def test_the_audit_row_carries_the_changes_payload_as_json_text(signed_in, monkeypatch):
+    event = _event(changes={"to": "active", "from": "pending"})
+    monkeypatch.setattr(repository, "audit_events", lambda s, **f: [event])
+    row = signed_in().get(f"{ADMIN}/audit").json()["rows"][0]
+    assert row["values"]["changes"] == '{"from":"pending","to":"active"}'
+
+
+@pytest.mark.parametrize("payload", [{}, None])
+def test_an_audit_row_without_changes_sends_an_empty_string(signed_in, monkeypatch, payload):
+    monkeypatch.setattr(repository, "audit_events", lambda s, **f: [_event(changes=payload)])
+    row = signed_in().get(f"{ADMIN}/audit").json()["rows"][0]
+    assert row["values"]["changes"] == ""
+
+
+def test_the_audit_filters_reach_the_query(signed_in, monkeypatch):
+    asked: list = []
+
+    def fetch(session, **filters):
+        asked.append(filters)
+        return []
+
+    monkeypatch.setattr(repository, "audit_events", fetch)
+    signed_in().get(f"{ADMIN}/audit?action=tenant.&actor=Root&from=2026-12-01&to=2026-12-20")
+    assert asked == [
+        {
+            "limit": 51, "offset": 0, "action": "tenant.", "actor": "Root",
+            "since": date(2026, 12, 1), "until": date(2026, 12, 20),
+        }
+    ]
+
+
+def test_a_reversed_audit_range_is_422(signed_in, monkeypatch):
+    monkeypatch.setattr(repository, "audit_events", lambda s, **f: [])
+    url = f"{ADMIN}/audit?from=2026-12-20&to=2026-12-01"
+    assert signed_in().get(url).status_code == 422
+
+
+# -- reports --------------------------------------------------------------------------------
+
+DAYS = [
+    Found(period=date(2026, 12, 20), revenue=Decimal("1250.5"), bookings=4, new_salons=1),
+    Found(period=date(2026, 12, 19), revenue=Decimal("0"), bookings=0, new_salons=0),
+]
+
+
+@pytest.fixture
+def report(monkeypatch):
+    """Records the span asked for and answers two days."""
+    asked: list = []
+
+    def fetch(session, *, from_day, to_day):
+        asked.append((from_day, to_day))
+        return DAYS
+
+    monkeypatch.setattr(repository, "daily_report", fetch)
+    monkeypatch.setattr(admin_service, "india_today", lambda: date(2026, 12, 20))
+    return asked
+
+
+def test_the_report_defaults_to_the_thirty_india_days_ending_today(signed_in, report):
+    assert signed_in().get(f"{ADMIN}/reports").status_code == 200
+    assert report == [(date(2026, 11, 21), date(2026, 12, 20))]
+
+
+def test_the_report_takes_a_range(signed_in, report):
+    signed_in().get(f"{ADMIN}/reports?from=2026-12-01&to=2026-12-10")
+    assert report == [(date(2026, 12, 1), date(2026, 12, 10))]
+
+
+def test_only_a_from_counts_back_nothing_and_only_a_to_counts_back_thirty(signed_in, report):
+    client = signed_in()
+    client.get(f"{ADMIN}/reports?to=2026-06-30")
+    client.get(f"{ADMIN}/reports?from=2026-12-15")
+    assert report == [
+        (date(2026, 6, 1), date(2026, 6, 30)),
+        (date(2026, 12, 15), date(2026, 12, 20)),
+    ]
+
+
+def test_a_reversed_report_range_is_422(signed_in, report):
+    url = f"{ADMIN}/reports?from=2026-12-20&to=2026-12-01"
+    assert signed_in().get(url).status_code == 422
+    assert report == []
+
+
+def test_a_range_over_a_year_is_refused_rather_than_cut(signed_in, report):
+    url = f"{ADMIN}/reports?from=2025-01-01&to=2026-12-20"
+    answer = signed_in().get(url)
+    assert answer.status_code == 422
+    assert report == []
+
+
+def test_the_csv_export_sends_the_same_rows_as_an_attachment(signed_in, report):
+    answer = signed_in().get(f"{ADMIN}/reports/export?from=2026-12-19&to=2026-12-20")
+    assert answer.status_code == 200
+    assert answer.headers["content-type"].startswith("text/csv")
+    assert answer.headers["content-disposition"] == (
+        'attachment; filename="reports-2026-12-19-to-2026-12-20.csv"'
+    )
+    assert answer.text == (
+        "period,revenue,bookings,new_salons\r\n"
+        "2026-12-20,1250.50,4,1\r\n"
+        "2026-12-19,0.00,0,0\r\n"
+    )
+
+
+def test_the_csv_export_needs_a_super_admin(app, signed_in):
+    assert TestClient(app).get(f"{ADMIN}/reports/export").status_code == 401
+    assert signed_in(Role.STYLIST).get(f"{ADMIN}/reports/export").status_code == 403
+
+
+# -- the four read-only lists ----------------------------------------------------------------
+
+
+def test_stylists_are_listed_with_their_salon_and_branch_count(signed_in, monkeypatch):
+    row = Found(
+        id=uuid4(), display_name="Asha", salon_name="Studio", branch_count=2,
+        active=True, created_at=WHEN,
+    )
+    monkeypatch.setattr(repository, "stylists", lambda s, **page: [row])
+    [listed] = signed_in().get(f"{ADMIN}/stylists").json()["rows"]
+    assert listed["values"] == {
+        "name": "Asha", "salon_name": "Studio", "branch_count": 2, "active": True,
+        "created_at": WHEN.isoformat(),
+    }
+
+
+def test_appointments_are_listed_in_india_time(signed_in, monkeypatch):
+    row = Found(
+        id=uuid4(), starts_at=WHEN, total=Decimal("500"), status="confirmed",
+        salon_name="Studio", stylist_name="Asha", customer_name="Priya",
+        services="Cut, Shave",
+    )
+    monkeypatch.setattr(repository, "appointments", lambda s, **f: [row])
+    [listed] = signed_in().get(f"{ADMIN}/appointments").json()["rows"]
+    assert listed["values"] == {
+        "starts_at": "2026-12-20T15:00:00+05:30",  # 09:30 UTC
+        "salon_name": "Studio", "stylist_name": "Asha", "customer_name": "Priya",
+        "services": "Cut, Shave", "total": "500.00", "status": "confirmed",
+    }
+
+
+def test_the_appointment_filters_reach_the_query(signed_in, monkeypatch):
+    asked: list = []
+    salon = uuid4()
+
+    def fetch(session, **filters):
+        asked.append(filters)
+        return []
+
+    monkeypatch.setattr(repository, "appointments", fetch)
+    signed_in().get(
+        f"{ADMIN}/appointments?from=2026-12-01&to=2026-12-20&salon={salon}&status=completed"
+    )
+    assert asked == [
+        {
+            "limit": 51, "offset": 0, "since": date(2026, 12, 1), "until": date(2026, 12, 20),
+            "salon_id": salon, "status": "completed",
+        }
+    ]
+
+
+@pytest.mark.parametrize("status", ["done", "", "CONFIRMED"])
+def test_an_unknown_appointment_status_filter_is_422(signed_in, monkeypatch, status):
+    monkeypatch.setattr(repository, "appointments", lambda s, **f: [])
+    url = f"{ADMIN}/appointments?status={status}"
+    assert signed_in().get(url).status_code == 422
+
+
+def test_files_are_listed_with_their_key_and_owner(signed_in, monkeypatch):
+    row = Found(
+        id=uuid4(), original_name="menu.pdf", size=2048, status="ready", created_at=WHEN,
+        s3_key="SCPRO/2026/menu.pdf", owner_name="Priya", owner_email="p@example.test",
+    )
+    monkeypatch.setattr(repository, "uploads", lambda s, **page: [row])
+    [listed] = signed_in().get(f"{ADMIN}/files").json()["rows"]
+    assert listed["values"] == {
+        "owner_name": "Priya", "owner_email": "p@example.test", "original_name": "menu.pdf",
+        "size": 2048, "status": "ready", "created_at": WHEN.isoformat(),
+        "key": "SCPRO/2026/menu.pdf",
+    }
+
+
+def test_the_file_list_is_read_only(signed_in, monkeypatch):
+    monkeypatch.setattr(repository, "uploads", lambda s, **page: [])
+    client = signed_in()
+    for method in ("post", "patch", "delete"):
+        assert getattr(client, method)(f"{ADMIN}/files").status_code == 405
+
+
+def test_sessions_are_listed_without_any_token_hash(signed_in, monkeypatch):
+    row = Found(
+        id=uuid4(), role="CUSTOMER", audience="app", created_at=WHEN,
+        expires_at=WHEN, revoked_at=None, account_name="Priya",
+        account_email="p@example.test",
+    )
+    monkeypatch.setattr(repository, "login_sessions", lambda s, **page: [row])
+    answer = signed_in().get(f"{ADMIN}/sessions")
+    [listed] = answer.json()["rows"]
+    assert listed["values"] == {
+        "account_name": "Priya", "account_email": "p@example.test", "role": "CUSTOMER",
+        "audience": "app", "started_at": WHEN.isoformat(), "expires_at": WHEN.isoformat(),
+        "revoked": False,
+    }
+    assert "token" not in answer.text.lower()
+
+
+# (screen, repository function, a row that screen can render)
+LISTS = (
+    ("categories", "categories", lambda: _category()),
+    (
+        "stylists",
+        "stylists",
+        lambda: Found(
+            id=uuid4(), display_name="Asha", salon_name="Studio", branch_count=0,
+            active=True, created_at=WHEN,
+        ),
+    ),
+    (
+        "appointments",
+        "appointments",
+        lambda: Found(
+            id=uuid4(), starts_at=WHEN, total=Decimal("1"), status="confirmed",
+            salon_name="S", stylist_name="A", customer_name="P", services="Cut",
+        ),
+    ),
+    (
+        "files",
+        "uploads",
+        lambda: Found(
+            id=uuid4(), original_name="a.pdf", size=1, status="ready", created_at=WHEN,
+            s3_key="SCPRO/a.pdf", owner_name="P", owner_email="p@example.test",
+        ),
+    ),
+    (
+        "sessions",
+        "login_sessions",
+        lambda: Found(
+            id=uuid4(), role="CUSTOMER", audience="app", created_at=WHEN, expires_at=WHEN,
+            revoked_at=None, account_name="P", account_email="p@example.test",
+        ),
+    ),
+)
+
+
+@pytest.mark.parametrize(("path", "fetch", "make"), LISTS)
+def test_every_new_list_is_paged_like_the_users_list(signed_in, monkeypatch, path, fetch, make):
+    asked: list = []
+
+    def fetch_page(session, *, limit, offset, **rest):
+        asked.append((limit, offset))
+        return [make() for _ in range(limit)]
+
+    monkeypatch.setattr(repository, fetch, fetch_page)
+    # Three rows come back for a limit of two: the answer keeps two and offers a cursor.
+    answer = signed_in().get(f"{ADMIN}/{path}?limit=2")
+    assert asked == [(3, 0)]
+    assert answer.status_code == 200
+    body = answer.json()
+    assert len(body["rows"]) == 2
+    assert body["next_cursor"]
+
+
+@pytest.mark.parametrize("path", NEW_ROUTES)
+def test_a_bad_cursor_is_refused_on_every_new_list(signed_in, monkeypatch, path):
+    for name in ("stylists", "appointments", "uploads", "login_sessions", "categories"):
+        monkeypatch.setattr(repository, name, lambda s, **page: [])
+    assert signed_in().get(f"{ADMIN}/{path}?cursor=not-a-cursor").status_code == 422

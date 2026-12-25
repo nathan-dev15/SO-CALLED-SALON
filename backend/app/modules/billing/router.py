@@ -1,6 +1,6 @@
 """`/api/v1/admin/plans`, `/api/v1/admin/subscriptions`, `/api/v1/partner/subscriptions`."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.access import allow
 from app.api.actor import get_actor
@@ -24,8 +24,12 @@ _OWNER_READ = Depends(allow(Role.TENANT_ADMIN, permission="tenant_admin.subscrip
 
 
 @admin_router.get("/plans", dependencies=[_ADMIN_READ], response_model_exclude_none=True)
-def list_plans(actor: Actor = Depends(get_actor)) -> ModuleData:
-    return service.list_plans(actor)
+def list_plans(
+    actor: Actor = Depends(get_actor),
+    include_inactive: bool = Query(False),
+) -> ModuleData:
+    """Active plans only unless `include_inactive=true`, which also shows retired ones."""
+    return service.list_plans(actor, include_inactive=include_inactive)
 
 
 @admin_router.post("/plans", status_code=201, dependencies=[_ADMIN_WRITE])

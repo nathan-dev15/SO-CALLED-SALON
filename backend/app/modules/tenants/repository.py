@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Row, func, insert, select, update
 from sqlalchemy.orm import Session
 
+from app.core.search import contains
 from app.db.models.identity import User
 from app.db.models.salon import Branch, Membership, MembershipRole, MembershipStatus, Tenant
 
@@ -18,6 +19,7 @@ def _tenants():
             Tenant.approved_at,
             Tenant.rejected_at,
             Tenant.closed_at,
+            Tenant.created_at,
             Tenant.subscription_status,
             User.name.label("owner_name"),
             User.email.label("owner_email"),
@@ -36,13 +38,15 @@ def _tenants():
     )
 
 
-def tenants(session: Session, *, limit: int, offset: int) -> Sequence[Row]:
-    """Newest first."""
+def tenants(
+    session: Session, *, limit: int, offset: int, search: str | None = None
+) -> Sequence[Row]:
+    """Newest first. `search` matches the salon name or the owner's email, ignoring case."""
+    query = _tenants()
+    if search:
+        query = query.where(contains(search, Tenant.name, User.email))
     return session.execute(
-        _tenants()
-        .order_by(Tenant.created_at.desc(), Tenant.id)
-        .limit(limit)
-        .offset(offset)
+        query.order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
     ).all()
 
 

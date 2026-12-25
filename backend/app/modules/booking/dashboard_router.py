@@ -25,7 +25,9 @@ admin_dashboard_router = APIRouter(prefix="/api/v1/admin")
 
 _owner = allow(Role.TENANT_ADMIN)
 _stylist = allow(Role.STYLIST)
-_admin = allow(Role.SUPER_ADMIN)
+# The admin app checks `super_admin.dashboard.read` before it shows the screen; the route
+# states the same permission, as every other admin route does.
+_admin = allow(Role.SUPER_ADMIN, permission="super_admin.dashboard.read")
 
 
 @owner_dashboard_router.get(

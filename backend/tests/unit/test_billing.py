@@ -36,17 +36,23 @@ def signed_in(app, monkeypatch):
     return sign_in
 
 
+def plan(**values) -> Found:
+    """A plan row as the repository sends it: `active` and the salon count included."""
+    return Found(**{"active": True, "salons": 0} | values)
+
+
 @pytest.fixture
 def plans(monkeypatch):
     """In-memory plan store."""
     store: dict = {}
 
-    def _list(session):
-        return list(store.values())
+    def _list(session, *, include_inactive=False):
+        rows = list(store.values())
+        return rows if include_inactive else [p for p in rows if p.active]
 
     def _add(session, *, name, price, billing_interval):
         pid = uuid4()
-        store[pid] = Found(
+        store[pid] = plan(
             id=pid, name=name, price=price, billing_interval=billing_interval
         )
         return pid
@@ -62,6 +68,7 @@ def plans(monkeypatch):
         return p
 
     monkeypatch.setattr(billing_repo, "list_plans", _list)
+    monkeypatch.setattr(billing_repo, "plan_row", _get)
     monkeypatch.setattr(billing_repo, "add_plan", _add)
     monkeypatch.setattr(billing_repo, "get_plan", _get)
     monkeypatch.setattr(billing_repo, "update_plan", _update)
@@ -128,7 +135,7 @@ def test_list_plans_empty(signed_in, plans):
 
 
 def test_list_plans_returns_rows(signed_in, plans):
-    plans[uuid4()] = Found(
+    plans[uuid4()] = plan(
         id=uuid4(), name="Starter", price=Decimal("29.99"), billing_interval="monthly"
     )
     client = signed_in()
@@ -228,7 +235,7 @@ def test_create_plan_forbids_stylist(signed_in, plans):
 
 def test_patch_plan_name(signed_in, plans):
     pid = uuid4()
-    plans[pid] = Found(id=pid, name="Old", price=Decimal("5"), billing_interval="monthly")
+    plans[pid] = plan(id=pid, name="Old", price=Decimal("5"), billing_interval="monthly")
     client = signed_in()
     r = client.patch(
         f"{ADMIN}/plans", json={"id": str(pid), "values": {"name": "New"}}
@@ -256,7 +263,7 @@ def test_patch_plan_requires_auth(app):
 @pytest.mark.parametrize("role", [Role.TENANT_ADMIN, Role.STYLIST, Role.CUSTOMER])
 def test_only_the_super_admin_may_change_a_plan(signed_in, plans, role):
     pid = uuid4()
-    plans[pid] = Found(id=pid, name="Old", price=Decimal("5"), billing_interval="monthly")
+    plans[pid] = plan(id=pid, name="Old", price=Decimal("5"), billing_interval="monthly")
     r = signed_in(role).patch(f"{ADMIN}/plans", json={"id": str(pid), "values": {"name": "New"}})
     assert r.status_code == 403
     assert plans[pid].name == "Old"
@@ -300,7 +307,7 @@ def test_list_subscriptions_forbids_stylist(signed_in, subscriptions):
 def test_assign_subscription(signed_in, subscriptions, plans):
     tenants, tid = subscriptions
     pid = uuid4()
-    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    plans[pid] = plan(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
     client = signed_in()
     r = client.post(
         f"{ADMIN}/subscriptions",
@@ -321,7 +328,7 @@ def _assign_to(client, tid, pid):
 def test_assigning_a_plan_locks_the_salon_like_a_status_change(signed_in, subscriptions, plans):
     tenants, tid = subscriptions
     pid = uuid4()
-    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    plans[pid] = plan(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
     assert _assign_to(signed_in(), tid, pid).status_code == 200
     assert tenants.locks == [("catalog", tid)]
 
@@ -333,7 +340,7 @@ def test_a_suspended_closed_or_rejected_salon_is_not_given_a_plan(
     tenants, tid = subscriptions
     vars(tenants[tid]).update(blocked)
     pid = uuid4()
-    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    plans[pid] = plan(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
     r = _assign_to(signed_in(), tid, pid)
     assert r.status_code == 409
     assert tenants[tid].plan_id is None
@@ -343,7 +350,7 @@ def test_changing_the_plan_of_an_active_salon_keeps_it_active(signed_in, subscri
     tenants, tid = subscriptions
     tenants[tid].subscription_status = "active"
     pid = uuid4()
-    plans[pid] = Found(id=pid, name="Pro", price=Decimal("59"), billing_interval="monthly")
+    plans[pid] = plan(id=pid, name="Pro", price=Decimal("59"), billing_interval="monthly")
     r = _assign_to(signed_in(), tid, pid)
     assert r.status_code == 200
     assert r.json()["rows"][0]["values"]["subscription_status"] == "active"
@@ -363,7 +370,7 @@ def test_assign_subscription_plan_not_found(signed_in, subscriptions):
 def test_only_the_super_admin_may_assign_a_plan(signed_in, subscriptions, plans, role):
     tenants, tid = subscriptions
     pid = uuid4()
-    plans[pid] = Found(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
+    plans[pid] = plan(id=pid, name="Starter", price=Decimal("29"), billing_interval="monthly")
     r = _assign_to(signed_in(role), tid, pid)
     assert r.status_code == 403
     assert tenants[tid].plan_id is None
