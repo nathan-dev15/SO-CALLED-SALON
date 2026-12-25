@@ -65,7 +65,11 @@
   --weight-data: 760;
 
   /* Status tones. ok/warn/bad/muted are the prototype's .pill, .pill.warn, .pill.danger and .pill.off.
-     `info` has no prototype equivalent — it is mixed from the ink family so it stays inside the palette. */
+     Each tone is a light tinted background paired with a dark foreground of the same hue; text-on-tone
+     clears WCAG AA (ok 7.28:1, warn 5.71:1, bad 5.93:1, muted 5.75:1).
+     `info` has no prototype equivalent. It is the one blue in the palette — the ink/sage family has no
+     blue, so a true "information" tone needs its own hue rather than a near-grey. Blue fg #1d4e89 on
+     blue bg #e3ecf8 is 7.04:1, matching the other tones' range and well above the 4.5:1 AA body minimum. */
   --tone-ok-bg: #e7ecd9;
   --tone-ok-fg: #34513c;
   --tone-warn-bg: #f6eacd;
@@ -74,8 +78,8 @@
   --tone-bad-fg: #9f3030;
   --tone-muted-bg: #e9eae5;
   --tone-muted-fg: #535c52;
-  --tone-info-bg: #e3e9e6;
-  --tone-info-fg: #2c3b31;
+  --tone-info-bg: #e3ecf8;
+  --tone-info-fg: #1d4e89;
 
   /* Sampled damped springs, so no animation runtime is needed. */
   --spring-fast: cubic-bezier(0.2, 0.8, 0.25, 1.06);
