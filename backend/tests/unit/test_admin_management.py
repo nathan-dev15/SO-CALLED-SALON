@@ -232,7 +232,7 @@ def test_report_answers_429_when_the_limit_is_full(app, signed_in, monkeypatch):
 
 @pytest.fixture
 def stored(monkeypatch):
-    row = Found(hold_minutes=15, max_sessions=5, updated_at=WHEN)
+    row = Found(hold_minutes=15, max_sessions=5, home_snow_enabled=True, updated_at=WHEN)
     monkeypatch.setattr(repository, "settings", lambda s: row)
 
     def change(session, **values):
@@ -252,6 +252,7 @@ def test_settings_are_read_with_the_screen_names(signed_in, stored):
             "values": {
                 "booking_hold_minutes": 15,
                 "max_sessions": 5,
+                "home_snow_enabled": True,
                 "updated_at": WHEN.isoformat(),
             },
         }
@@ -271,7 +272,8 @@ def test_settings_change_is_stored_and_audited(signed_in, stored):
     )
     assert r.status_code == 200
     assert r.json()["rows"][0]["values"] == {
-        "booking_hold_minutes": 20, "max_sessions": 5, "updated_at": WHEN.isoformat(),
+        "booking_hold_minutes": 20, "max_sessions": 5, "home_snow_enabled": True,
+        "updated_at": WHEN.isoformat(),
     }
     assert stored.hold_minutes == 20
     assert _audited(client) == [("settings.updated", None, None, {"booking_hold_minutes": 20})]
@@ -284,6 +286,20 @@ def test_an_empty_settings_change_changes_nothing(signed_in, stored):
     assert client.events == []
 
 
+def test_the_snow_toggle_is_stored_and_audited(signed_in, stored):
+    client = signed_in()
+    r = client.patch(
+        f"{ADMIN}/settings",
+        json={"id": "platform", "values": {"home_snow_enabled": False}},
+    )
+    assert r.status_code == 200
+    assert r.json()["rows"][0]["values"]["home_snow_enabled"] is False
+    assert stored.home_snow_enabled is False
+    assert _audited(client) == [
+        ("settings.updated", None, None, {"home_snow_enabled": False})
+    ]
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -292,6 +308,9 @@ def test_an_empty_settings_change_changes_nothing(signed_in, stored):
         {"id": "platform", "values": {"max_sessions": 0}},
         {"id": "platform", "values": {"max_sessions": 21}},
         {"id": "platform", "values": {"max_sessions": None}},
+        {"id": "platform", "values": {"home_snow_enabled": None}},
+        {"id": "platform", "values": {"home_snow_enabled": "maybe"}},
+        {"id": "platform", "values": {"home_snow_enabled": 5}},
         {"id": "platform", "values": {"unknown": 1}},
         {"id": "other", "values": {"max_sessions": 3}},
         {"id": str(uuid4()), "values": {"max_sessions": 3}},

@@ -37,6 +37,7 @@ class StatusChanged(BaseModel):
 class SettingsChanges(Input):
     booking_hold_minutes: Annotated[int, Field(ge=1, le=60)] | None = None
     max_sessions: Annotated[int, Field(ge=1, le=20)] | None = None
+    home_snow_enabled: bool | None = None
 
 
 class SettingsUpdate(BaseModel):

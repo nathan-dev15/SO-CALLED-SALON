@@ -19,6 +19,9 @@ class Settings(Base):
     id: Mapped[str] = mapped_column(primary_key=True, server_default=text("'platform'"))
     hold_minutes: Mapped[int] = mapped_column(server_default=text("15"))
     max_sessions: Mapped[int] = mapped_column(server_default=text("5"))
+    # Home-page config. The CHECK constraints and the public row-security live in migrations
+    # 0023 and 0024 only; autogenerate does not compare them.
+    home_snow_enabled: Mapped[bool] = mapped_column(server_default=text("true"))
     updated_at: Mapped[datetime] = updated_at()
 
 

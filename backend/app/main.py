@@ -29,6 +29,7 @@ from app.modules.booking.owner_router import stylist_router as booking_stylist_r
 from app.modules.booking.router import customer_router
 from app.modules.catalog import router as catalog_router
 from app.modules.customer import router as customer_account_router
+from app.modules.home import public_router as home_public_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
 from app.modules.salons import public_router
@@ -71,6 +72,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(identity_router.router)
     app.include_router(public_router.router)
+    app.include_router(home_public_router.router)
     app.include_router(customer_router)
     app.include_router(customer_account_router.router)
     app.include_router(account_router.router)

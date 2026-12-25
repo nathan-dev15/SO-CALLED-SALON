@@ -151,6 +151,7 @@ def _settings_data(stored) -> ModuleData:
                 values={
                     "booking_hold_minutes": stored.hold_minutes,
                     "max_sessions": stored.max_sessions,
+                    "home_snow_enabled": bool(stored.home_snow_enabled),
                     "updated_at": stored.updated_at.isoformat(),
                 },
             )

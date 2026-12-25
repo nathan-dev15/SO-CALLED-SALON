@@ -106,6 +106,12 @@ One listed salon, so a client showing a single salon does not download the catal
 
 `salon_id` is the branch id from the list. `404` for an id that is not listed, whatever the reason: unknown, awaiting approval, suspended or inactive all answer the same `not_found`, so the existence of a salon that is not public is never revealed. A `salon_id` that is not a UUID is `422`.
 
+### `GET /public/home-config` (`API_HOME_CONFIG_PATH`), no auth
+
+The home page's Super-Admin-managed configuration, readable with no session. Cacheable: `Cache-Control: public, max-age=60`. The Super Admin edits these values through `PATCH /api/v1/admin/settings`.
+
+v1 response: `{"snow_enabled": boolean}` — whether the home page shows the snow effect.
+
 ## Customer booking
 
 All need a `CUSTOMER` bearer token except registration. Schemas: [model.ts](../frontend/apps/web/features/booking/model.ts). HTTP 409 shows "Availability changed"; other errors are generic. Ids are 1-128 characters.
