@@ -40,6 +40,13 @@ describe.each([
     expect(screen.getByText(/join by invitation/i)).toBeInTheDocument();
   });
 
+  it('sends salon owners and stylists to their own sign-in page', async () => {
+    render(await Home());
+    expect(screen.getByRole('heading', {level: 2, name: 'Which one are you?'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Salon owner sign in'})).toHaveAttribute('href', '/partner/login');
+    expect(screen.getByRole('link', {name: 'Stylist sign in'})).toHaveAttribute('href', '/stylist/login');
+  });
+
   it('uses no inline style attribute, which the Content-Security-Policy forbids', async () => {
     const {container} = render(await Home());
     expect(container.querySelector('[style]')).toBeNull();
@@ -67,6 +74,23 @@ describe('support address', () => {
   it('trims a good address', () => {
     vi.stubEnv('SUPPORT_EMAIL', ' help@example.com ');
     expect(supportEmail()).toBe('help@example.com');
+  });
+});
+
+describe('the customer sign-in card', () => {
+  it('is shown only when booking is on, because /login is not served while it is off', async () => {
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    const {unmount} = render(await Home());
+    expect(screen.getByRole('heading', {level: 3, name: 'I book appointments'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Customer sign in'})).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', {name: 'Create an account'})).toHaveAttribute('href', '/register');
+    unmount();
+    vi.stubEnv('BOOKING_ENABLED', 'false');
+    const off = render(await Home());
+    expect(within(off.container).queryByRole('link', {name: 'Customer sign in'})).not.toBeInTheDocument();
+    expect(within(off.container).queryByRole('link', {name: 'Create an account'})).not.toBeInTheDocument();
+    expect(within(off.container).getByText('Customer accounts open together with online booking, soon.')).toBeInTheDocument();
+    expect(within(off.container).getByRole('link', {name: 'Stylist sign in'})).toBeInTheDocument();
   });
 });
 

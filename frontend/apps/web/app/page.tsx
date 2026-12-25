@@ -5,7 +5,7 @@ import {categories} from '../features/marketplace/model';
 import {getMarketplace} from '../features/marketplace/repository';
 import {supportEmail} from '../features/marketing/contact';
 import {pickSalons} from '../features/marketing/featured';
-import {Cities, ClosingCta, HomeFaq, HomeHero, HowItWorks, OwnersBand, SalonsStrip, TrustRow} from '../features/marketing/home-sections';
+import {Cities, ClosingCta, HomeFaq, HomeHero, HowItWorks, OwnersBand, SalonsStrip, SignInDoors, TrustRow} from '../features/marketing/home-sections';
 
 // The home page is built from sections in features/marketing/home-sections.tsx. Variants: booking on or off.
 export default async function Home() {
@@ -20,6 +20,7 @@ export default async function Home() {
         <HomeHero booking={booking} search={<SearchForm />} />
         <SalonsStrip salons={salons} />
         <HowItWorks booking={booking} />
+        <SignInDoors booking={booking} />
         <Cities />
         <section className="mx-auto w-full max-w-[1200px] px-6 pb-20">
           <h2 className="mb-6 text-3xl font-bold">Explore services</h2>
