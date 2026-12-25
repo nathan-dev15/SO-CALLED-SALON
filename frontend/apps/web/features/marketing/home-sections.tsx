@@ -14,7 +14,7 @@ export const wrap = 'mx-auto w-full max-w-[1200px] px-6';
 export const eyebrow = 'text-sm font-semibold tracking-[0.18em]';
 export const sectionTitle = 'text-[clamp(30px,4vw,44px)] font-bold leading-[1.08] tracking-tight';
 
-export function Check({tone = 'text-[#d9f76e]'}: {tone?: string}) {
+export function Check({tone = 'text-(--home-accent-on-dark)'}: {tone?: string}) {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`mt-0.5 flex-none ${tone}`}>
       <path d="M5 12.5l4.5 4.5L19 7.5" />
@@ -33,7 +33,7 @@ function StepIcon({children}: {children: ReactNode}) {
 /** Three cards in depth: choose a time, the two-minute hold, the confirmation. Decorative, so one label for all. */
 function BookingScene() {
   return (
-    <div role="img" aria-label="Illustration: choose a time, we hold it for you, then you get a confirmation" className="relative aspect-[1/1.05] w-full max-w-[480px] perspective-[1400px] max-[470px]:aspect-[1/1.6]">
+    <div role="img" aria-label="Illustration: choose a time, we hold it for you, then you get a confirmation" className="relative aspect-[1/1.05] w-full max-w-[480px] text-[#20231f] perspective-[1400px] max-[470px]:aspect-[1/1.6]">
       <div aria-hidden="true" className="home-floor absolute bottom-[3%] left-[12%] right-[2%] h-[9%] rounded-[50%]" />
       <div className="home-drift absolute inset-0 transform-3d rotate-x-[8deg] rotate-y-[-18deg]">
         <div className="absolute left-[26%] top-[1%] w-[70%] translate-z-[-80px] rounded-[22px] border border-black/10 bg-[#e9eccf] p-5 shadow-[0_30px_50px_-24px_rgba(32,35,31,0.4)]">
@@ -41,18 +41,18 @@ function BookingScene() {
           <p className="mt-1.5 text-2xl font-bold">Mon 28 Dec</p>
           <div className="mt-3.5 flex flex-wrap gap-2">
             <span className="rounded-full bg-white px-3 py-2 text-sm font-medium">10:00 AM</span>
-            <span className="rounded-full bg-[#20231f] px-3 py-2 text-sm font-semibold text-[#d9f76e]">10:30 AM</span>
+            <span className="rounded-full bg-[#20231f] px-3 py-2 text-sm font-semibold text-(--home-accent-on-dark)">10:30 AM</span>
             <span className="rounded-full bg-white px-3 py-2 text-sm font-medium max-[470px]:hidden">11:00 AM</span>
           </div>
         </div>
         <div className="absolute left-[6%] top-[31%] w-[70%] rounded-[22px] bg-[#20231f] p-5 text-[#faf9f2] shadow-[0_30px_50px_-24px_rgba(32,35,31,0.55)]">
-          <p className="text-xs font-semibold tracking-[0.14em] text-[#d9f76e]">2 · WE HOLD IT FOR YOU</p>
-          <p className="mt-2.5 text-5xl font-bold leading-none text-[#d9f76e]">01:58</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-(--home-accent-on-dark)">2 · WE HOLD IT FOR YOU</p>
+          <p className="mt-2.5 text-5xl font-bold leading-none text-(--home-accent-on-dark)">01:58</p>
           <p className="mt-2 text-sm text-[#c9cbbf]">Confirm before the timer ends.</p>
         </div>
         <div className="absolute left-[24%] top-[62%] w-[72%] translate-z-[90px] rounded-[22px] border border-black/10 bg-white p-5 shadow-[0_36px_56px_-24px_rgba(32,35,31,0.5)]">
           <div className="flex items-center gap-3">
-            <span className="flex size-10 flex-none items-center justify-center rounded-full bg-[#d9f76e]">
+            <span className="flex size-10 flex-none items-center justify-center rounded-full bg-(--home-accent)">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 12.5l4.5 4.5L19 7.5" />
               </svg>
@@ -76,10 +76,10 @@ export function PortalScene() {
         <div className="absolute left-[16%] top-[4%] h-[62%] w-[80%] translate-z-[-60px] rounded-[22px] border border-white/15 bg-[#2e322c] p-[18px] shadow-[0_30px_50px_-24px_rgba(0,0,0,0.6)]">
           <p className="text-xs font-semibold tracking-[0.14em] text-[#c9cbbf]">THIS WEEK</p>
           <div className="mt-3.5 grid h-[68%] grid-cols-5 gap-2">
-            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[14%]', 'h-[26%]', 'bg-[#d9f76e]')}</div>
+            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[14%]', 'h-[26%]', 'bg-(--home-accent)')}</div>
             <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[40%]', 'h-[30%]', 'bg-[#e9eccf]')}</div>
-            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[8%]', 'h-[22%]', 'bg-[#e9eccf]')}{bar('top-[56%]', 'h-[26%]', 'bg-[#d9f76e]')}</div>
-            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[30%]', 'h-[34%]', 'bg-[#d9f76e]')}</div>
+            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[8%]', 'h-[22%]', 'bg-[#e9eccf]')}{bar('top-[56%]', 'h-[26%]', 'bg-(--home-accent)')}</div>
+            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[30%]', 'h-[34%]', 'bg-(--home-accent)')}</div>
             <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[18%]', 'h-[24%]', 'bg-[#e9eccf]')}</div>
           </div>
         </div>
@@ -94,16 +94,17 @@ export function PortalScene() {
   );
 }
 
-export function HomeHero({booking, search}: {booking: boolean; search: ReactNode}) {
+export function HomeHero({booking, search, dark = false}: {booking: boolean; search: ReactNode; dark?: boolean}) {
   return (
+    <div className={dark ? 'bg-[#20231f] text-[#faf9f2]' : undefined}>
     <section className={`${wrap} flex flex-wrap items-center gap-12 pb-16 pt-6`}>
       <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
-        <p className={`${eyebrow} text-[#63752b]`}>BEAUTY. STYLE. SIMPLIFIED.</p>
+        <p className={`${eyebrow} ${dark ? 'text-(--home-accent-on-dark)' : 'text-[#63752b]'}`}>BEAUTY. STYLE. SIMPLIFIED.</p>
         <h1 className="text-[clamp(40px,6vw,68px)] font-bold leading-[1.02] tracking-tight">
           Find your salon.
           {booking && <><br />Book your time.</>}
         </h1>
-        <p className="max-w-[520px] text-[19px] leading-relaxed text-[#4b4e46]">
+        <p className={`max-w-[520px] text-[19px] leading-relaxed ${dark ? 'text-[#c9cbbf]' : 'text-[#4b4e46]'}`}>
           Salons in Chennai, Coimbatore and Trichy: compare services and prices in rupees{booking ? ', and pick a time that suits you' : ''}.
         </p>
         <div className="max-w-[640px]">{search}</div>
@@ -115,10 +116,21 @@ export function HomeHero({booking, search}: {booking: boolean; search: ReactNode
         </div>
       )}
     </section>
+    </div>
   );
 }
 
-const tiles = ['bg-[#20231f] text-[#d9f76e]', 'bg-[#d9f76e] text-[#20231f]', 'bg-[#e9eccf] text-[#20231f]'];
+/** The Super Admin's promo image, served by app/home-banner. */
+export function PromoBanner() {
+  return (
+    <section className={`${wrap} py-6`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/home-banner" alt="Promotion" className="max-h-[360px] w-full rounded-3xl object-cover" />
+    </section>
+  );
+}
+
+const tiles = ['bg-[#20231f] text-(--home-accent-on-dark)', 'bg-(--home-accent) text-(--home-on-accent)', 'bg-[#e9eccf] text-[#20231f]'];
 
 /** A few of the listed salons. The public list has no approval date, so this does not claim they are new. */
 export function SalonsStrip({salons}: {salons: Salon[]}) {
@@ -187,8 +199,8 @@ export function HowItWorks({booking}: {booking: boolean}) {
 }
 
 const cities = [
-  {name: 'Chennai', n: 1, slab: 'home-slab-dark bg-[#20231f] text-[#faf9f2]', label: 'text-[#d9f76e]', go: 'text-[#d9f76e]'},
-  {name: 'Coimbatore', n: 2, slab: 'home-slab-lime bg-[#d9f76e] text-[#20231f]', label: 'text-[#4b5f1a]', go: ''},
+  {name: 'Chennai', n: 1, slab: 'home-slab-dark bg-[#20231f] text-[#faf9f2]', label: 'text-(--home-accent-on-dark)', go: 'text-(--home-accent-on-dark)'},
+  {name: 'Coimbatore', n: 2, slab: 'home-slab-lime bg-(--home-accent) text-(--home-on-accent)', label: '', go: ''},
   {name: 'Trichy', n: 3, slab: 'home-slab-sage bg-[#e9eccf] text-[#20231f]', label: 'text-[#4b5f1a]', go: ''},
 ];
 
@@ -219,13 +231,13 @@ const ownerPoints = [
   'Your customers and your subscription in one portal.',
 ];
 
-export function OwnersBand() {
+export function OwnersBand({snow = true}: {snow?: boolean}) {
   return (
     <section id="owners" className="relative bg-[#20231f] text-[#faf9f2]">
-      <Snow color="255, 255, 255" bold />
+      {snow && <Snow color="255, 255, 255" bold />}
       <div className="relative z-10 mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-6 py-20">
         <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
-          <p className={`${eyebrow} text-[#d9f76e]`}>FOR SALON OWNERS</p>
+          <p className={`${eyebrow} text-(--home-accent-on-dark)`}>FOR SALON OWNERS</p>
           <h2 className="text-[clamp(32px,4.4vw,50px)] font-bold leading-[1.06] tracking-tight">Run your salon from one place.</h2>
           <ul className="m-0 flex list-none flex-col gap-4 p-0">
             {ownerPoints.map((point) => (
@@ -233,7 +245,7 @@ export function OwnersBand() {
             ))}
           </ul>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <Link href="/partner/login" className="tap inline-block w-fit rounded-full bg-[#d9f76e] px-7 py-3.5 text-[17px] font-bold text-[#20231f]">Business portal</Link>
+            <Link href="/partner/login" className="tap inline-block w-fit rounded-full bg-(--home-accent) px-7 py-3.5 text-[17px] font-bold text-[#20231f]">Business portal</Link>
             <Link href="/for-salons" className="tap font-semibold underline">How salons join →</Link>
           </div>
         </div>
@@ -273,7 +285,7 @@ export function SignInDoors({booking}: {booking: boolean}) {
             </div>
           )}
           <div className="home-tilt flex min-w-0 flex-col gap-3 rounded-3xl border border-black/10 bg-white p-7">
-            <span aria-hidden="true" className="flex size-14 flex-none items-center justify-center rounded-2xl bg-[#d9f76e]">
+            <span aria-hidden="true" className="flex size-14 flex-none items-center justify-center rounded-2xl bg-(--home-accent)">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M4 20V10l8-6 8 6v10" /><path d="M9.5 20v-5.5h5V20" />
               </svg>
@@ -360,11 +372,11 @@ export function HomeFaq({booking, contact}: {booking: boolean; contact?: string}
 export function ClosingCta() {
   return (
     <section className={`${wrap} py-20`}>
-      <div className="home-cta flex flex-col items-center gap-6 rounded-[32px] bg-[#d9f76e] px-8 py-14 text-center">
+      <div className="home-cta flex flex-col items-center gap-6 rounded-[32px] bg-(--home-accent) text-(--home-on-accent) px-8 py-14 text-center">
         <h2 className="max-w-[640px] text-[clamp(30px,4.4vw,48px)] font-bold leading-[1.08] tracking-tight">Ready to find your salon?</h2>
         <div className="flex flex-wrap justify-center gap-3.5">
           <Link href="/discover" className="tap inline-block rounded-full bg-[#20231f] px-8 py-3.5 text-[17px] font-bold text-[#faf9f2]">Find a salon</Link>
-          <Link href="/partner/login" className="tap inline-block rounded-full border-2 border-[#20231f] px-8 py-3 text-[17px] font-bold text-[#20231f]">Business sign in</Link>
+          <Link href="/partner/login" className="tap inline-block rounded-full border-2 border-(--home-on-accent) px-8 py-3 text-[17px] font-bold text-(--home-on-accent)">Business sign in</Link>
         </div>
       </div>
     </section>
