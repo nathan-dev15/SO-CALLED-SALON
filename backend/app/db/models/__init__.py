@@ -38,6 +38,7 @@ from app.db.models.salon import (
     Tenant,
     WorkingHours,
 )
+from app.db.models.uploads import Upload, UploadStatus
 
 __all__ = [
     "Appointment",
@@ -72,6 +73,8 @@ __all__ = [
     "SubscriptionStatus",
     "Tenant",
     "TokenKind",
+    "Upload",
+    "UploadStatus",
     "User",
     "UserStatus",
     "WorkingHours",

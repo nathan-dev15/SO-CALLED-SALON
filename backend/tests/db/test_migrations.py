@@ -12,6 +12,7 @@ from app.db.roles import LOGIN_ROLES, MEMBERSHIPS, NOLOGIN_ROLES
 
 TABLES = {
     "audit.events",
+    "files.uploads",
     "booking.appointment_items",
     "booking.appointments",
     "booking.hold_items",
@@ -59,7 +60,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0019",
+                "0021",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -84,7 +85,8 @@ def test_each_step_up_and_down(empty_db):
                                ("0010", "0009"), ("0011", "0010"), ("0012", "0011"),
                                ("0013", "0012"), ("0014", "0013"), ("0015", "0014"),
                                ("0016", "0015"), ("0017", "0016"), ("0018", "0017"),
-                               ("0019", "0018")):
+                               ("0019", "0018"), ("0020", "0019"),
+                               ("0021", "0020")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -213,6 +215,12 @@ PRIVILEGES = {
     },
     "salon.closures": {
         "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
+    },
+    # salon_public reads ready rows only (0021): finished files are public by a
+    # Product Owner decision — docs/uploads/PUBLIC_FILES.md.
+    "files.uploads": {
+        "public": "S",
+        "customer": "SIU", "tenant": "SIU", "stylist": "SIU", "platform": "S",
     },
 }
 GROUPS = ("public", "auth", "tenant", "stylist", "customer", "ratelimit", "platform")

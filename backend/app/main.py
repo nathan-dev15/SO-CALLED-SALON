@@ -35,6 +35,7 @@ from app.modules.salons import public_router
 from app.modules.salons import router as salons_router
 from app.modules.staff import router as staff_router
 from app.modules.tenants import router as tenants_router
+from app.modules.uploads import router as uploads_router
 
 
 @asynccontextmanager
@@ -88,6 +89,7 @@ def create_app(
         tenants_router,
         admin_router,
         booking_router,
+        uploads_router,
     ):
         app.include_router(module.router)
 
