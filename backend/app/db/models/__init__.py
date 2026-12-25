@@ -22,6 +22,13 @@ from app.db.models.identity import (
     User,
     UserStatus,
 )
+from app.db.models.marketing import (
+    Offer,
+    OfferDiscountType,
+    OfferModeration,
+    OfferService,
+    OfferStatus,
+)
 from app.db.models.messaging import EmailKind, EmailOutbox, EmailStatus
 from app.db.models.salon import (
     Branch,
@@ -60,6 +67,11 @@ __all__ = [
     "MembershipRole",
     "MembershipStatus",
     "MfaFactor",
+    "Offer",
+    "OfferDiscountType",
+    "OfferModeration",
+    "OfferService",
+    "OfferStatus",
     "OneTimeToken",
     "Plan",
     "PlatformAdmin",
