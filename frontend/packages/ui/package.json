@@ -3,7 +3,21 @@
   "private": true,
   "exports": {
     ".": "./index.tsx",
-    "./csp": "./csp.ts"
+    "./csp": "./csp.ts",
+    "./badge": "./badge.tsx",
+    "./chart": "./chart.tsx",
+    "./confirm": "./confirm.tsx",
+    "./drawer": "./drawer.tsx",
+    "./empty": "./empty.tsx",
+    "./format": "./format.ts",
+    "./icons": "./icons.tsx",
+    "./management": "./management.tsx",
+    "./metric": "./metric.tsx",
+    "./skeleton": "./skeleton.tsx",
+    "./table": "./table.tsx",
+    "./tokens.css": "./tokens.css",
+    "./responsive.css": "./responsive.css",
+    "./fonts/*": "./fonts/*"
   },
   "peerDependencies": {
     "react": "^19.0.0"

@@ -2,7 +2,7 @@ import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {useState} from 'react';
 import {describe, expect, it, vi} from 'vitest';
-import {RecordEditor, RecordsTable, type Field, type Mutation, type RecordRow} from './management';
+import {RecordEditor, type Field, type Mutation, type RecordRow} from './management';
 
 const nameField: Field[] = [{name: 'name', type: 'text'}];
 const roleField: Field[] = [{name: 'role', type: 'text', options: ['STYLIST', 'FRONT_DESK']}];
@@ -21,23 +21,7 @@ function SavedRow({fields, initial}: {fields: Field[]; initial: RecordRow}) {
   return <RecordEditor fields={fields} row={row} action={action} />;
 }
 
-describe('RecordsTable', () => {
-  it('says when there are no records', () => {
-    render(<RecordsTable rows={[]} />);
-    expect(screen.getByText('No records found.')).toBeInTheDocument();
-  });
-
-  it('shows readable column names and values', () => {
-    render(<RecordsTable rows={[{id: '1', values: {duration_minutes: 30}}]} />);
-    expect(screen.getByRole('columnheader', {name: 'duration minutes'})).toBeInTheDocument();
-    expect(screen.getByRole('cell', {name: '30'})).toBeInTheDocument();
-  });
-
-  it('labels each cell with its column, which narrow screens show beside the value', () => {
-    render(<RecordsTable rows={[{id: '1', values: {name: 'Cut', duration_minutes: 30}}]} />);
-    expect(screen.getAllByRole('cell').map((cell) => cell.dataset.label)).toEqual(['name', 'duration minutes']);
-  });
-});
+// RecordsTable moved to table.tsx, where DataTable is; its tests moved with it, to table.test.tsx.
 
 describe('RecordEditor saving', () => {
   it('sends the typed values to the action and shows its message', async () => {

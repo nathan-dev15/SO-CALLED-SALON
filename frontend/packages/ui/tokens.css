@@ -1,0 +1,212 @@
+/* Design tokens and primitives, ported from SO-CALLED-SALON-Prototype-v4.7.html (the Product Owner's approved
+   prototype). Every value here is taken from its <style> block; nothing is invented except where a comment says so.
+
+   Production runs under `style-src 'self'` with no `unsafe-inline` (see csp.ts), so no component may write a
+   `style` attribute. Anything that needs a value at runtime reads a custom property declared in this file.
+
+   Classes are prefixed `ui-` so they never collide with the apps' own CSS or with Tailwind utilities. Each app
+   imports this file from its globals.css; that import is added by the migration tasks, not here. */
+
+/* Self-hosted so `font-src 'self'` holds: Google's files are fetched at build time, never at run time. Both
+   families are variable fonts under the SIL Open Font License 1.1 (fonts/OFL-Inter.txt, fonts/OFL-Manrope.txt).
+   `latin-ext` carries the rupee sign U+20B9, so it is not optional for an en-IN product. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url('./fonts/manrope-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url('./fonts/manrope-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  /* Obsidian, Lime and Ivory branding. */
+  --ink: #171c19;
+  --lime: #d6ed94;
+  --ivory: #f4f3ed;
+  --white: #fff;
+  /* Decorative only: 3.4:1 on ivory, below AA for text. Strokes, rules and focus rings. */
+  --sage: #748477;
+  --line: #dfe2d9;
+  /* Body text on ivory or white: 6.4:1. */
+  --muted: #58665b;
+  --green: #18754d;
+  --danger: #ad3838;
+  --radius: 20px;
+
+  --font-display: Manrope, Inter, system-ui, -apple-system, sans-serif;
+  --font-body: Inter, system-ui, -apple-system, sans-serif;
+  --weight-display: 800;
+  --weight-heading: 750;
+  --weight-data: 760;
+
+  /* Status tones. ok/warn/bad/muted are the prototype's .pill, .pill.warn, .pill.danger and .pill.off.
+     `info` has no prototype equivalent — it is mixed from the ink family so it stays inside the palette. */
+  --tone-ok-bg: #e7ecd9;
+  --tone-ok-fg: #34513c;
+  --tone-warn-bg: #f6eacd;
+  --tone-warn-fg: #785417;
+  --tone-bad-bg: #fbe5e4;
+  --tone-bad-fg: #9f3030;
+  --tone-muted-bg: #e9eae5;
+  --tone-muted-fg: #535c52;
+  --tone-info-bg: #e3e9e6;
+  --tone-info-fg: #2c3b31;
+
+  /* Sampled damped springs, so no animation runtime is needed. */
+  --spring-fast: cubic-bezier(0.2, 0.8, 0.25, 1.06);
+  --spring-gentle: cubic-bezier(0.2, 0.75, 0.3, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-fast: linear(0.0000, 0.0715, 0.2334, 0.4253, 0.6094, 0.7648, 0.8837, 0.9664, 1.0177, 1.0445, 1.0539, 1.0522, 1.0444, 1.0342, 1.0239, 1.0150, 1.0079, 1.0029, 0.9997, 0.9979, 0.9971, 0.9971, 0.9975, 0.9980, 1);
+    --spring-gentle: linear(0.0000, 0.0949, 0.2880, 0.4920, 0.6668, 0.7994, 0.8914, 0.9500, 0.9842, 1.0019, 1.0094, 1.0111, 1.0100, 1.0079, 1.0056, 1.0037, 1.0022, 1.0012, 1.0005, 1.0002, 1.0000, 0.9999, 0.9999, 0.9999, 1);
+  }
+}
+
+/* ---- surfaces ---- */
+.ui-card { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0 }
+.ui-card-dark { background: var(--ink); border-color: var(--ink); color: var(--white) }
+.ui-card-lime { background: var(--lime); border-color: var(--lime); color: var(--ink) }
+.ui-rule { height: 1px; background: var(--line); margin: 13px 0; border: 0 }
+.ui-muted { color: var(--muted); font-size: 12px }
+.ui-eyebrow { font-size: 10px; font-weight: var(--weight-heading); letter-spacing: 0.12em; line-height: 1.4; text-transform: uppercase }
+.ui-section-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 16px }
+.ui-section-head p { color: var(--muted); margin-top: 4px }
+.ui-square { height: 44px; width: 44px; flex: none; border-radius: 13px; background: #e9efdd; color: var(--ink); display: grid; place-items: center }
+.ui-avatar { height: 42px; width: 42px; flex: none; border-radius: 50%; background: var(--lime); color: var(--ink); font-weight: 800; display: grid; place-items: center }
+
+/* ---- type ---- */
+.ui-display { font-family: var(--font-display) }
+.ui-stat { font-family: var(--font-display); font-size: clamp(27px, 2.6vw, 38px); font-weight: var(--weight-data); line-height: 1.12; letter-spacing: -0.035em; font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere }
+
+/* ---- controls ---- */
+.ui-btn, .ui-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 0; border-radius: 12px; padding: 11px 16px;
+  font-family: var(--font-body); font-weight: 700; letter-spacing: -0.005em;
+  text-decoration: none; white-space: nowrap;
+}
+/* 44px is the tap target the prototype sets, and the one responsive.css enforces on phones. */
+.ui-btn { background: var(--ink); color: var(--white); min-height: 44px }
+.ui-btn-primary { background: var(--lime); color: var(--ink) }
+.ui-btn-outline { background: transparent; border: 1px solid var(--line); color: var(--ink) }
+.ui-btn-danger { background: #fce9e7; color: var(--danger) }
+.ui-btn:disabled, .ui-chip:disabled { cursor: not-allowed; opacity: 0.45 }
+.ui-chip { min-height: 44px; padding: 9px 14px; border: 1px solid var(--line); background: var(--white); color: var(--ink) }
+.ui-chip-active { background: var(--lime); border-color: var(--lime) }
+/* The prototype's focus ring. Kept on the shared classes rather than on bare elements, so an app's own
+   buttons are not restyled by importing this file. */
+.ui-btn:focus-visible, .ui-chip:focus-visible, .ui-drawer-close:focus-visible, .ui-table a:focus-visible {
+  outline: 3px solid var(--sage); outline-offset: 3px;
+}
+.ui-subnav { display: flex; gap: 6px; overflow: auto; padding-bottom: 4px }
+
+/* ---- status ---- */
+.ui-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+  background: var(--tone-ok-bg); color: var(--tone-ok-fg);
+}
+.ui-pill-warn { background: var(--tone-warn-bg); color: var(--tone-warn-fg) }
+.ui-pill-bad { background: var(--tone-bad-bg); color: var(--tone-bad-fg) }
+.ui-pill-muted { background: var(--tone-muted-bg); color: var(--tone-muted-fg) }
+.ui-pill-info { background: var(--tone-info-bg); color: var(--tone-info-fg) }
+/* Shape as well as colour, so the tone survives greyscale and colour blindness; the label always says it too. */
+.ui-pill-dot { height: 7px; width: 7px; flex: none; border-radius: 50%; background: currentColor }
+
+/* ---- empty state ---- */
+.ui-empty { padding: 35px; text-align: center; border: 1px dashed #b8c4b1; border-radius: 18px; color: var(--muted) }
+
+/* ---- table ---- */
+/* Pairs with `.records` in responsive.css, which turns the same table into one card per row below 1024px. */
+.ui-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 15px; background: var(--white); max-width: 100% }
+.ui-table { width: 100%; border-collapse: collapse; text-align: left }
+.ui-table th { background: #f8f9f5; color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.045em; padding: 13px 15px }
+.ui-table td { padding: 15px; border-top: 1px solid #ebede6; font-size: 13px; font-variant-numeric: tabular-nums }
+.ui-table-right { text-align: right }
+@media (max-width: 1023px) {
+  /* responsive.css gives each row its own border and radius, so the wrapper's would double up. */
+  .ui-table-wrap { border: 0; border-radius: 0; background: transparent; overflow: visible }
+  .ui-table td { border-top: 0; border-bottom: 1px solid #ebede6 }
+  .ui-table-right { text-align: left }
+}
+
+/* ---- metric ---- */
+.ui-metric { display: grid; gap: 8px }
+.ui-metric .ui-square { height: 35px; width: 35px; border-radius: 10px }
+.ui-metric-label { font-size: 12px; color: var(--muted) }
+.ui-metric-ok { color: var(--green) }
+.ui-metric-bad { color: var(--danger) }
+/* A metric that links somewhere is still a card, not a blue underlined link. */
+a.ui-metric { color: inherit; text-decoration: none }
+a.ui-metric:focus-visible { outline: 3px solid var(--sage); outline-offset: 3px }
+
+/* ---- chart ---- */
+/* Geometry lives in SVG attributes (x, y, width, height), which the CSP allows; only colour is set here. */
+.ui-chart { display: block; width: 100%; height: auto; overflow: visible }
+.ui-chart-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.ui-chart-area { fill: var(--lime); opacity: 0.55 }
+.ui-chart-bar { fill: var(--lime) }
+.ui-chart-axis { stroke: var(--line); stroke-width: 1 }
+.ui-chart-label { fill: var(--muted); font-size: 10px; font-family: var(--font-body) }
+
+/* ---- drawer: a right-hand sheet on the native <dialog> ---- */
+.ui-drawer {
+  position: fixed; inset: 0 0 0 auto; margin: 0; max-width: 100%; max-height: 100%; height: 100%;
+  width: min(440px, 100vw); border: 0; border-left: 1px solid var(--line); border-radius: 0;
+  padding: 0; background: var(--white); color: var(--ink); overflow: auto;
+}
+.ui-drawer::backdrop { background: #171c19a0 }
+.ui-drawer-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding: 20px; border-bottom: 1px solid var(--line) }
+.ui-drawer-body { display: grid; gap: 14px; padding: 20px }
+.ui-drawer-close { min-height: 44px; min-width: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted) }
+
+/* ---- confirm dialog ---- */
+.ui-confirm { display: grid; justify-items: start; gap: 4px }
+.ui-confirm-question { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); padding: 13px 15px }
+
+/* ---- skeleton ---- */
+.ui-skeleton { display: block; border-radius: 8px; background: #e9ece4; min-height: 15px }
+/* Paint only. The movement is the component's `motion-safe:animate-[ui-shimmer…]`, so it is never applied to
+   someone who asked for less motion. */
+.ui-skeleton-shimmer { background: linear-gradient(100deg, #e9ece4 20%, #f7f8f4 50%, #e9ece4 80%); background-size: 220% 100% }
+@keyframes ui-shimmer { to { background-position: -220% 0 } }
+
+/* ---- motion, from the prototype's V2.2 block ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-btn, .ui-chip { transition: transform 300ms var(--spring-fast), background-color 140ms ease, border-color 140ms ease }
+  .ui-btn:not(:disabled):active, .ui-chip:not(:disabled):active { transform: scale(0.975); transition-duration: 100ms, 140ms, 140ms }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-btn-primary:not(:disabled):hover:not(:active) { transform: translateY(-2px) }
+  }
+  .ui-drawer[open] { animation: ui-panel-in 360ms var(--spring-gentle) both }
+}
+@keyframes ui-panel-in { from { transform: translateX(14px); opacity: 0 } to { transform: translateX(0); opacity: 1 } }
+
+/* ---- visually hidden, for labels a screen reader needs and the eye does not ---- */
+.ui-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0 }
