@@ -19,8 +19,8 @@ export function LoginForm({role,entry=''}:{role:string;entry?:string}){
  return <form action={action} onSubmit={keepEmail} className="grid gap-4">
   <label>Email<input name="email" type="email" autoComplete="username" required className={field}/></label>
   <label>Password<input name="password" type="password" autoComplete="current-password" required className={field}/></label>
-  {role==='SUPER_ADMIN'&&<label>Authenticator code<input name="otp" autoComplete="one-time-code" inputMode="numeric" required className={field} aria-describedby="otp-help"/>
-   <span id="otp-help" className="mt-1 block text-sm text-[#4b4e46]">6 digits from your authenticator app. Each code lasts 30 seconds, so take the one showing now.</span></label>}
+  {role==='SUPER_ADMIN'&&<div><label>Authenticator code<input name="otp" autoComplete="one-time-code" inputMode="numeric" required className={field} aria-describedby="otp-help"/></label>
+   <span id="otp-help" className="mt-1 block text-sm text-[#4b4e46]">6 digits from your authenticator app. Each code lasts 30 seconds, so take the one showing now.</span></div>}
   {state.message&&<div role="alert" className="rounded border border-[#a3261b] bg-[#fdecea] p-3 text-[15px] text-[#8a1f16]">
    <p className="font-medium">{waiting>0?`Too many sign-in attempts. Try again in ${waiting} seconds.`:state.message}</p>
    {state.reference&&<p className="mt-1 text-[13px] text-[#8a1f16]/80">Reference: {state.reference}</p>}
