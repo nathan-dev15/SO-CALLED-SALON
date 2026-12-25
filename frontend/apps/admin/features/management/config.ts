@@ -115,14 +115,57 @@ export const modules = {
       "endpoint": "SUPER_ADMIN_SETTINGS_PATH",
       "permission": "super_admin.settings.read",
       "writePermission": "super_admin.settings.write"
+    },
+    "appointments": {
+      "label": "Appointments",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_APPOINTMENTS_PATH",
+      "permission": "super_admin.tenants.read",
+      "writePermission": "super_admin.tenants.write"
+    },
+    "stylists": {
+      "label": "Stylists",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_STYLISTS_PATH",
+      "permission": "super_admin.tenants.read",
+      "writePermission": "super_admin.tenants.write"
+    },
+    "sessions": {
+      "label": "Sessions",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_SESSIONS_PATH",
+      "permission": "super_admin.users.read",
+      "writePermission": "super_admin.users.write"
+    },
+    "files": {
+      "label": "Uploaded files",
+      "fields": [],
+      "editable": false,
+      "endpoint": "SUPER_ADMIN_FILES_PATH",
+      "permission": "super_admin.users.read",
+      "writePermission": "super_admin.users.write"
     }
   }
 } as const;
+/** The Super Admin sidebar, grouped. Each slug must be a released module above; the shell draws an icon per
+    slug and hides any slug the signed-in admin lacks the read permission for. Order here is the display order. */
+export const navGroups = [
+  {label: 'Overview', slugs: ['dashboard']},
+  {label: 'Salons', slugs: ['tenants', 'categories', 'appointments']},
+  {label: 'People', slugs: ['users', 'stylists']},
+  {label: 'Billing', slugs: ['plans']},
+  {label: 'Insights', slugs: ['reports', 'audit']},
+  {label: 'System', slugs: ['settings']},
+] as const;
+
 /** `options` limits the field to a list, which the form shows as a select and the save checks; `defaultValue` fills the add form. */
 type Field={name:string;type:string;options?:readonly string[];defaultValue?:string};
 export type Module={label:string;fields:readonly Field[];editable:boolean;create?:boolean;edit?:boolean;endpoint:string;permission:string;writePermission:string};
 // The Overview's endpoint arrives in a later phase: it is neither linked nor served until then.
 const released:Record<string,readonly string[]>={
-  SUPER_ADMIN:['dashboard','tenants','users','plans','subscriptions','categories','audit','reports','settings'],
+  SUPER_ADMIN:['dashboard','tenants','users','plans','subscriptions','categories','audit','reports','settings','appointments','stylists','sessions','files'],
 };
 export function moduleFor(role:string,slug:string):Module|undefined {if(!Object.hasOwn(released,role)||!released[role].includes(slug))return undefined;const groups=modules as unknown as Record<string,Record<string,Module>>;const group=Object.hasOwn(groups,role)?groups[role]:undefined;return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}
