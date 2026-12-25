@@ -53,6 +53,33 @@ describe.each([
   });
 });
 
+describe('Super Admin home settings', () => {
+  const settings = (over: object, theme: object = {}) => ({
+    API_MARKETPLACE_PATH: {body: []},
+    API_HOME_CONFIG_PATH: {body: {snow_enabled: true, theme: {accent: '#d9f76e', hero_style: 'light', ...theme}, promo_banner_url: null, ...over}},
+  });
+
+  it('shows snow and no banner when the settings cannot be read', async () => {
+    const {container} = render(await Home());
+    expect(container.querySelector('#owners canvas')).not.toBeNull();
+    expect(screen.queryByRole('img', {name: 'Promotion'})).toBeNull();
+  });
+
+  it('removes the snow when it is switched off', async () => {
+    stubBackend(settings({snow_enabled: false}));
+    const {container} = render(await Home());
+    expect(container.querySelector('#owners canvas')).toBeNull();
+  });
+
+  it('shows the banner from our own origin, with no inline style', async () => {
+    stubBackend(settings({promo_banner_url: 'http://files.test/SCPRO/banner.png'}, {hero_style: 'dark'}));
+    const {container} = render(await Home());
+    expect(screen.getByRole('img', {name: 'Promotion'})).toHaveAttribute('src', '/home-banner');
+    expect(screen.getByRole('heading', {level: 1}).closest('.bg-\\[\\#20231f\\]')).not.toBeNull();
+    expect(container.querySelector('[style]')).toBeNull();
+  });
+});
+
 describe('support address', () => {
   it('is shown as a mail link when SUPPORT_EMAIL is set', async () => {
     vi.stubEnv('SUPPORT_EMAIL', 'help@example.com');
