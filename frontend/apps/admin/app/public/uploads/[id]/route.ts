@@ -25,9 +25,13 @@ export async function GET(_request: NextRequest, {params}: {params: Promise<{id:
   try {
     const response = await backend('PUBLIC_UPLOADS_PATH', {method: 'GET', headers: {Authorization: `Bearer ${token}`}}, {}, `/${id}`);
     if (!response.ok) return new Response(null, {status: 404});
-    const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
-    if (!/^image\//.test(contentType)) return new Response(null, {status: 404});
-    return new Response(response.body, {
+    // The API answers with the file's permanent URL, not with the file.
+    const {url} = (await response.json()) as {url?: unknown};
+    if (typeof url !== 'string' || !/^https?:\/\//.test(url)) return new Response(null, {status: 404});
+    const image = await fetch(url, {cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000)});
+    const contentType = image.headers.get('content-type') ?? '';
+    if (!image.ok || !/^image\/(png|jpeg)$/.test(contentType)) return new Response(null, {status: 404});
+    return new Response(image.body, {
       status: 200,
       headers: {'Content-Type': contentType, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox"},
     });
