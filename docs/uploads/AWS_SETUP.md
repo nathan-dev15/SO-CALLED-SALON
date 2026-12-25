@@ -10,13 +10,16 @@ does **not** create anything itself, and nothing here was run for you.
 > treat it as compromised: deactivate it in IAM and issue a new one. A pasted
 > secret cannot be "unseen".
 
-Region used below: **ap-south-1** (Mumbai). Replace `YOUR_BUCKET` throughout.
+Region used below: **ap-south-1** (Mumbai). Replace `YOUR_BUCKET` throughout with
+the bucket for the environment you are setting up — the dev bucket is
+`scpro-s3-dev`; production gets a separate bucket and its own IAM role, so the
+templates below stay generic on purpose.
 
 ---
 
 ## 1. The bucket (private)
 
-Create one S3 bucket, e.g. `socalled-uploads-prod`, with **Block Public Access
+Create one S3 bucket per environment (`scpro-s3-dev` for dev), with **Block Public Access
 ON** (all four settings). No bucket policy grants public read. Every download
 goes through a short-lived presigned URL the API issues; the objects are never
 world-readable.
@@ -110,8 +113,8 @@ Set these on the API server (never commit them):
 
 | Variable | Example | Meaning |
 |---|---|---|
-| `UPLOADS_S3_BUCKET` | `socalled-uploads-prod` | Enables uploads when set; unset = feature off |
-| `UPLOADS_S3_REGION` | `ap-south-1` | Bucket region |
+| `UPLOADS_S3_BUCKET` | `scpro-s3-dev` (dev) | Enables uploads when set; unset = feature off |
+| `UPLOADS_S3_REGION` | `ap-south-1` | Bucket region (Mumbai) |
 | `UPLOADS_S3_ENDPOINT_URL` | *(unset)* | Only for a local S3 stand-in (e.g. MinIO); leave unset for real AWS |
 
 Credentials: provide via the instance role (production) or the standard AWS
@@ -122,7 +125,8 @@ application settings.
 
 1. Rotate/create the IAM key if needed; export AWS credentials in your shell
    (or use an instance role).
-2. `export UPLOADS_S3_BUCKET=YOUR_BUCKET UPLOADS_S3_REGION=ap-south-1`
+2. `export UPLOADS_S3_BUCKET=scpro-s3-dev UPLOADS_S3_REGION=ap-south-1`
+   (dev bucket; production gets its own bucket and its own IAM role)
 3. Start the API; sign in as a customer or partner.
 4. `POST /api/v1/uploads/presign` with `{filename, content_type, size}` → you
    get `{upload_id, url, fields, key}`.
