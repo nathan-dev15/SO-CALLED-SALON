@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react';
+import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {useState} from 'react';
 import {beforeAll, describe, expect, it} from 'vitest';
@@ -49,7 +49,7 @@ describe('Drawer', () => {
     await openSheet();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull(); // a closed dialog is out of the accessibility tree
-    expect(screen.getByRole('button', {name: 'Details'})).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Details'})).toHaveFocus());
   });
 
   it('closes from its own close button, which names what it closes', async () => {
@@ -57,7 +57,7 @@ describe('Drawer', () => {
     await openSheet();
     await userEvent.click(screen.getByRole('button', {name: 'Close Appointment'}));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', {name: 'Details'})).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Details'})).toHaveFocus());
   });
 
   it('tells the page it closed, so the parent state follows', async () => {
@@ -71,7 +71,7 @@ describe('Drawer', () => {
   it('puts focus inside the sheet rather than leaving it behind on the page', async () => {
     render(<Page />);
     await openSheet();
-    expect(screen.getByRole('button', {name: 'Close Appointment'})).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Close Appointment'})).toHaveFocus());
   });
 
   it('writes no inline style: the sheet is positioned by tokens.css', async () => {

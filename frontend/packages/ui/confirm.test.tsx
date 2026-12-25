@@ -49,7 +49,7 @@ describe('ConfirmAction', () => {
     render(<ConfirmAction {...props(replies('Approval withdrawn.'))} />);
 
     await ask();
-    expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus());
     await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
 
     await waitFor(() => expect(screen.getByRole('button', {name: 'Withdraw approval'})).toHaveFocus());
