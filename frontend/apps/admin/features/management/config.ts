@@ -9,7 +9,7 @@ export const modules = {
       "writePermission": "super_admin.dashboard.write"
     },
     "tenants": {
-      "label": "Salons & tenants",
+      "label": "Manage tenants",
       "fields": [],
       "editable": false,
       "endpoint": "SUPER_ADMIN_TENANTS_PATH",

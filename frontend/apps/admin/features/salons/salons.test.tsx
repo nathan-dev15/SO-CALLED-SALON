@@ -26,7 +26,8 @@ const row = (id: string, name: string, status: string, ownerStatus: string) => (
   values: {name, owner_name: `${name} Owner`, owner_email: `${id}@example.test`, city: 'Chennai', area: 'Adyar', status, owner_status: ownerStatus},
 });
 const rows = [row('one', 'Lime Studio', 'pending', 'invited'), row('two', 'Ivory Spa', 'approved', 'active')];
-const addForm = () => within(screen.getByRole('form', {name: 'Add salon'}));
+const addForm = () => within(screen.getByRole('form', {name: 'Add tenant'}));
+const openAdd = () => userEvent.click(screen.getByRole('button', {name: 'Add tenant'}));
 const typed = {'Salon name': 'New Salon', 'Owner name': 'New Owner', 'Owner email': 'new@example.test', City: 'Madurai', Area: 'Central'};
 
 const manage = async (name: string) => {
@@ -48,8 +49,8 @@ beforeEach(() => {
 describe('salons screen', () => {
   it('lists each salon with its status, as a table and with no inline style', () => {
     const {container} = render(<Salons rows={rows} canWrite />);
-    expect(within(screen.getByRole('row', {name: /Lime Studio/})).getByText('Waiting for approval')).toBeInTheDocument();
-    expect(within(screen.getByRole('row', {name: /Ivory Spa/})).getByText('Approved')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', {name: /Lime Studio/})).getByText('Pending')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', {name: /Ivory Spa/})).getByText('Active')).toBeInTheDocument();
     expect(within(screen.getByRole('row', {name: /Lime Studio/})).getByText('one@example.test')).toBeInTheDocument();
     expect(container.querySelector('[style]')).toBeNull();
   });
@@ -71,27 +72,30 @@ describe('salons screen', () => {
   it('shows no manage or add controls without the write permission', () => {
     render(<Salons rows={rows} canWrite={false} />);
     expect(screen.queryByRole('button', {name: 'Manage'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('form', {name: 'Add salon'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', {name: 'Add tenant'})).not.toBeInTheDocument();
     expect(screen.getByRole('row', {name: /Lime Studio/})).toBeInTheDocument();
   });
 
-  it('says so when there are no salons, and still offers to add one', () => {
+  it('says so when there are no salons, and still offers to add one', async () => {
     render(<Salons rows={[]} canWrite />);
     expect(screen.getByText('No salons yet.')).toBeInTheDocument();
-    expect(screen.getByRole('form', {name: 'Add salon'})).toBeInTheDocument();
+    await openAdd();
+    expect(screen.getByRole('form', {name: 'Add tenant'})).toBeInTheDocument();
   });
 
   it('keeps the typed values when creating fails, then clears on success', async () => {
     vi.mocked(createSalon).mockResolvedValue({ok: false, message: 'This owner email is already registered.'});
     render(<Salons rows={[]} canWrite />);
+    await openAdd();
     await fillAndCreate();
     await screen.findByText('This owner email is already registered.');
     for (const [label, text] of Object.entries(typed)) expect(addForm().getByLabelText(label)).toHaveValue(text);
     expect(Object.fromEntries(vi.mocked(createSalon).mock.lastCall![1])).toMatchObject({name: 'New Salon', owner_email: 'new@example.test'});
   });
 
-  it('limits the salon and owner names to 120 characters', () => {
+  it('limits the salon and owner names to 120 characters', async () => {
     render(<Salons rows={[]} canWrite />);
+    await openAdd();
     for (const label of ['Salon name', 'Owner name']) expect(addForm().getByLabelText(label)).toHaveAttribute('maxlength', '120');
   });
 
@@ -188,5 +192,33 @@ describe('salons screen', () => {
   it('offers no manage control to a read-only admin', () => {
     render(<Salons rows={rows} canWrite={false} />);
     expect(screen.queryByRole('button', {name: 'Manage'})).not.toBeInTheDocument();
+  });
+});
+
+describe('manage tenants layout', () => {
+  const listed = [{id: '1a2b3c4d-0000-4000-8000-000000000000', values: {...rows[1]!.values, plan: 'Pro'}}, rows[0]!];
+
+  it('shows tenant id, shop with address, owner email, plan and status', () => {
+    render(<Salons rows={listed} canWrite />);
+    for (const name of ['Tenant ID', 'Shop / address', 'Owner email', 'Plan', 'Status', 'Actions'])
+      expect(screen.getByRole('columnheader', {name})).toBeInTheDocument();
+    const first = within(screen.getByRole('row', {name: /Ivory Spa/}));
+    for (const text of ['1A2B3C4D', 'Adyar, Chennai', 'two@example.test', 'Pro', 'Active'])
+      expect(first.getByText(text)).toBeInTheDocument();
+  });
+
+  it('filters by search, status and rows, and resets', () => {
+    render(<Salons rows={listed} canWrite search="spa" status="pending" perPage={25} />);
+    expect(screen.getByRole('searchbox', {name: 'Search'})).toHaveValue('spa');
+    expect(screen.getByRole('combobox', {name: 'Status'})).toHaveValue('pending');
+    expect(screen.getByRole('combobox', {name: 'Rows'})).toHaveValue('25');
+    expect(screen.getByRole('link', {name: 'Reset'})).toHaveAttribute('href', '/dashboard/tenants');
+  });
+
+  it('says which records are shown and links the pages either side', () => {
+    render(<Salons rows={listed} canWrite offset={10} previousHref="/dashboard/tenants?a" nextHref="/dashboard/tenants?b" />);
+    expect(screen.getByText('Showing 11–12')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Previous'})).toHaveAttribute('href', '/dashboard/tenants?a');
+    expect(screen.getByRole('link', {name: 'Next'})).toHaveAttribute('href', '/dashboard/tenants?b');
   });
 });

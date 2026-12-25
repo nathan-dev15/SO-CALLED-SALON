@@ -444,6 +444,7 @@ def salons(monkeypatch, accounts):
             owner_name="Priya",
             owner_email=owner.email if owner else "priya@example.test",
             owner_status="invited",
+            plan_name=None,
             **state.tenants[tenant_id],
             city=branch["city"],
             area=branch["area"],
@@ -607,6 +608,7 @@ def test_approval_and_withdrawal_change_only_what_was_sent(salons):
         "area": "",
         "status": "approved",
         "owner_status": "invited",
+        "plan": "",
         "created_at": WHEN.isoformat(),
     }
     assert admin.events[-1] == ("tenant.updated", tenant_id, tenant_id, {"status": "approved"})

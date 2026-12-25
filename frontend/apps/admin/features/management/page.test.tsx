@@ -104,8 +104,8 @@ describe('admin tenants screen (review cleanup)', () => {
   it('sends the status to the backend as a query param (not a client slice) and keeps Next page on the filtered view', async () => {
     const url = await openTenants({status: 'pending'}, [salon('s1', 'pending')], 'CUR');
     expect(url.searchParams.get('status')).toBe('pending');
-    expect(url.searchParams.get('limit')).toBe('50');
-    const next = screen.getByRole('link', {name: 'Next page'});
+    expect(url.searchParams.get('limit')).toBe('10');
+    const next = screen.getByRole('link', {name: 'Next'});
     expect(next.getAttribute('href')).toContain('status=pending');
     expect(next.getAttribute('href')).toContain('cursor=CUR');
   });
@@ -113,7 +113,7 @@ describe('admin tenants screen (review cleanup)', () => {
   it('sends no status param on the all view', async () => {
     const url = await openTenants({}, [salon('s1', 'pending')], null);
     expect(url.searchParams.get('status')).toBeNull();
-    expect(screen.queryByRole('link', {name: 'Next page'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Next'})).not.toBeInTheDocument();
   });
 });
 
