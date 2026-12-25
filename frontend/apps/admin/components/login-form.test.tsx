@@ -6,7 +6,7 @@ import {LoginForm} from './login-form';
 
 vi.mock('../lib/actions', () => ({signIn: vi.fn()}));
 
-const FAILED = 'Sign in failed.';
+const FAILED = {message: 'Sign in failed.'};
 
 async function attempt(password: string) {
   // clear() first: user-event keeps its own copy of a value across a native form reset.
@@ -24,7 +24,7 @@ describe('sign-in form', () => {
 
     await userEvent.type(screen.getByLabelText('Email'), 'typed@example.test');
     await attempt('a-test-only-password');
-    await screen.findByText(FAILED);
+    await screen.findByText(FAILED.message);
 
     await vi.waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue(''));
     expect(screen.getByLabelText('Email')).toHaveValue('typed@example.test');
@@ -36,7 +36,7 @@ describe('sign-in form', () => {
 
     await userEvent.type(screen.getByLabelText('Email'), 'typed@example.test');
     await attempt('a-test-only-password');
-    await screen.findByText(FAILED);
+    await screen.findByText(FAILED.message);
     await vi.waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue(''));
     await attempt('a-second-test-password');
 
