@@ -231,25 +231,77 @@ affordances are gated behind `@media (hover:hover) and (pointer:fine)`.
    - `rating` is hard-coded `None` in `salons/public.py:105`
    - there are **no** tables for points, rewards, referrals, offers,
      promotions, memberships or queue
-   The marketing home page must therefore either omit blocks 1, 3 and 8, or
-   render them as clearly-labelled previews. **Open question for the PO —
-   recorded in `REQUIREMENTS_AND_ASSIGNMENTS.md`.** My recommendation: ship
-   blocks 4–7 now (hero, search, categories, nearby salons — all backed by
-   real endpoints) and hold 1, 3 and 8 until the offers schema (S09-03) and a
-   rewards schema exist.
+   **Decided by the Product Owner, 2026-12-25: ship blocks 4–7 only.**
+   Blocks 1, 3 and 8 are out of scope for this pass. Do not render them as
+   previews, placeholders or hard-coded values — leave them out entirely and
+   bring them back when there is an endpoint behind each:
+   - block 3 (featured offers) ← the offers schema, S09-03
+   - block 8a (SO REWARDS) ← a points/rewards schema, not yet planned
+   - block 8b (ANNUAL PASS) ← a membership schema, not yet planned
+   - block 1 (location bar) ← needs the "change location" flow, which is a
+     screen of its own, not a home-page block
+
+   Do not let the omission show. Blocks 4–7 must read as a finished page, not
+   a page with gaps in it: no empty rails, no stranded whitespace where a
+   removed block sat, and §5's spacing values re-checked end to end once the
+   four blocks sit next to each other.
 6. **`cgControl()`** is prototype plumbing, not product. Drop it.
 
 ---
 
 ## 7. What S09-04 delivers
 
-- `features/marketing/hero.tsx` — hero + `heroArt` SVG
-- `features/marketing/search-bar.tsx` — the search affordance
-- `features/marketing/categories.tsx` — `g4` category grid
-- `features/marketing/nearby.tsx` — `g3` salon grid + `salonCard`
-- `features/marketing/mode-chooser.tsx` — `homeEntry()`, when doorstep ships
+**Scope: blocks 4–7 of §2.** Nothing else from §2 ships in this pass.
+
+- `features/marketing/hero.tsx` — block 4: hero + the `heroArt` SVG
+- `features/marketing/search-bar.tsx` — block 5
+- `features/marketing/categories.tsx` — block 6, `g4` grid
+- `features/marketing/nearby.tsx` — block 7, `g3` grid + `salonCard`
+- `app/page.tsx` composes the four in that order, keeping the three sign-in
+  doors already shipped in `3e1db97`
 - all visual primitives consumed from `packages/ui` (S09-01, Priya) — this
   task adds **no** new classes of its own
-- `app/page.tsx` composes them in the order of §2
 - existing `home.test.tsx` assertions kept green, including the no-`[style]`
   check and the absent-"new" check
+
+### Endpoints each block needs
+
+Probed against the running API on 2026-12-25. **Do not take these from the
+contract doc — two of them are not what it implies.**
+
+| Block | Data | Endpoint | Verified |
+|---|---|---|---|
+| 4 hero | none — static copy | — | n/a |
+| 5 search | submits to the marketplace | existing `/search` route | n/a |
+| 6 categories | category list | **none exists** | `/api/v1/categories` → 404 · `/public/categories` → 404 |
+| 7 nearby | salon list + distance | `GET /public/salons` — note the prefix is `/public`, **not** `/api/v1` | 200, body `[]` |
+
+**Block 6 is blocked.** The only categories route is
+`GET /api/v1/partner/categories`, which is owner-scoped and returns 401
+unauthenticated (`app/modules/catalog/router.py:23`). The home page is public,
+so it cannot call it. A public read-only `GET /public/categories` has to be
+added first — queued as **S09-04a** in `REQUIREMENTS_AND_ASSIGNMENTS.md`.
+Build the grid against that contract; do not reach for the partner route and
+do not hard-code the five category names.
+
+**Block 7 returns an empty list today.** `GET /public/salons` is healthy but
+`[]`, because a branch is only listed when it has a city, ≥1 stylist and ≥1
+service in an active category, and the single seeded tenant has 0 branches, 0
+services and 0 working-hours rows. The `.empty` state ("No eligible salons
+nearby.") is therefore the state you will see on a fresh database — build it
+properly, it is not an edge case here.
+
+Block 7's card shows a rating. `rating` is hard-coded `None` in
+`salons/public.py:105`, so the rating line has to be omitted per card when it
+is null — not rendered as "—" or as zero stars. Same for the availability
+pill if the salon has no published working hours (`salon.working_hours` has
+0 rows today).
+
+### Deferred, with their blockers
+
+| Block | Needs | Tracked as |
+|---|---|---|
+| 1 location bar | a "change location" screen | not yet scheduled |
+| 3 featured offers | offers schema | S09-03 (Karthik, running) |
+| 8a SO REWARDS | points/rewards schema | not yet scheduled |
+| 8b ANNUAL PASS | membership schema | not yet scheduled |

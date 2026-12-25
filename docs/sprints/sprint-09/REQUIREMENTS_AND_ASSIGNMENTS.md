@@ -94,7 +94,8 @@ evidence to Arjun, no merge to `development` without Product Owner approval.
 
 | ID | Task | Owner | Requires |
 |---|---|---|---|
-| **S09-04** | **Home page and marketplace to the prototype.** Rebuild `app/page.tsx` and `features/marketing/**` in the prototype's language: new tokens, Manrope display type, `.ui-card`/`.ui-btn` primitives, the "BOOK YOUR WAY" mode chooser (Visit salon / At your home), salon cards, categories, how-it-works, FAQ. Keep the three sign-in doors already shipped. Mobile, tablet, laptop, desktop. | **Priya** | S09-01 · R4, R5, R7 |
+| **S09-04** | **Home page and marketplace to the prototype.** Rebuild `app/page.tsx` and `features/marketing/**` in the prototype's language: new tokens, Manrope display type, `.ui-card`/`.ui-btn` primitives, the "BOOK YOUR WAY" mode chooser (Visit salon / At your home), salon cards, categories, how-it-works, FAQ. Keep the three sign-in doors already shipped. Mobile, tablet, laptop, desktop. **Scoped by the PO on 2026-12-25 to blocks 4–7 of `PROTOTYPE_HOME_SPEC.md` only** — hero, search bar, category grid, nearby salons. Blocks 1, 3 and 8 (location bar, featured offers, SO REWARDS / ANNUAL PASS) are deferred: they have no backend. | **Priya** | S09-01 · R4, R5, R7 |
+| **S09-04a** | **Public categories endpoint.** `GET /public/categories`, read-only, no auth, listing active platform categories (id, name, icon, slug). Needed by home-page block 6; the only categories route today is `GET /api/v1/partner/categories`, which is owner-scoped and 401s for an anonymous caller. Same `/public` prefix and rate limiting as `GET /public/salons`. Tests: 200 shape, inactive categories excluded, no auth required. | **Vikram** (after S09-02) | blocks S09-04 block 6 |
 | **S09-05** | **Super Admin shell and Tier A screens.** Grouped collapsible nav with icons and `aria-current`; `next/link` not `<a>`; real header. Then Dashboard (5 KPI cards + sparkline + needs-attention), Users, Plans, Subscriptions (two selects, not typed UUIDs), Audit, Reports (inline-SVG chart), Settings (described form). Remove `'categories'` from `released` until S09-02 lands, and **strip the temporary `defaultValue="000000"` from the sign-in form**. | **Ananya** | S09-01, S09-02 · R2, R5, R7 |
 | **S09-06** | **Owner and stylist portals onto the shared components.** Migrate the 15 owner and 7 stylist screens from `RecordsTable` to `DataTable`, adopt badges, empty states and the new shell. No behaviour change. | **Meera** | S09-01 |
 
@@ -126,8 +127,25 @@ evidence to Arjun, no merge to `development` without Product Owner approval.
 4. **Privacy wording for publicly readable uploads** — still blocking `uat`.
 5. **Commit trailer:** `CLAUDE.md` says Sonnet 4.6; this session is told Opus 5. Unresolved.
 
-## Part 5 — Temporary items to revert before any merge
+## Part 5 — Temporary items
 
-- API running from `scratchpad/start-api-no-mfa.ps1` with the authenticator check patched in memory.
-  No repo file changed; revert by closing that window and running `start-api.ps1`.
-- `defaultValue="000000"` on the admin sign-in code field. **Uncommitted. S09-05 removes it.**
+### Still live, by Product Owner decision (2026-12-25)
+
+- **MFA code check bypassed on the local API.** Running from
+  `scratchpad/start-api-no-mfa.ps1`, which patches
+  `app.modules.identity.service.matching_step` in memory so any six digits
+  pass. **The PO has asked for this to stay on** while Super Admin work
+  proceeds, so it is no longer a pre-merge revert item.
+  - **No repository file is changed by it.** The patch exists only in that
+    one process's memory, so nothing can reach `development`, `uat` or `main`.
+  - **The password is still enforced.** Verified: a wrong password with a
+    valid code still returns 401.
+  - **It must never run anywhere but a developer's own machine.** Before any
+    deploy, close that window and start the API with `start-api.ps1`.
+  - Owner: Arjun. Reverted when the PO says so, or before any deployment,
+    whichever is first.
+
+### Reverted
+
+- `defaultValue="000000"` on the admin sign-in code field — **removed**,
+  commit `6641cdf`.
