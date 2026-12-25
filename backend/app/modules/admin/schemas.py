@@ -3,12 +3,16 @@
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.core.errors import AppError
 from app.core.schemas import Input, Name, Text
+
+# A CSS hex colour: '#' and 3 or 6 hex digits, e.g. #d9f76e. Anything else is refused.
+HexColour = Annotated[str, StringConstraints(pattern=r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
 
 
 class StatusChange(Input):
@@ -37,6 +41,22 @@ class StatusChanged(BaseModel):
 class SettingsChanges(Input):
     booking_hold_minutes: Annotated[int, Field(ge=1, le=60)] | None = None
     max_sessions: Annotated[int, Field(ge=1, le=20)] | None = None
+    home_snow_enabled: bool | None = None
+    home_theme_accent: HexColour | None = None
+    home_hero_style: Literal["light", "dark"] | None = None
+    # The id of an uploaded image to use as the promo banner. An empty string clears it; any
+    # other value must be a UUID. The service turns "" into NULL and the UUID into the column.
+    home_promo_banner_upload_id: str | None = None
+
+    @field_validator("home_promo_banner_upload_id")
+    @classmethod
+    def _upload_id_or_clear(cls, value: str | None) -> str | None:
+        if value in (None, ""):
+            return value
+        try:
+            return str(UUID(value))
+        except ValueError as bad:
+            raise ValueError("not a valid upload id") from bad
 
 
 class SettingsUpdate(BaseModel):

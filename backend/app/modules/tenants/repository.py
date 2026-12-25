@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, func, insert, select, update
+from sqlalchemy import Row, and_, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.core.search import contains
@@ -38,13 +38,38 @@ def _tenants():
     )
 
 
+def _status_clause(status: str):
+    """SQL for one derived state, in the precedence `tenants.service._state` uses:
+    closed, then rejected, then suspended, then approval. A row matches exactly one state, so
+    filtering in SQL agrees with the `status` each row is shown under and keeps paging whole."""
+    not_closed = Tenant.closed_at.is_(None)
+    not_rejected = Tenant.rejected_at.is_(None)
+    suspended = Tenant.subscription_status == "suspended"
+    clauses = {
+        "closed": Tenant.closed_at.isnot(None),
+        "rejected": and_(not_closed, Tenant.rejected_at.isnot(None)),
+        "suspended": and_(not_closed, not_rejected, suspended),
+        "approved": and_(not_closed, not_rejected, ~suspended, Tenant.approved_at.isnot(None)),
+        "pending": and_(not_closed, not_rejected, ~suspended, Tenant.approved_at.is_(None)),
+    }
+    return clauses[status]
+
+
 def tenants(
-    session: Session, *, limit: int, offset: int, search: str | None = None
+    session: Session,
+    *,
+    limit: int,
+    offset: int,
+    search: str | None = None,
+    status: str | None = None,
 ) -> Sequence[Row]:
-    """Newest first. `search` matches the salon name or the owner's email, ignoring case."""
+    """Newest first. `search` matches the salon name or the owner's email, ignoring case;
+    `status` is one derived state. Both are applied in SQL so paging covers the whole match."""
     query = _tenants()
     if search:
         query = query.where(contains(search, Tenant.name, User.email))
+    if status is not None:
+        query = query.where(_status_clause(status))
     return session.execute(
         query.order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
     ).all()

@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.access import allow
 from app.api.actor import get_actor
@@ -15,7 +15,7 @@ from app.core.search import search_text
 from app.modules.identity.actor import Actor
 from app.modules.identity.schemas import Accepted
 from app.modules.tenants import service
-from app.modules.tenants.schemas import Created, NewTenant, TenantChanges
+from app.modules.tenants.schemas import Created, NewTenant, TenantChanges, TenantStatus
 
 router = APIRouter(prefix="/api/v1/admin")
 
@@ -36,9 +36,11 @@ def tenants(
     actor: Actor = Depends(get_actor),
     paging: Page = Depends(page),
     search: str | None = Depends(search_text),
+    status: TenantStatus | None = Query(None),
 ) -> ModuleData:
-    """`search` matches the salon name or the owner's email address, ignoring case."""
-    return service.list_tenants(actor, paging, search)
+    """`search` matches the salon name or the owner's email address, ignoring case; `status`
+    keeps only salons in one derived state. Both are applied in SQL, so paging stays correct."""
+    return service.list_tenants(actor, paging, search, status)
 
 
 @router.post("/tenants", status_code=201, dependencies=_admin("tenants.write"))

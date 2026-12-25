@@ -556,3 +556,39 @@ def test_a_bad_cursor_is_refused_on_every_new_list(signed_in, monkeypatch, path)
     for name in ("stylists", "appointments", "uploads", "login_sessions", "categories"):
         monkeypatch.setattr(repository, name, lambda s, **page: [])
     assert signed_in().get(f"{ADMIN}/{path}?cursor=not-a-cursor").status_code == 422
+
+
+# -- the user_id filter on files and sessions (S09 review fix) -------------------------------
+#
+# Both lists capped at 50 and were filtered in the browser, so rows past the first page of one
+# account were invisible. The filter now runs in SQL, keyed on each record's own `user_id`.
+
+_USER_FILTERED = (("files", "uploads"), ("sessions", "login_sessions"))
+
+
+@pytest.mark.parametrize(("path", "fetch"), _USER_FILTERED)
+def test_the_user_id_filter_reaches_the_query(signed_in, monkeypatch, path, fetch):
+    asked: list = []
+    who = uuid4()
+
+    def record(session, **filters):
+        asked.append(filters)
+        return []
+
+    monkeypatch.setattr(repository, fetch, record)
+    assert signed_in().get(f"{ADMIN}/{path}?user_id={who}").status_code == 200
+    assert asked == [{"limit": 51, "offset": 0, "user_id": who}]
+
+
+@pytest.mark.parametrize(("path", "fetch"), _USER_FILTERED)
+def test_without_user_id_the_whole_list_is_read(signed_in, monkeypatch, path, fetch):
+    asked: list = []
+    monkeypatch.setattr(repository, fetch, lambda s, **f: asked.append(f) or [])
+    signed_in().get(f"{ADMIN}/{path}")
+    assert asked == [{"limit": 51, "offset": 0, "user_id": None}]
+
+
+@pytest.mark.parametrize(("path", "fetch"), _USER_FILTERED)
+def test_a_user_id_that_is_not_a_uuid_is_422(signed_in, monkeypatch, path, fetch):
+    monkeypatch.setattr(repository, fetch, lambda s, **f: [])
+    assert signed_in().get(f"{ADMIN}/{path}?user_id=not-a-uuid").status_code == 422

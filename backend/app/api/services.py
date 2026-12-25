@@ -16,6 +16,7 @@ from app.core.secretbox import SecretBox
 from app.db import tokens as token_storage
 from app.db.session import Database, admin_database, api_database
 from app.modules.customer.service import CustomerService
+from app.modules.home.service import HomeConfig
 from app.modules.identity.invitations import InvitationAcceptance, Invitations
 from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
 from app.modules.identity.password_reset import PasswordReset
@@ -46,6 +47,7 @@ class Services:
     onboarding: Onboarding | None = None
     customer: CustomerService | None = None
     uploads: UploadService | None = None
+    home: HomeConfig | None = None
 
     def dispose(self) -> None:
         for database in (self.api, self.admin):
@@ -114,6 +116,7 @@ def build_services(
         onboarding=Onboarding(invitations, limiter),
         customer=CustomerService(api, limiter, clock),
         uploads=uploads,
+        home=HomeConfig(api, uploads),
     )
 
 
@@ -154,6 +157,13 @@ def get_uploads(request: Request) -> UploadService:
     if services is None or services.uploads is None:
         raise AppError(503)
     return services.uploads
+
+
+def get_home_config(request: Request) -> HomeConfig:
+    services = get_services(request)
+    if services is None or services.home is None:
+        raise AppError(503)
+    return services.home
 
 
 def get_caller(request: Request) -> Caller:

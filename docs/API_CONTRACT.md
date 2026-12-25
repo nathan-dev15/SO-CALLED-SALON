@@ -106,6 +106,23 @@ One listed salon, so a client showing a single salon does not download the catal
 
 `salon_id` is the branch id from the list. `404` for an id that is not listed, whatever the reason: unknown, awaiting approval, suspended or inactive all answer the same `not_found`, so the existence of a salon that is not public is never revealed. A `salon_id` that is not a UUID is `422`.
 
+### `GET /public/home-config` (`API_HOME_CONFIG_PATH`), no auth
+
+The home page's Super-Admin-managed configuration, readable with no session. Cacheable: `Cache-Control: public, max-age=60`. The Super Admin edits these values through `PATCH /api/v1/admin/settings`.
+
+Response:
+
+```ts
+type HomeConfig = {
+  snow_enabled: boolean;                 // whether the home page shows the snow effect
+  theme: { accent: string;               // a CSS hex colour with a leading '#', e.g. #d9f76e
+           hero_style: 'light' | 'dark' };
+  promo_banner_url: string | null;       // the promo banner image's permanent public URL,
+};                                        // null when none is set or it cannot be resolved
+```
+
+`promo_banner_url` is the public URL of the upload referenced by `home_promo_banner_upload_id`, resolved through `GET /public/uploads/{id}` only when that upload is a ready, publicly readable image; otherwise it is `null`. `PATCH /admin/settings` accepts an id only for a ready image uploaded by a Super Admin account, and answers 422 `invalid_banner` for any other; `""` clears the banner. There is no Super Admin upload route yet.
+
 ## Customer booking
 
 All need a `CUSTOMER` bearer token except registration. Schemas: [model.ts](../frontend/apps/web/features/booking/model.ts). HTTP 409 shows "Availability changed"; other errors are generic. Ids are 1-128 characters.

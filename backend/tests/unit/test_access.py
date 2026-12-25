@@ -23,6 +23,7 @@ PUBLIC_ROUTES = {
     ("GET", "/health/ready"),
     ("GET", "/public/salons"),
     ("GET", "/public/salons/{salon_id}"),  # 404 for unknown and unlisted alike
+    ("GET", "/public/home-config"),  # Super-Admin home-page config; no session needed
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/logout"),  # 204 even for a token that is already invalid
     ("POST", "/api/v1/auth/password/forgot"),

@@ -45,10 +45,12 @@ def _row(found) -> Row:
     )
 
 
-def list_tenants(actor: Actor, page: Page, search: str | None = None) -> ModuleData:
+def list_tenants(
+    actor: Actor, page: Page, search: str | None = None, status: str | None = None
+) -> ModuleData:
     with actor.db.transaction() as session:
         found = repository.tenants(
-            session, limit=page.limit + 1, offset=page.offset, search=search
+            session, limit=page.limit + 1, offset=page.offset, search=search, status=status
         )
     return ModuleData(
         rows=[_row(t) for t in found[: page.limit]], next_cursor=page.next_cursor(found)

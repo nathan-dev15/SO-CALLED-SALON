@@ -151,6 +151,11 @@ def _settings_data(stored) -> ModuleData:
                 values={
                     "booking_hold_minutes": stored.hold_minutes,
                     "max_sessions": stored.max_sessions,
+                    "home_snow_enabled": bool(stored.home_snow_enabled),
+                    "home_theme_accent": stored.home_theme_accent,
+                    "home_hero_style": stored.home_hero_style,
+                    # The upload id as a string, or "" when no banner is set.
+                    "home_promo_banner_upload_id": str(stored.home_promo_banner_upload_id or ""),
                     "updated_at": stored.updated_at.isoformat(),
                 },
             )
@@ -166,12 +171,30 @@ def read_settings(actor: Actor) -> ModuleData:
     return _settings_data(stored)
 
 
+def _as_column(name: str, value):
+    """Map a settings screen field to its stored column and value.
+
+    `booking_hold_minutes` is the screen name for `hold_minutes`; the promo banner comes in as
+    a UUID string or "" (clear) and is stored as a UUID or NULL. Everything else is 1:1.
+    """
+    if name == "booking_hold_minutes":
+        return "hold_minutes", value
+    if name == "home_promo_banner_upload_id":
+        return name, (None if value == "" else UUID(value))
+    return name, value
+
+
 def update_settings(actor: Actor, changes: dict) -> ModuleData:
-    columns = {
-        "hold_minutes" if name == "booking_hold_minutes" else name: value
-        for name, value in changes.items()
-    }
+    columns = dict(_as_column(name, value) for name, value in changes.items())
+    banner = columns.get("home_promo_banner_upload_id")
     with actor.db.transaction() as session:
+        # The banner is shown to everyone, so another account's file must never be chosen.
+        if banner is not None and not repository.is_platform_image(session, banner):
+            raise AppError(
+                422,
+                code="invalid_banner",
+                message="The banner must be an image uploaded by a Super Admin.",
+            )
         stored = repository.change_settings(session, **columns)
         if stored is None:
             raise AppError(404)
@@ -357,11 +380,15 @@ def list_appointments(
     )
 
 
-def list_files(actor: Actor, page: Page) -> ModuleData:
+def list_files(actor: Actor, page: Page, user_id: UUID | None = None) -> ModuleData:
     """Read only. A take-down must delete the S3 object as well as the row: a finished object
-    is anonymously readable (docs/uploads/PUBLIC_FILES.md), so dropping the row hides nothing."""
+    is anonymously readable (docs/uploads/PUBLIC_FILES.md), so dropping the row hides nothing.
+
+    `user_id` narrows the list to one account's files, filtered in the query so paging holds."""
     with actor.db.transaction() as session:
-        found = repository.uploads(session, limit=page.limit + 1, offset=page.offset)
+        found = repository.uploads(
+            session, limit=page.limit + 1, offset=page.offset, user_id=user_id
+        )
     return ModuleData(
         rows=[
             Row(
@@ -382,10 +409,14 @@ def list_files(actor: Actor, page: Page) -> ModuleData:
     )
 
 
-def list_sessions(actor: Actor, page: Page) -> ModuleData:
-    """No token hash leaves the database: `repository.login_sessions` never selects it."""
+def list_sessions(actor: Actor, page: Page, user_id: UUID | None = None) -> ModuleData:
+    """No token hash leaves the database: `repository.login_sessions` never selects it.
+
+    `user_id` narrows the list to one account's sessions, filtered in the query so paging holds."""
     with actor.db.transaction() as session:
-        found = repository.login_sessions(session, limit=page.limit + 1, offset=page.offset)
+        found = repository.login_sessions(
+            session, limit=page.limit + 1, offset=page.offset, user_id=user_id
+        )
     return ModuleData(
         rows=[
             Row(
