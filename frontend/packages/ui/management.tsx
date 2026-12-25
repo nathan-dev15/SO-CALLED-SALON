@@ -22,5 +22,6 @@ function FieldControl({field:{name,type,options},value}:{field:Field;value:strin
   // The key remounts the select when the stored value changes; React does not update a select's default.
   // Keep `key` ahead of the spread: after it, Next's compiler emits code that raises React's key warning.
   return <select key={value} {...shared} defaultValue={options.includes(value)?value:''}><option value="" disabled>Select…</option>{options.map(option=><option key={option} value={option}>{readable(option)}</option>)}</select>}
-export function RecordsTable({rows}:{rows:RecordRow[]}){const keys=[...new Set(rows.flatMap(r=>Object.keys(r.values)))];return rows.length===0?<p>No records found.</p>:<div className="overflow-x-auto"><table className="records w-full text-left text-sm"><thead><tr>{keys.map(k=><th key={k} className="border-b p-3">{readable(k)}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}>{keys.map(k=><td key={k} data-label={readable(k)} className="border-b p-3">{String(r.values[k]??'—')}</td>)}</tr>)}</tbody></table></div>}
+// RecordsTable now lives in table.tsx, on top of DataTable. It is not re-exported from here: management.tsx is
+// compiled on its own in management.warnings.test.tsx, where a runtime import of another .tsx file cannot load.
 
