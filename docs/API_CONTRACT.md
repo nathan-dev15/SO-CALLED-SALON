@@ -197,14 +197,70 @@ To edit a row, `values` must include every editable field name, or the form open
 | dashboard | `dashboard` | `DASHBOARD` | read only |
 | tenants | `tenants` | `TENANTS` | create: `name`, `owner_name`, `owner_email`, `city`, `area`; update: `name`, `city`, `area`, `status` (`approved` or `pending`), `owner_email` (until the owner accepts); see [Salon onboarding](#salon-onboarding-and-invitations) |
 | users | `users` | `USERS` | read only |
-| plans | `plans` | `PLANS` | `name`, `price` (number), `billing_interval` (`monthly` or `yearly`: a select, default `monthly`) |
+| plans | `plans` | `PLANS` | `name`, `price` (number), `billing_interval` (`monthly` or `yearly`: a select, default `monthly`), `active` (update only: `false` retires the plan) |
 | subscriptions | `subscriptions` | `SUBSCRIPTIONS` | assign only: `tenant_id`, `plan_id` (UUIDs), `POST`; see [Sprint 6 endpoints](#sprint-6-endpoints) |
-| categories | `categories` | `CATEGORIES` | `name`, `description`; **not implemented**: the screen is released but the backend has no route |
+| categories | `categories` | `CATEGORIES` | `name`, `description`, `active` (update only: `false` retires the category) |
 | audit | `audit` | `AUDIT` | read only |
-| reports | `reports` | `REPORTS` | read only; one row per day for the last 30 days |
+| reports | `reports` | `REPORTS` | read only; one row per India day, the last 30 days by default |
 | settings | `settings` | `SETTINGS` | `booking_hold_minutes` (1 to 60), `max_sessions` (1 to 20); one row, id `platform`, so only `PATCH` |
 
 Permission names are `<prefix><screen>.read` and `<prefix><screen>.write`, for example `tenant_admin.working-hours.write`. The backend grants them in `backend/app/core/permissions.py`; a screen whose permission is not granted is hidden and answers not found. Not granted today: `stylist.day-off.*` and `tenant_admin.stylist-day-off.*`, so the two day-off screens stay hidden.
+
+#### Row fields the Super Admin screens receive
+
+Every value is a string unless marked otherwise. `ModuleData.values` holds no objects, so a JSON payload is sent as JSON **text**.
+
+| Screen | `values` |
+|---|---|
+| tenants | `name`, `owner_name`, `owner_email`, `city`, `area`, `status`, `owner_status`, `created_at` (the list is ordered by it, newest first) |
+| users | `name`, `email`, `role`, `status`, `created_at` |
+| plans | `name`, `price` (decimal string), `billing_interval`, `active` (boolean), `salons` (integer: how many salons are on the plan) |
+| subscriptions | `tenant_name`, `plan_name`, `subscription_status`, `plan_id` |
+| categories | `name`, `description`, `active` (boolean), `created_at`, `services` (integer: how many services are filed under it) |
+| audit | `actor`, `action`, `target`, `created_at`, `changes` (compact JSON text of the stored payload, `""` when there is none) |
+| reports | `period` (an India date), `revenue` (decimal string), `bookings` (integer), `new_salons` (integer) |
+| settings | `booking_hold_minutes` (integer), `max_sessions` (integer), `updated_at`. **Known defect:** no trigger and no column grant keep `updated_at` current (migrations 0011 and 0012), so it shows when the row was created and does not move when the settings change. Fixing it needs a migration |
+
+#### Query parameters of the Super Admin lists
+
+A `search` term is at most 80 characters, matched case-insensitively as "contains"; `%` and `_` in it are literal characters, not wildcards. Sending none leaves the list whole.
+
+| Route | Parameters |
+|---|---|
+| `GET /api/v1/admin/tenants` | `limit`, `cursor`, `search` (the salon name or the owner's email) |
+| `GET /api/v1/admin/users` | `limit`, `cursor`, `search` (the name or the email) |
+| `GET /api/v1/admin/categories` | `limit`, `cursor`. Retired categories are listed too, each with its `active` flag: only the Super Admin can bring one back |
+| `GET /api/v1/admin/plans` | `include_inactive` (default `false`: active plans only) |
+| `GET /api/v1/admin/audit` | `limit`, `cursor`, `action` and `actor` ("contains" matches, 80 characters at most; `actor` matches the actor's name or role), `from` and `to` (India dates, `YYYY-MM-DD`, both ends included) |
+| `GET /api/v1/admin/reports` | `from`, `to` (India dates, both ends included). Without them, the 30 days ending today in India time. `422` when `from` is after `to`, or when the range covers more than 366 days |
+| `GET /api/v1/admin/appointments` | `limit`, `cursor`, `from`, `to` (India dates), `salon` (a salon id), `status` (`confirmed`, `completed`, `cancelled` or `no_show`) |
+| `GET /api/v1/admin/stylists`, `/files`, `/sessions` | `limit`, `cursor` |
+
+#### Super Admin platform lists (read only)
+
+Four cross-tenant lists. All are `SUPER_ADMIN`, paged with `limit` and `cursor`, and answer `ModuleData`. They reuse the permissions of the screens whose data they are rather than introducing new permission names: `backend/tests/unit/test_permissions.py` requires every granted name to exist in the admin app's `features/management/config.ts`, which this task does not own.
+
+| Endpoint | Role | Permission | `values` |
+|---|---|---|---|
+| `GET /api/v1/admin/stylists` | SUPER_ADMIN | `super_admin.tenants.read` | `name`, `salon_name`, `branch_count` (integer), `active` (boolean), `created_at` |
+| `GET /api/v1/admin/appointments` | SUPER_ADMIN | `super_admin.tenants.read` | `starts_at` (India time, with the `+05:30` offset), `salon_name`, `stylist_name`, `customer_name`, `services` (the booked service names, comma separated), `total` (decimal string), `status` |
+| `GET /api/v1/admin/files` | SUPER_ADMIN | `super_admin.users.read` | `owner_name`, `owner_email`, `original_name`, `size` (integer, bytes), `status`, `created_at`, `key` (the S3 object key) |
+| `GET /api/v1/admin/sessions` | SUPER_ADMIN | `super_admin.users.read` | `account_name`, `account_email`, `role`, `audience`, `started_at`, `expires_at`, `revoked` (boolean). **No token hash is ever selected or sent** |
+
+`GET /api/v1/admin/files` is read only on purpose. A finished object is anonymously readable in S3 ([PUBLIC_FILES.md](uploads/PUBLIC_FILES.md)), so a take-down has to delete the object as well as the row: deleting the row alone would hide the file from this list and leave its URL working. Neither exists yet.
+
+#### `GET /api/v1/admin/reports/export`
+
+`SUPER_ADMIN`, permission `super_admin.reports.read`, the same `from` and `to` as `/reports` and the same rate limit (6 a minute per admin). Answers `text/csv; charset=utf-8` as an attachment named `reports-<from>-to-<to>.csv`, with CRLF line endings (RFC 4180) and the header row `period,revenue,bookings,new_salons`. The rows are those of `/reports`, newest day first.
+
+#### Global categories (`/api/v1/admin/categories`)
+
+| Endpoint | Role | Body | Answer and errors |
+|---|---|---|---|
+| `POST /api/v1/admin/categories` | SUPER_ADMIN | `{"values": {"name", "description"}}` | `201` with the new row. `name` is 1 to 120 characters and unique ignoring case, **retired rows included**: a clash is `409`. `description` is at most 500 characters and defaults to `""` |
+| `PATCH /api/v1/admin/categories` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `name`, `description`, `active` | `200` with the row; `404` for an unknown id; `409` when the name is taken |
+
+There is no delete, and none is possible: `salon_platform` holds no `DELETE` on `platform.categories` (migration 0003), and `salon.services.category_id` points at the row. Retire a category with `active: false`; the owner-facing `GET /api/v1/partner/categories` then stops offering it, while services already filed under it keep it. Writes are audited as `category.created` and `category.updated`.
 
 ## Sprint 6 endpoints
 
@@ -261,6 +317,16 @@ The three dashboards and the appointment, customer and calendar lists answer wit
 | `GET /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.read` | none | `{"rows": [{"id", "date", "note"}]}` |
 | `POST /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | `{"date", "note"}`; `note` is optional, 120 characters at most | `201` with the new row |
 | `DELETE /api/v1/partner/stylists/{stylist_id}/day-off/{id}` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | none | `204`; `404` for an unknown or past id, or another salon's stylist |
+
+## Which database role may write `identity.users` (settled for S09-08)
+
+Super Admin user management (suspend, reactivate, force sign-out) is not built yet. The question of which login role may perform the write is settled, from the migrations:
+
+- **Reads stay on `salon_platform`.** It has a `SELECT` policy on `identity.users` with `USING (true)` and a `SELECT` grant (migration 0002, `POLICIES` and `GRANTS`). It has **no `UPDATE` policy and no `UPDATE` column grant** on that table in any migration up to 0021, so an update under `DbRole.PLATFORM` fails on privileges before row security is even consulted.
+- **Writes must run as `salon_auth` (`DbRole.AUTH`).** It holds the policy `UPDATE USING (status <> 'anonymised') WITH CHECK (status <> 'anonymised')` and the grant `UPDATE (email, name, phone, status, email_verified_at)` (migration 0002). Suspending and reactivating write `status`, so both are possible; an anonymised account can never be touched again.
+- This is the pattern `backend/app/modules/tenants/service.py` already uses: read as `salon_platform`, then `switch_role(session, DbRole.AUTH)` for the write and straight back. `salon_admin_api` may take both roles (`ADMIN_API_ROLES` in `backend/app/db/roles.py`), so no new login role and no migration are needed.
+- **A Super Admin's own account cannot be suspended through the API at all.** A restrictive `UPDATE` policy on `identity.users` for `salon_auth` adds `NOT identity.is_platform_admin(id)` to both `USING` and `WITH CHECK` (migration 0002, `RESTRICTIONS`). Only `salon_operator` can change such a row, and the API does not have that login. If a Super Admin must be able to suspend another Super Admin, that needs a decision and a migration.
+- **Force sign-out:** `salon_platform` may update `identity.sessions` only where `audience = 'admin'`, so it can revoke admin sessions and nothing else. Revoking a customer, owner or stylist session needs `salon_auth`, which has `UPDATE USING (true)` plus `GRANT UPDATE (revoked_at, last_seen_at)`. Its restrictive rule allows setting `revoked_at` on any session, a Super Admin's included, but never un-revoking one or creating one for an admin account.
 
 ## Required server-side checks
 

@@ -9,7 +9,9 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.dialects import postgresql
 
+from app.modules.admin import repository as admin
 from app.modules.availability import repository as availability
+from app.modules.billing import repository as billing
 from app.modules.catalog import repository as catalog
 from app.modules.identity import repository as identity
 from app.modules.salons import repository as salons
@@ -17,6 +19,7 @@ from app.modules.staff import repository as staff
 from app.modules.tenants import repository as tenants
 
 T, S, ID = uuid4(), uuid4(), uuid4()
+DAY = date(2026, 12, 20)
 PAGE = {"limit": 5, "offset": 0}
 HOURS = {"weekday": 1, "start_minute": 0, "end_minute": 60}
 
@@ -87,6 +90,34 @@ TENANT_SCOPED = [
 OTHERS = [
     lambda s: catalog.categories(s, **PAGE),
     lambda s: catalog.category(s, "Hair"),
+    # Super Admin reads, as `salon_platform` (S09-02)
+    lambda s: admin.users(s, **PAGE),
+    lambda s: admin.users(s, **PAGE, search="as%ha"),
+    lambda s: admin.audit_events(s, **PAGE),
+    lambda s: admin.audit_events(
+        s, **PAGE, action="tenant.", actor="Root", since=DAY, until=DAY
+    ),
+    lambda s: admin.categories(s, **PAGE),
+    lambda s: admin.category(s, ID),
+    lambda s: admin.category_name_taken(s, "Hair"),
+    lambda s: admin.category_name_taken(s, "Hair", except_id=ID),
+    lambda s: admin.stylists(s, **PAGE),
+    lambda s: admin.appointments(s, **PAGE),
+    lambda s: admin.appointments(
+        s, **PAGE, since=DAY, until=DAY, salon_id=T, status="completed"
+    ),
+    lambda s: admin.uploads(s, **PAGE),
+    lambda s: admin.login_sessions(s, **PAGE),
+    lambda s: admin.tenant_state(s, T),
+    lambda s: admin.approve_tenant(s, T),
+    lambda s: admin.reject_tenant(s, T),
+    lambda s: admin.set_subscription_status(s, T, "suspended"),
+    lambda s: billing.list_plans(s),
+    lambda s: billing.list_plans(s, include_inactive=True),
+    lambda s: billing.plan_row(s, ID),
+    lambda s: billing.list_subscriptions(s),
+    lambda s: billing.tenant_subscription(s, T),
+    lambda s: tenants.tenants(s, **PAGE, search="stu%dio"),
     lambda s: salons.tenant(s, T),
     lambda s: salons.update_tenant(s, T, name="a"),
     lambda s: staff.emails(s, [ID]),

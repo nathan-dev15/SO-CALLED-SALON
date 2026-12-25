@@ -1,7 +1,12 @@
 """Super Admin management: users, audit trail, reports, settings and the salon status (D-021)."""
 
+import csv
+import io
+import json
+from datetime import date, datetime
 from uuid import UUID
 
+from app.booking.slots import INDIA  # one definition of India time for the whole product
 from app.core.errors import AppError
 from app.core.paging import Page
 from app.core.schemas import ModuleData, Row
@@ -9,8 +14,16 @@ from app.db.models.messaging import EmailKind
 from app.db.outbox import enqueue_email
 from app.db.session import advisory_lock
 from app.modules.admin import repository
-from app.modules.admin.schemas import StatusChanged
+from app.modules.admin.schemas import (
+    NO_RANGE,
+    CategoryChanges,
+    DateRange,
+    NewCategory,
+    StatusChanged,
+)
 from app.modules.identity.actor import Actor
+
+REPORT_DAYS = 30  # the span the reports screen shows when it asks for no range
 
 # A salon's status is derived from the stored columns; only these moves are allowed.
 _TRANSITIONS = frozenset(
@@ -23,9 +36,11 @@ _TRANSITIONS = frozenset(
 )
 
 
-def list_users(actor: Actor, page: Page) -> ModuleData:
+def list_users(actor: Actor, page: Page, search: str | None = None) -> ModuleData:
     with actor.db.transaction() as session:
-        found = repository.users(session, limit=page.limit + 1, offset=page.offset)
+        found = repository.users(
+            session, limit=page.limit + 1, offset=page.offset, search=search
+        )
     rows = [
         Row(
             id=str(u.id),
@@ -42,9 +57,32 @@ def list_users(actor: Actor, page: Page) -> ModuleData:
     return ModuleData(rows=rows, next_cursor=page.next_cursor(found))
 
 
-def list_audit(actor: Actor, page: Page) -> ModuleData:
+def _changes(event) -> str:
+    """The stored JSONB payload as compact JSON text. `ModuleData` values are not objects."""
+    payload = getattr(event, "changes", None)
+    if not payload:
+        return ""
+    return json.dumps(payload, separators=(",", ":"), sort_keys=True, default=str)
+
+
+def list_audit(
+    actor: Actor,
+    page: Page,
+    *,
+    action: str | None = None,
+    who: str | None = None,
+    when: DateRange = NO_RANGE,
+) -> ModuleData:
     with actor.db.transaction() as session:
-        found = repository.audit_events(session, limit=page.limit + 1, offset=page.offset)
+        found = repository.audit_events(
+            session,
+            limit=page.limit + 1,
+            offset=page.offset,
+            action=action,
+            actor=who,
+            since=when.since,
+            until=when.until,
+        )
     rows = [
         Row(
             id=str(e.id),
@@ -53,6 +91,7 @@ def list_audit(actor: Actor, page: Page) -> ModuleData:
                 "action": e.action,
                 "target": f"{e.entity_type} {e.entity_id}" if e.entity_id else e.entity_type,
                 "created_at": e.occurred_at.isoformat(),
+                "changes": _changes(e),
             },
         )
         for e in found[: page.limit]
@@ -60,9 +99,18 @@ def list_audit(actor: Actor, page: Page) -> ModuleData:
     return ModuleData(rows=rows, next_cursor=page.next_cursor(found))
 
 
-def report(actor: Actor) -> ModuleData:
+def india_today() -> date:
+    return datetime.now(tz=INDIA).date()
+
+
+def _report_rows(actor: Actor, when: DateRange) -> tuple[date, date, list]:
+    since, until = when.days(REPORT_DAYS, today=india_today())
     with actor.db.transaction() as session:
-        found = repository.daily_report(session)
+        return since, until, list(repository.daily_report(session, from_day=since, to_day=until))
+
+
+def report(actor: Actor, when: DateRange = NO_RANGE) -> ModuleData:
+    _, _, found = _report_rows(actor, when)
     return ModuleData(
         rows=[
             Row(
@@ -79,7 +127,23 @@ def report(actor: Actor) -> ModuleData:
     )
 
 
+REPORT_COLUMNS = ("period", "revenue", "bookings", "new_salons")
+
+
+def report_csv(actor: Actor, when: DateRange = NO_RANGE) -> tuple[str, str]:
+    """The same rows as `report`, as CSV text, with the filename to offer it under."""
+    since, until, found = _report_rows(actor, when)
+    out = io.StringIO(newline="")
+    writer = csv.writer(out, lineterminator="\r\n")  # RFC 4180
+    writer.writerow(REPORT_COLUMNS)
+    for r in found:
+        writer.writerow([str(r.period), f"{r.revenue:.2f}", int(r.bookings), int(r.new_salons)])
+    return out.getvalue(), f"reports-{since}-to-{until}.csv"
+
+
 def _settings_data(stored) -> ModuleData:
+    """`updated_at` is the column as stored. No trigger and no grant keep it current: see
+    docs/API_CONTRACT.md. It is sent so the screen can show when the row was last written."""
     return ModuleData(
         rows=[
             Row(
@@ -87,6 +151,7 @@ def _settings_data(stored) -> ModuleData:
                 values={
                     "booking_hold_minutes": stored.hold_minutes,
                     "max_sessions": stored.max_sessions,
+                    "updated_at": stored.updated_at.isoformat(),
                 },
             )
         ]
@@ -170,3 +235,172 @@ def change_tenant_status(actor: Actor, tenant_id: UUID, status: str) -> StatusCh
             changes={"from": before, "to": status},
         )
     return StatusChanged(status=status)
+
+
+# ── Global categories ─────────────────────────────────────────────────────
+
+
+def _category_row(found) -> Row:
+    return Row(
+        id=str(found.id),
+        values={
+            "name": found.name,
+            "description": found.description,
+            "active": bool(found.active),
+            "created_at": found.created_at.isoformat(),
+            # How many services are filed under it: retiring one with services still on it
+            # hides it from the owner screens but changes nothing already booked.
+            "services": int(found.services or 0),
+        },
+    )
+
+
+def list_categories(actor: Actor, page: Page) -> ModuleData:
+    """Retired categories are listed too, each with its `active` flag."""
+    with actor.db.transaction() as session:
+        found = repository.categories(session, limit=page.limit + 1, offset=page.offset)
+    return ModuleData(
+        rows=[_category_row(c) for c in found[: page.limit]],
+        next_cursor=page.next_cursor(found),
+    )
+
+
+def create_category(actor: Actor, new: NewCategory) -> ModuleData:
+    with actor.db.transaction() as session:
+        if repository.category_name_taken(session, new.name):
+            raise AppError(409, message="A category of that name already exists")
+        category_id = repository.add_category(
+            session, name=new.name, description=new.description
+        )
+        actor.audit(session, "category.created", "category", category_id)
+        return ModuleData(rows=[_category_row(repository.category(session, category_id))])
+
+
+def update_category(actor: Actor, category_id: UUID, changes: CategoryChanges) -> ModuleData:
+    """`active: false` retires a category. Nothing is ever deleted: services point at it."""
+    values = changes.given()
+    with actor.db.transaction() as session:
+        stored = repository.category(session, category_id)
+        if stored is None:
+            raise AppError(404)
+        if "name" in values and repository.category_name_taken(
+            session, values["name"], except_id=category_id
+        ):
+            raise AppError(409, message="A category of that name already exists")
+        if not values:
+            return ModuleData(rows=[_category_row(stored)])
+        changed = repository.update_category(session, category_id, **values)
+        actor.audit(session, "category.updated", "category", category_id, changes=values)
+        return ModuleData(rows=[_category_row(changed)])
+
+
+# ── Read-only platform lists ──────────────────────────────────────────────
+
+
+def list_stylists(actor: Actor, page: Page) -> ModuleData:
+    with actor.db.transaction() as session:
+        found = repository.stylists(session, limit=page.limit + 1, offset=page.offset)
+    return ModuleData(
+        rows=[
+            Row(
+                id=str(s.id),
+                values={
+                    "name": s.display_name,
+                    "salon_name": s.salon_name or "",
+                    "branch_count": int(s.branch_count or 0),
+                    "active": bool(s.active),
+                    "created_at": s.created_at.isoformat(),
+                },
+            )
+            for s in found[: page.limit]
+        ],
+        next_cursor=page.next_cursor(found),
+    )
+
+
+def list_appointments(
+    actor: Actor,
+    page: Page,
+    *,
+    when: DateRange = NO_RANGE,
+    salon_id: UUID | None = None,
+    status: str | None = None,
+) -> ModuleData:
+    with actor.db.transaction() as session:
+        found = repository.appointments(
+            session,
+            limit=page.limit + 1,
+            offset=page.offset,
+            since=when.since,
+            until=when.until,
+            salon_id=salon_id,
+            status=status,
+        )
+    return ModuleData(
+        rows=[
+            Row(
+                id=str(a.id),
+                values={
+                    # India time, like every other time this product shows.
+                    "starts_at": a.starts_at.astimezone(INDIA).isoformat(),
+                    "salon_name": a.salon_name or "",
+                    "stylist_name": a.stylist_name or "",
+                    "customer_name": a.customer_name or "",
+                    "services": a.services or "",
+                    "total": f"{a.total:.2f}",
+                    "status": a.status,
+                },
+            )
+            for a in found[: page.limit]
+        ],
+        next_cursor=page.next_cursor(found),
+    )
+
+
+def list_files(actor: Actor, page: Page) -> ModuleData:
+    """Read only. A take-down must delete the S3 object as well as the row: a finished object
+    is anonymously readable (docs/uploads/PUBLIC_FILES.md), so dropping the row hides nothing."""
+    with actor.db.transaction() as session:
+        found = repository.uploads(session, limit=page.limit + 1, offset=page.offset)
+    return ModuleData(
+        rows=[
+            Row(
+                id=str(f.id),
+                values={
+                    "owner_name": f.owner_name or "",
+                    "owner_email": f.owner_email or "",
+                    "original_name": f.original_name,
+                    "size": int(f.size),
+                    "status": f.status,
+                    "created_at": f.created_at.isoformat(),
+                    "key": f.s3_key,
+                },
+            )
+            for f in found[: page.limit]
+        ],
+        next_cursor=page.next_cursor(found),
+    )
+
+
+def list_sessions(actor: Actor, page: Page) -> ModuleData:
+    """No token hash leaves the database: `repository.login_sessions` never selects it."""
+    with actor.db.transaction() as session:
+        found = repository.login_sessions(session, limit=page.limit + 1, offset=page.offset)
+    return ModuleData(
+        rows=[
+            Row(
+                id=str(s.id),
+                values={
+                    "account_name": s.account_name or "",
+                    "account_email": s.account_email or "",
+                    "role": s.role,
+                    "audience": s.audience,
+                    "started_at": s.created_at.isoformat(),
+                    "expires_at": s.expires_at.isoformat(),
+                    "revoked": s.revoked_at is not None,
+                },
+            )
+            for s in found[: page.limit]
+        ],
+        next_cursor=page.next_cursor(found),
+    )

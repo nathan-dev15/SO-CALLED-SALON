@@ -23,6 +23,8 @@ class PlanPatch(Input):
     name: Name | None = None
     price: Price | None = None
     billing_interval: BillingInterval | None = None
+    # `false` retires a mispriced plan. There is no delete: salons point at it.
+    active: bool | None = None
 
 
 class SubscriptionAssign(Input):
