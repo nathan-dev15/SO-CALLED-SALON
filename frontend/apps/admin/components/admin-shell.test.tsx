@@ -47,3 +47,29 @@ describe('AdminShell', () => {
     expect(nav.className).toContain('max-md:visible');
   });
 });
+
+describe('side menu', () => {
+  it('folds one group and opens it again', async () => {
+    renderShell();
+    const heading = screen.getByRole('button', {name: 'Salons'});
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', {name: /Global categories/})).not.toBeInTheDocument();
+    await userEvent.click(heading);
+    expect(screen.getByRole('link', {name: /Global categories/})).toBeInTheDocument();
+  });
+
+  it('shrinks to icons, keeps every link named, shows folded groups and remembers the choice', async () => {
+    window.localStorage.clear();
+    const first = renderShell();
+    await userEvent.click(screen.getByRole('button', {name: 'Salons'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Collapse menu'}));
+    expect(screen.getByRole('link', {name: /Global categories/})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Expand menu'})).toBeInTheDocument();
+    first.unmount();
+    renderShell();
+    expect(screen.getByRole('button', {name: 'Expand menu'})).toBeInTheDocument();
+    window.localStorage.clear();
+  });
+});
