@@ -25,6 +25,8 @@ TABLES = {
     "identity.rate_limits",
     "identity.sessions",
     "identity.users",
+    "marketing.offer_services",
+    "marketing.offers",
     "messaging.email_outbox",
     "platform.categories",
     "platform.plans",
@@ -60,7 +62,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0021",
+                "0022",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -86,7 +88,7 @@ def test_each_step_up_and_down(empty_db):
                                ("0013", "0012"), ("0014", "0013"), ("0015", "0014"),
                                ("0016", "0015"), ("0017", "0016"), ("0018", "0017"),
                                ("0019", "0018"), ("0020", "0019"),
-                               ("0021", "0020")):
+                               ("0021", "0020"), ("0022", "0021")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -221,6 +223,14 @@ PRIVILEGES = {
     "files.uploads": {
         "public": "S",
         "customer": "SIU", "tenant": "SIU", "stylist": "SIU", "platform": "S",
+    },
+    # Offers are marketing copy: salon_public reads live, in-window rows of listed
+    # salons so the public salon page can show them (0022). Nobody deletes an offer.
+    "marketing.offers": {
+        "public": "S", "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "SIU",
+    },
+    "marketing.offer_services": {
+        "public": "S", "customer": "S", "tenant": "SID", "stylist": "S", "platform": "S",
     },
 }
 GROUPS = ("public", "auth", "tenant", "stylist", "customer", "ratelimit", "platform")

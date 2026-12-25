@@ -6,7 +6,17 @@ from datetime import datetime
 from sqlalchemy import DateTime, FetchedValue, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-SCHEMAS = ("app", "identity", "salon", "booking", "platform", "audit", "messaging", "files")
+SCHEMAS = (
+    "app",
+    "identity",
+    "salon",
+    "booking",
+    "platform",
+    "audit",
+    "messaging",
+    "files",
+    "marketing",
+)
 
 
 class Base(DeclarativeBase):
