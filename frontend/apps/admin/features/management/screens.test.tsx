@@ -33,7 +33,7 @@ describe('generic screens', () => {
     expect(row.getByText('Active')).toBeInTheDocument();
   });
 
-  it('reports: shows the summary cards, an export link and the all-zero note', () => {
+  it('reports: shows the summary cards and export link, and suppresses the chart when every row is zero (only the note)', () => {
     render0('reports', [{id: 'd1', values: {period: '2026-12-01', revenue: '0.00', bookings: 0, new_salons: 0}}], {
       exportHref: '/dashboard/reports/export',
       data: {rows: [], metrics: [{label: 'Revenue (30 days)', value: '0.00'}, {label: 'Bookings (30 days)', value: 0}, {label: 'New salons (30 days)', value: 0}]},
@@ -41,5 +41,13 @@ describe('generic screens', () => {
     expect(screen.getByText('Bookings (30 days)')).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Export CSV'})).toHaveAttribute('href', '/dashboard/reports/export');
     expect(screen.getByText('No bookings in the last 30 days.')).toBeInTheDocument();
+    // The contradictory pair is resolved: with all-zero rows the bar chart does not also render.
+    expect(screen.queryByText('Bookings per day')).not.toBeInTheDocument();
+  });
+
+  it('reports: shows the chart and no zero-note when some rows have bookings', () => {
+    render0('reports', [{id: 'd1', values: {period: '2026-12-01', revenue: '450.00', bookings: 2, new_salons: 1}}]);
+    expect(screen.getByText('Bookings per day')).toBeInTheDocument();
+    expect(screen.queryByText('No bookings in the last 30 days.')).not.toBeInTheDocument();
   });
 });

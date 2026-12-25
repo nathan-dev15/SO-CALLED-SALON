@@ -1,9 +1,11 @@
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {beforeAll, describe, expect, it, vi} from 'vitest';
+import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {Users} from './users';
+import {userFiles, userSessions} from './actions';
 
 vi.mock('next/navigation', () => ({usePathname: () => '/dashboard/users'}));
+vi.mock('./actions', () => ({userSessions: vi.fn(), userFiles: vi.fn()}));
 
 beforeAll(() => {
   const dialog = window.HTMLDialogElement.prototype as unknown as {showModal: () => void; close: () => void};
@@ -18,15 +20,20 @@ beforeAll(() => {
   };
 });
 
+const ADA = '3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0c3a';
+const ROB = '4a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0c3b';
 const user = (id: string, name: string, email: string, role: string) => ({id, values: {name, email, role, status: 'active', created_at: '2026-12-01T00:00:00Z'}});
-const rows = [user('u1', 'Ada Owner', 'ada@x.test', 'tenant_admin'), user('u2', 'Rob Customer', 'rob@x.test', 'customer')];
-const sessions = [
-  {id: 's1', values: {account_name: 'Ada', account_email: 'ada@x.test', role: 'tenant_admin', audience: 'web', started_at: '2026-12-10T00:00:00Z', expires_at: '2026-12-11T00:00:00Z', revoked: false}},
-  {id: 's2', values: {account_name: 'Rob', account_email: 'rob@x.test', role: 'customer', audience: 'web', started_at: '2026-12-10T00:00:00Z', expires_at: '2026-12-11T00:00:00Z', revoked: false}},
-];
-const files = [{id: 'f1', values: {owner_name: 'Ada', owner_email: 'ada@x.test', original_name: 'logo.png', size: 2048, status: 'ready', created_at: '2026-12-09T00:00:00Z', key: 'k1'}}];
+const rows = [user(ADA, 'Ada Owner', 'ada@x.test', 'tenant_admin'), user(ROB, 'Rob Customer', 'rob@x.test', 'customer')];
 
-const renderUsers = (role = '') => render(<Users rows={rows} sessions={sessions} files={files} search="" role={role} />);
+const adaSession = {id: 's1', values: {account_name: 'Ada', account_email: 'ada@x.test', role: 'tenant_admin', audience: 'web', started_at: '2026-12-10T00:00:00Z', expires_at: '2026-12-11T00:00:00Z', revoked: false}};
+const adaFile = {id: 'f1', values: {owner_name: 'Ada', owner_email: 'ada@x.test', original_name: 'logo.png', size: 2048, status: 'ready', created_at: '2026-12-09T00:00:00Z', key: 'k1'}};
+
+const renderUsers = (role = '') => render(<Users rows={rows} search="" role={role} />);
+
+beforeEach(() => {
+  vi.mocked(userSessions).mockImplementation(async (id) => (id === ADA ? {ok: true, rows: [adaSession]} : {ok: true, rows: []}));
+  vi.mocked(userFiles).mockImplementation(async (id) => (id === ADA ? {ok: true, rows: [adaFile]} : {ok: true, rows: []}));
+});
 
 describe('users screen', () => {
   it('offers a role filter chip row and lists each account with role and status badges', () => {
@@ -42,21 +49,40 @@ describe('users screen', () => {
     expect(screen.getByRole('link', {name: 'All'})).not.toHaveAttribute('aria-current');
   });
 
-  it('opens a detail drawer with read-only Sessions and Files tabs, sliced to that account', async () => {
+  it('reads one account\'s sessions and files per account id when the drawer opens', async () => {
     const {container} = renderUsers();
     await userEvent.click(within(screen.getByRole('row', {name: /Ada Owner/})).getByRole('button', {name: 'View'}));
+    expect(userSessions).toHaveBeenCalledWith(ADA);
+    expect(userFiles).toHaveBeenCalledWith(ADA);
     const sheet = within(screen.getByRole('dialog', {name: 'Ada Owner'}));
     await userEvent.click(sheet.getByRole('tab', {name: 'Sessions'}));
-    expect(sheet.getByRole('cell', {name: 'web'})).toBeInTheDocument();
-    // Only Ada's one session is shown, not Rob's.
+    expect(await sheet.findByRole('cell', {name: 'web'})).toBeInTheDocument();
+    // Only the account's own session is shown — this account's list is what the server returned.
     expect(sheet.getAllByRole('row').filter((r) => r.querySelector('td')).length).toBe(1);
     await userEvent.click(sheet.getByRole('tab', {name: 'Files'}));
-    expect(sheet.getByText('logo.png')).toBeInTheDocument();
+    expect(await sheet.findByText('logo.png')).toBeInTheDocument();
     expect(container.querySelector('[style]')).toBeNull();
   });
 
+  it('shows a named empty state for an account with no sessions', async () => {
+    renderUsers();
+    await userEvent.click(within(screen.getByRole('row', {name: /Rob Customer/})).getByRole('button', {name: 'View'}));
+    const sheet = within(screen.getByRole('dialog', {name: 'Rob Customer'}));
+    await userEvent.click(sheet.getByRole('tab', {name: 'Sessions'}));
+    expect(await sheet.findByText('No sessions for this account.')).toBeInTheDocument();
+  });
+
+  it('surfaces a read failure rather than an empty list', async () => {
+    vi.mocked(userSessions).mockResolvedValue({ok: false});
+    renderUsers();
+    await userEvent.click(within(screen.getByRole('row', {name: /Ada Owner/})).getByRole('button', {name: 'View'}));
+    const sheet = within(screen.getByRole('dialog', {name: 'Ada Owner'}));
+    await userEvent.click(sheet.getByRole('tab', {name: 'Sessions'}));
+    expect(await sheet.findByRole('alert')).toHaveTextContent(/Could not load/);
+  });
+
   it('says so when no account matches the view', () => {
-    render(<Users rows={[]} sessions={sessions} files={files} search="zzz" role="" />);
+    render(<Users rows={[]} search="zzz" role="" />);
     expect(screen.getByText('No accounts match this view.')).toBeInTheDocument();
   });
 });

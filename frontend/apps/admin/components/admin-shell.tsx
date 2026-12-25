@@ -60,9 +60,12 @@ export function AdminShell({
   // A nav link is current when the path is exactly its href (so `/dashboard` does not light up on every child).
   const isCurrent = (href: string) => pathname === href;
   // Full literal class strings so Tailwind's source scan generates every variant (no dynamic prefix building).
+  // When collapsed below `md`, the drawer is not only clipped to max-h-0 but made `invisible`, which takes its
+  // links out of the tab order so keyboard focus cannot land on off-screen links; `md:visible` keeps the
+  // always-open desktop sidebar focusable.
   const navClass = open
-    ? 'admin-collapse grid w-full gap-4 overflow-hidden max-md:max-h-[80vh] md:max-h-none'
-    : 'admin-collapse grid w-full gap-4 overflow-hidden max-md:max-h-0 md:max-h-none';
+    ? 'admin-collapse grid w-full gap-4 overflow-hidden max-md:max-h-[80vh] md:max-h-none max-md:visible md:visible'
+    : 'admin-collapse grid w-full gap-4 overflow-hidden max-md:max-h-0 md:max-h-none max-md:invisible md:visible';
 
   return (
     <div className="admin-shell md:grid md:grid-cols-[256px_1fr]">

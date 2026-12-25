@@ -1,4 +1,5 @@
 import {render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 import {AdminShell, type NavGroup} from './admin-shell';
 
@@ -30,5 +31,19 @@ describe('AdminShell', () => {
     const nav = within(screen.getByRole('navigation', {name: /Administration/}));
     expect(nav.getAllByRole('link').length).toBe(3);
     expect(container.querySelector('[style]')).toBeNull();
+  });
+
+  it('takes the collapsed mobile drawer out of the tab order below md, and restores it when opened', async () => {
+    renderShell();
+    const nav = screen.getByRole('navigation', {name: /Administration/});
+    const toggle = screen.getByRole('button', {name: /Menu/});
+    // Collapsed: invisible below md (visibility:hidden removes links from the tab order), visible on desktop.
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(nav.className).toContain('max-md:invisible');
+    expect(nav.className).toContain('md:visible');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(nav.className).not.toContain('max-md:invisible');
+    expect(nav.className).toContain('max-md:visible');
   });
 });
