@@ -31,6 +31,10 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/customer/register"),  # always 202; never reveals account existence
     ("POST", "/api/v1/auth/email/verify"),  # 204 on success, 422 on bad/expired token
     ("POST", "/api/v1/auth/email/resend"),  # always 202; never reveals account existence
+    # Finished uploads are anonymously readable in S3 by a Product Owner decision of
+    # 2026-12-25 (docs/uploads/PUBLIC_FILES.md), so this route gives away nothing the
+    # URL does not. It resolves one ready file by id and never lists.
+    ("GET", "/api/v1/public/uploads/{upload_id}"),
 }
 
 

@@ -58,6 +58,11 @@ class FakeUploadService:
             raise self.raise_
         return self.url
 
+    def public_url(self, upload_id) -> str:
+        if self.raise_:
+            raise self.raise_
+        return self.url
+
 
 def _app(fake: FakeUploadService, principal: Principal | None) -> FastAPI:
     app = create_app(Settings(environment=Environment.TEST))
@@ -115,6 +120,7 @@ def test_list_returns_the_callers_files():
                 UploadSummary(
                     id="1", original_name="a.png", content_type="image/png", size=10,
                     created_at="2026-12-25T00:00:00+00:00",
+                    public_url="https://bucket.test/SCPRO/u/images/1.png",
                 )
             ]
         )
@@ -126,6 +132,7 @@ def test_list_returns_the_callers_files():
             {
                 "id": "1", "original_name": "a.png", "content_type": "image/png",
                 "size": 10, "created_at": "2026-12-25T00:00:00+00:00",
+                "public_url": "https://bucket.test/SCPRO/u/images/1.png",
             }
         ]
     }
@@ -166,6 +173,10 @@ class _FakeStorage:
 
     def presign_download(self, *, key, filename, as_attachment=True) -> str:
         return f"get:{key}:{'att' if as_attachment else 'inline'}"
+
+    def public_url(self, key) -> str:
+        assert key.startswith("SCPRO/"), "a temporary object must never get a public URL"
+        return f"https://bucket.test/{key}"
 
     def read_bytes(self, key, *, limit):
         return self.data
@@ -281,3 +292,34 @@ def test_download_url_is_404_when_not_ready():
         with pytest.raises(AppError) as exc:
             _service(storage).download_url(_principal(), uuid.uuid4(), as_attachment=True)
     assert exc.value.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Public URLs. Finished files are anonymously readable by Product Owner decision
+# (docs/uploads/PUBLIC_FILES.md); these tests pin what that does and does not open up.
+# ---------------------------------------------------------------------------
+
+
+def test_the_public_url_route_needs_no_session():
+    fake = FakeUploadService(url="https://bucket.test/SCPRO/u/images/x.png")
+    client = _client(fake, None)  # nobody signed in
+    response = client.get(f"/api/v1/public/uploads/{uuid.uuid4()}")
+    assert response.status_code == 200
+    assert response.json() == {"url": "https://bucket.test/SCPRO/u/images/x.png"}
+
+
+def test_the_public_url_route_is_404_for_a_file_that_is_not_ready():
+    fake = FakeUploadService(raise_=AppError(404))
+    response = _client(fake, None).get(f"/api/v1/public/uploads/{uuid.uuid4()}")
+    assert response.status_code == 404
+
+
+def test_there_is_no_public_listing_route():
+    """Anyone may read a file whose URL they hold; nobody may enumerate files."""
+    response = _client(FakeUploadService(), None).get("/api/v1/public/uploads")
+    assert response.status_code == 404
+
+
+def test_the_signed_in_list_is_still_refused_without_a_session():
+    """Public read of objects must not have loosened the API's own access rules."""
+    assert _client(FakeUploadService(), None).get("/api/v1/uploads").status_code == 401

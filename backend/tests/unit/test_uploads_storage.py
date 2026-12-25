@@ -116,3 +116,38 @@ def test_read_bytes_refuses_an_object_over_the_limit():
 def test_from_settings_returns_none_without_a_bucket():
     settings = Settings(environment=Environment.TEST)
     assert Storage.from_settings(settings) is None
+
+
+# ---------------------------------------------------------------------------
+# Permanent public URLs (docs/uploads/PUBLIC_FILES.md)
+# ---------------------------------------------------------------------------
+
+
+def test_public_url_is_the_plain_aws_url_with_no_signature():
+    storage = Storage("scpro-s3-dev", MagicMock(), region="ap-south-1")
+    url = storage.public_url("SCPRO/user-1/images/file-1.png")
+    assert url == "https://scpro-s3-dev.s3.ap-south-1.amazonaws.com/SCPRO/user-1/images/file-1.png"
+    # No credentials, expiry or signature: the link never goes stale, and never expires.
+    assert "X-Amz-" not in url and "?" not in url
+
+
+def test_public_url_refuses_a_temporary_key():
+    """tmp/ holds bytes nobody has checked yet; it is not public and must never leak."""
+    storage = Storage("scpro-s3-dev", MagicMock(), region="ap-south-1")
+    with pytest.raises(ValueError):
+        storage.public_url("tmp/user-1/abcdef")
+
+
+def test_public_url_uses_the_endpoint_when_one_is_configured():
+    """A local S3 stand-in is not AWS-shaped, so the configured endpoint wins."""
+    settings = Settings(
+        environment=Environment.TEST,
+        uploads_bucket="scpro-s3-dev",
+        uploads_region="ap-south-1",
+        uploads_endpoint_url="http://127.0.0.1:4566",
+    )
+    storage = Storage.from_settings(settings)
+    assert storage is not None
+    assert storage.public_url("SCPRO/u/images/f.png") == (
+        "http://127.0.0.1:4566/scpro-s3-dev/SCPRO/u/images/f.png"
+    )

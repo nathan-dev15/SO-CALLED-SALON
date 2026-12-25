@@ -32,13 +32,14 @@ _DB_ROLE = {
 _LIST_LIMIT = 100
 
 
-def _summary(row: UploadRow) -> UploadSummary:
+def _summary(row: UploadRow, storage: Storage) -> UploadSummary:
     return UploadSummary(
         id=str(row.id),
         original_name=row.original_name,
         content_type=row.content_type,
         size=row.size,
         created_at=row.created_at.isoformat(),
+        public_url=storage.public_url(row.s3_key),
     )
 
 
@@ -125,12 +126,30 @@ class UploadService:
                 size=len(data),
                 status=UploadStatus.READY,
                 created_at=pending.created_at,
-            )
+            ),
+            self._storage,
         )
 
     def list_uploads(self, principal: Principal) -> UploadList:
         rows = self._run(principal, lambda s: repo.list_ready(s, limit=_LIST_LIMIT))
-        return UploadList(items=[_summary(row) for row in rows])
+        return UploadList(items=[_summary(row, self._storage) for row in rows])
+
+    def public_url(self, upload_id) -> str:
+        """The permanent URL of any ready file, for a caller with no session.
+
+        The object is anonymously readable in S3 (docs/uploads/PUBLIC_FILES.md), so
+        this endpoint hands out no access that the URL itself does not already give.
+        It reads as the public role, whose policy (migration 0021) sees ready rows
+        and nothing else, so a pending or rejected id is a 404 and a temporary key
+        can never be turned into a URL.
+        """
+        ready = self._database.run(
+            lambda s: repo.find(s, upload_id=upload_id, status=UploadStatus.READY),
+            DbRole.PUBLIC,
+        )
+        if ready is None:
+            raise AppError(404)
+        return self._storage.public_url(ready.s3_key)
 
     def download_url(self, principal: Principal, upload_id, *, as_attachment: bool) -> str:
         """A short-lived URL for one of the caller's own ready files, else 404."""

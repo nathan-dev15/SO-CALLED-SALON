@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app.api.access import allow
+from app.api.access import allow, public
 from app.api.services import get_uploads
 from app.core.permissions import Role
 from app.modules.identity.principal import Principal
@@ -74,3 +74,18 @@ def download(
     return DownloadResponse(
         url=uploads.download_url(principal, upload_id, as_attachment=True)
     )
+
+
+@router.get("/public/uploads/{upload_id}", dependencies=[Depends(public)])
+def public_url(
+    upload_id: UUID,
+    uploads: UploadService = Depends(get_uploads),
+) -> DownloadResponse:
+    """The permanent URL of a ready file, with no session.
+
+    Finished files are anonymously readable in S3 by a Product Owner decision
+    (docs/uploads/PUBLIC_FILES.md), so this route reveals nothing the URL does
+    not already give away. It answers only for ready files, never lists, and
+    cannot reach a temporary object.
+    """
+    return DownloadResponse(url=uploads.public_url(upload_id))

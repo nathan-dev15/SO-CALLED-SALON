@@ -283,10 +283,15 @@ A signed-in customer or salon partner uploads an image (JPEG/PNG) or PDF, ≤5 M
 | `GET /api/v1/uploads` | none | `{items: UploadSummary[]}` (the caller's ready files) |
 | `GET /api/v1/uploads/{id}` | none | `{url}` (1-hour presigned GET, inline) |
 | `GET /api/v1/uploads/{id}/download` | none | `{url}` (1-hour presigned GET, attachment) |
+| `GET /api/v1/public/uploads/{id}` (no auth) | none | `{url}` — the file's permanent public URL; 404 unless ready |
 
 ```ts
-type UploadSummary = { id: string; original_name: string; content_type: string; size: number; created_at: DateTime };
+type UploadSummary = { id: string; original_name: string; content_type: string; size: number; created_at: DateTime; public_url: string };
 ```
+
+Finished files are anonymously readable in S3, so `public_url` never expires and
+needs no session. Listing stays owner-only: no route enumerates another account's
+files. See `docs/uploads/PUBLIC_FILES.md`.
 
 ## Keeping this file true
 

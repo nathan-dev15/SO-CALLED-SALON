@@ -26,6 +26,9 @@ class UploadSummary(BaseModel):
     content_type: str
     size: int
     created_at: str
+    # The permanent, unsigned URL. Readable by anyone who has it: see
+    # docs/uploads/PUBLIC_FILES.md.
+    public_url: str
 
 
 class UploadList(BaseModel):

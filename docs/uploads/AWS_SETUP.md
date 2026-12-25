@@ -17,18 +17,56 @@ templates below stay generic on purpose.
 
 ---
 
-## 1. The bucket (private)
+## 1. The bucket
 
-Create one S3 bucket per environment (`scpro-s3-dev` for dev), with **Block Public Access
-ON** (all four settings). No bucket policy grants public read. Every download
-goes through a short-lived presigned URL the API issues; the objects are never
-world-readable.
+Create one S3 bucket per environment (`scpro-s3-dev` for dev).
 
 Key layout the app uses:
 
 ```
-tmp/{user_id}/{uuid}                 # temporary, before the content check
-SCPRO/{user_id}/images/{uuid}.{ext}  # final, checked bytes (ext: jpg|png|pdf)
+tmp/{user_id}/{uuid}                 # temporary, before the content check — PRIVATE
+SCPRO/{user_id}/images/{uuid}.{ext}  # final, checked bytes — PUBLICLY READABLE
+```
+
+> **Finished files are world-readable.** This is a Product Owner decision of
+> 2026-12-25; read `PUBLIC_FILES.md` in this folder for what it means and how to
+> undo it. `tmp/` stays private either way.
+
+**Block Public Access** — leave the two ACL settings on, turn the two policy
+settings off so the policy below can take effect:
+
+| Setting | Value |
+|---|---|
+| BlockPublicAcls | **ON** — access comes from one reviewed policy, never per-object ACLs |
+| IgnorePublicAcls | **ON** |
+| BlockPublicPolicy | **OFF** |
+| RestrictPublicBuckets | **OFF** |
+
+**Bucket policy** — anonymous read of finished files only. It grants nothing on
+`tmp/*`, so unchecked bytes are never exposed:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PublicReadFinishedUploads",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::YOUR_BUCKET/SCPRO/*"
+    }
+  ]
+}
+```
+
+**Keep crawlers out.** Public objects can be indexed if a URL ever leaks into a
+page or a `Referer` header. Upload a `robots.txt` to the bucket root with
+`Content-Type: text/plain`, so the bucket's own hostname disallows everything:
+
+```
+User-agent: *
+Disallow: /
 ```
 
 ## 2. Lifecycle rule — expire abandoned temporary objects
