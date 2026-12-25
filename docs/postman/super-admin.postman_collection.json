@@ -1,0 +1,796 @@
+{
+  "info": {
+    "name": "SO-CALLED SALON \u2014 Super Admin API",
+    "description": "Every Super Admin (platform admin) endpoint that exists in the backend as of 2026-12-25, read from the route code.\n\n## Setup\n1. Start the local API (http://127.0.0.1:8000).\n2. Open the collection variables tab and check: baseUrl, adminKey (the admin BFF key), email, password, otp.\n3. Run **Auth & session \u2192 Login** first. It stores {{access_token}}; every other request sends it as a Bearer token automatically.\n4. Run **List tenants** and **List plans** once to populate {{tenant_id}} and {{plan_id}} for the write requests.\n\n## Every request needs two things\n- Header `X-BFF-Key: {{adminKey}}` (set on each request).\n- Header `Authorization: Bearer {{access_token}}` (collection-level, auto).\n\nWrite envelopes: POST bodies are `{values:{...}}`, PATCH bodies are `{id, values:{...}}`. Unknown fields are rejected; strings are trimmed; null is not a value.\n\nErrors all share `{error:{code, message, request_id}}`. 429 carries a Retry-After header.\n\n## Gotcha: one sign-in per 30 seconds\nEven with the dev MFA bypass on, the TOTP replay guard allows only ONE super-admin login per 30-second window. Re-running Login twice quickly returns 401 ('Authentication failed') \u2014 that is the guard, not a bad password. Wait for the next 30s window, or just keep using the {{access_token}} you already have (valid 3600s).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Auth & session",
+      "item": [
+        {
+          "name": "Login (Super Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Signs in and stores access_token as a collection variable for every other request. role must be SUPER_ADMIN. otp is the 6-digit authenticator code; on the local dev stack the code check is bypassed so any 6 digits (e.g. 000000) pass, but the password is still enforced. password is never trimmed \u2014 no leading/trailing spaces.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"SUPER_ADMIN\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "if (b.access_token) {",
+                  "  pm.collectionVariables.set('access_token', b.access_token);",
+                  "  console.log('access_token stored (' + b.access_token.length + ' chars)');",
+                  "}",
+                  "pm.test('200 and a token', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(b.access_token, 'access_token').to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session (who am I)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "session"
+              ]
+            },
+            "description": "Returns the signed-in principal, permissions and mfa_verified."
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Revokes the current bearer token. 204 even if the token was already invalid. Sends the token via the Authorization header; set it manually if testing.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Dashboard KPIs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "dashboard"
+              ]
+            },
+            "description": "salons_pending, salons_active, salons_suspended, total_customers, bookings_last_30_days."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Tenants / salons",
+      "item": [
+        {
+          "name": "List tenants",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/tenants?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "tenants"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Paged list of salons. Captures the first row's id into {{tenant_id}} for the requests below. Query: limit (1-100), cursor (opaque, from a previous next_cursor)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "if (b.rows && b.rows.length) {",
+                  "  pm.collectionVariables.set('tenant_id', b.rows[0].id);",
+                  "  console.log('tenant_id = ' + b.rows[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create tenant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "tenants"
+              ]
+            },
+            "description": "Creates a salon and invites the owner. area is optional. Returns {id}. 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"values\": {\n    \"name\": \"Test Salon\",\n    \"owner_name\": \"Test Owner\",\n    \"owner_email\": \"owner.test@example.test\",\n    \"city\": \"Chennai\",\n    \"area\": \"T. Nagar\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update tenant",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/tenants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "tenants"
+              ]
+            },
+            "description": "Edits tenant fields. Send only the fields you want changed inside values. Allowed in values: name, city, area, status ('approved'|'pending'), owner_email (until the owner accepts the invitation).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{tenant_id}}\",\n  \"values\": {\n    \"name\": \"Renamed Salon\",\n    \"city\": \"Chennai\",\n    \"area\": \"Adyar\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change tenant status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "tenants",
+                "{{tenant_id}}",
+                "status"
+              ]
+            },
+            "description": "Approve / suspend / reject a salon. status is one of: active, suspended, rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspended\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Resend owner invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/invite",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "tenants",
+                "{{tenant_id}}",
+                "invite"
+              ]
+            },
+            "description": "Re-sends the owner invitation email. No body. 202."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Users / audit / reports / settings",
+      "item": [
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Paged list of platform users."
+          },
+          "response": []
+        },
+        {
+          "name": "Audit log",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/audit?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Paged audit events."
+          },
+          "response": []
+        },
+        {
+          "name": "Reports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "reports"
+              ]
+            },
+            "description": "Platform reporting data. Rate-limited per admin."
+          },
+          "response": []
+        },
+        {
+          "name": "Read settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "settings"
+              ]
+            },
+            "description": "The single 'platform' settings row."
+          },
+          "response": []
+        },
+        {
+          "name": "Update settings",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "settings"
+              ]
+            },
+            "description": "id is the literal string 'platform' (not a UUID). values: booking_hold_minutes (1-60), max_sessions (1-20). Send only what changes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"platform\",\n  \"values\": {\n    \"booking_hold_minutes\": 2,\n    \"max_sessions\": 5\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Billing \u2014 plans & subscriptions",
+      "item": [
+        {
+          "name": "List plans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "plans"
+              ]
+            },
+            "description": "All subscription plans. Captures the first plan's id into {{plan_id}}."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "if (b.rows && b.rows.length) {",
+                  "  pm.collectionVariables.set('plan_id', b.rows[0].id);",
+                  "  console.log('plan_id = ' + b.rows[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "plans"
+              ]
+            },
+            "description": "price fits numeric(10,2), >= 0, no NaN/inf. billing_interval: 'monthly'|'yearly' (default monthly). 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"values\": {\n    \"name\": \"Starter\",\n    \"price\": \"499.00\",\n    \"billing_interval\": \"monthly\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update plan",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "plans"
+              ]
+            },
+            "description": "Send only the fields to change inside values.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{plan_id}}\",\n  \"values\": {\n    \"name\": \"Starter\",\n    \"price\": \"599.00\",\n    \"billing_interval\": \"yearly\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List subscriptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/subscriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "subscriptions"
+              ]
+            },
+            "description": "All tenant subscriptions."
+          },
+          "response": []
+        },
+        {
+          "name": "Assign subscription",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-BFF-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/subscriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "subscriptions"
+              ]
+            },
+            "description": "Puts a tenant on a plan. Both are UUIDs \u2014 run 'List tenants' and 'List plans' first so {{tenant_id}} and {{plan_id}} are set.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"values\": {\n    \"tenant_id\": \"{{tenant_id}}\",\n    \"plan_id\": \"{{plan_id}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "adminKey",
+      "value": "dev-bff-key-admin-0123456789abcd"
+    },
+    {
+      "key": "email",
+      "value": "superadmin@socalled.test"
+    },
+    {
+      "key": "password",
+      "value": "SalonAdmin2026"
+    },
+    {
+      "key": "otp",
+      "value": "000000"
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "tenant_id",
+      "value": "42805abd-b5bb-4461-ac7e-81cbd638ee97"
+    },
+    {
+      "key": "plan_id",
+      "value": ""
+    }
+  ]
+}
