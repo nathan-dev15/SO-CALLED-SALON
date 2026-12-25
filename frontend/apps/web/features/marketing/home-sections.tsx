@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {formatPrice} from '../../lib/format';
 import {formatLocation, type Salon} from '../marketplace/model';
+import {Snow} from './snow';
 
 /**
  * The sections of the home page. Styling uses Tailwind classes and the few `home-*` rules in app/globals.css:
@@ -95,8 +96,9 @@ export function PortalScene() {
 
 export function HomeHero({booking, search}: {booking: boolean; search: ReactNode}) {
   return (
-    <section className={`${wrap} flex flex-wrap items-center gap-12 pb-16 pt-6`}>
-      <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
+    <section className={`${wrap} relative flex flex-wrap items-center gap-12 pb-16 pt-6`}>
+      <Snow />
+      <div className="relative z-10 flex min-w-0 flex-[1_1_440px] flex-col gap-6">
         <p className={`${eyebrow} text-[#63752b]`}>BEAUTY. STYLE. SIMPLIFIED.</p>
         <h1 className="text-[clamp(40px,6vw,68px)] font-bold leading-[1.02] tracking-tight">
           Find your salon.
@@ -109,7 +111,7 @@ export function HomeHero({booking, search}: {booking: boolean; search: ReactNode
         <a href="#owners" className="tap w-fit font-semibold">I run a salon →</a>
       </div>
       {booking && (
-        <div className="flex min-w-0 flex-[1_1_420px] justify-center">
+        <div className="relative z-10 flex min-w-0 flex-[1_1_420px] justify-center">
           <BookingScene />
         </div>
       )}
