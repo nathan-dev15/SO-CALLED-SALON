@@ -357,11 +357,15 @@ def list_appointments(
     )
 
 
-def list_files(actor: Actor, page: Page) -> ModuleData:
+def list_files(actor: Actor, page: Page, user_id: UUID | None = None) -> ModuleData:
     """Read only. A take-down must delete the S3 object as well as the row: a finished object
-    is anonymously readable (docs/uploads/PUBLIC_FILES.md), so dropping the row hides nothing."""
+    is anonymously readable (docs/uploads/PUBLIC_FILES.md), so dropping the row hides nothing.
+
+    `user_id` narrows the list to one account's files, filtered in the query so paging holds."""
     with actor.db.transaction() as session:
-        found = repository.uploads(session, limit=page.limit + 1, offset=page.offset)
+        found = repository.uploads(
+            session, limit=page.limit + 1, offset=page.offset, user_id=user_id
+        )
     return ModuleData(
         rows=[
             Row(
@@ -382,10 +386,14 @@ def list_files(actor: Actor, page: Page) -> ModuleData:
     )
 
 
-def list_sessions(actor: Actor, page: Page) -> ModuleData:
-    """No token hash leaves the database: `repository.login_sessions` never selects it."""
+def list_sessions(actor: Actor, page: Page, user_id: UUID | None = None) -> ModuleData:
+    """No token hash leaves the database: `repository.login_sessions` never selects it.
+
+    `user_id` narrows the list to one account's sessions, filtered in the query so paging holds."""
     with actor.db.transaction() as session:
-        found = repository.login_sessions(session, limit=page.limit + 1, offset=page.offset)
+        found = repository.login_sessions(
+            session, limit=page.limit + 1, offset=page.offset, user_id=user_id
+        )
     return ModuleData(
         rows=[
             Row(

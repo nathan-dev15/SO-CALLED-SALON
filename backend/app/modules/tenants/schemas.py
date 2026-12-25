@@ -1,8 +1,19 @@
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel
 
 from app.core.schemas import Email, Input, Name, Text
+
+
+class TenantStatus(StrEnum):
+    """The five states `tenants.service._state` derives, each a value for the `status` filter."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    SUSPENDED = "suspended"
+    REJECTED = "rejected"
+    CLOSED = "closed"
 
 
 class NewTenant(Input):

@@ -1,0 +1,99 @@
+"""The admin salon list `?status` filter (S09 review fix).
+
+The list capped at 50 rows and the browser filtered by status, so salons past the first page
+were hidden. The filter now runs in SQL, keyed on the same columns `service._state` derives
+each salon's shown status from, so paging covers the whole of one status. No database here:
+the repository is replaced, and the clause builder is checked by the SQL it compiles to.
+"""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.access import current_principal
+from app.api.scope import caller_database
+from app.core.permissions import Role
+from app.modules.tenants import repository
+from tests.unit.fakes import actor
+
+ADMIN = "/api/v1/admin"
+
+
+@pytest.fixture
+def signed_in(app):
+    def sign_in(role=Role.SUPER_ADMIN):
+        who = actor(role)
+        app.dependency_overrides[current_principal] = lambda: who.principal
+        app.dependency_overrides[caller_database] = lambda: who.db
+        return TestClient(app)
+
+    return sign_in
+
+
+# -- access -----------------------------------------------------------------------------------
+
+
+def test_the_list_needs_a_session(app):
+    assert TestClient(app).get(f"{ADMIN}/tenants").status_code == 401
+
+
+@pytest.mark.parametrize("role", [Role.TENANT_ADMIN, Role.STYLIST])
+def test_the_list_refuses_other_roles(signed_in, role):
+    assert signed_in(role).get(f"{ADMIN}/tenants?status=pending").status_code == 403
+
+
+# -- the filter reaches the query, paging intact ---------------------------------------------
+
+
+def test_the_status_filter_reaches_the_query(signed_in, monkeypatch):
+    asked: list = []
+
+    def fetch(session, *, limit, offset, search=None, status=None):
+        asked.append((limit, offset, search, status))
+        return []
+
+    monkeypatch.setattr(repository, "tenants", fetch)
+    assert signed_in().get(f"{ADMIN}/tenants?status=suspended&limit=2").status_code == 200
+    # limit+1 is asked for, so paging still offers a cursor past the first page of the filter.
+    assert asked == [(3, 0, None, "suspended")]
+
+
+def test_no_status_leaves_the_list_whole(signed_in, monkeypatch):
+    asked: list = []
+    monkeypatch.setattr(
+        repository, "tenants", lambda s, **f: asked.append(f.get("status")) or []
+    )
+    signed_in().get(f"{ADMIN}/tenants")
+    assert asked == [None]
+
+
+@pytest.mark.parametrize("status", ["active", "", "APPROVED", "unknown", "trial"])
+def test_an_unknown_status_is_422(signed_in, monkeypatch, status):
+    monkeypatch.setattr(repository, "tenants", lambda s, **f: [])
+    assert signed_in().get(f"{ADMIN}/tenants?status={status}").status_code == 422
+
+
+# -- the clause matches the status each row is shown under -----------------------------------
+
+
+def _sql(status: str) -> str:
+    clause = repository._status_clause(status)
+    return str(clause.compile(compile_kwargs={"literal_binds": True})).lower()
+
+
+def test_each_status_clause_follows_the_derived_state_precedence():
+    assert "closed_at is not null" in _sql("closed")
+
+    rejected = _sql("rejected")
+    assert "closed_at is null" in rejected and "rejected_at is not null" in rejected
+
+    suspended = _sql("suspended")
+    assert "subscription_status = 'suspended'" in suspended
+    assert "closed_at is null" in suspended and "rejected_at is null" in suspended
+
+    approved = _sql("approved")
+    assert "subscription_status != 'suspended'" in approved
+    assert "approved_at is not null" in approved
+
+    pending = _sql("pending")
+    assert "approved_at is null" in pending
+    assert "subscription_status != 'suspended'" in pending

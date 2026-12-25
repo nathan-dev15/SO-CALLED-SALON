@@ -351,41 +351,53 @@ def appointments(
     ).all()
 
 
-def uploads(session: Session, *, limit: int, offset: int) -> Sequence[Row]:
-    """Every account's files, newest first. The object key is shown; the bytes are not."""
+def uploads(
+    session: Session, *, limit: int, offset: int, user_id: UUID | None = None
+) -> Sequence[Row]:
+    """Every account's files, newest first. The object key is shown; the bytes are not.
+
+    `user_id` narrows the list to one account's files; the filter is applied in SQL so
+    paging still covers the whole of that account, not just the first page.
+    """
+    query = select(
+        Upload.id,
+        Upload.original_name,
+        Upload.size,
+        Upload.status,
+        Upload.created_at,
+        Upload.s3_key,
+        User.name.label("owner_name"),
+        User.email.label("owner_email"),
+    ).outerjoin(User, User.id == Upload.user_id)
+    if user_id is not None:
+        query = query.where(Upload.user_id == user_id)
     return session.execute(
-        select(
-            Upload.id,
-            Upload.original_name,
-            Upload.size,
-            Upload.status,
-            Upload.created_at,
-            Upload.s3_key,
-            User.name.label("owner_name"),
-            User.email.label("owner_email"),
-        )
-        .outerjoin(User, User.id == Upload.user_id)
-        .order_by(Upload.created_at.desc(), Upload.id)
-        .limit(limit)
-        .offset(offset)
+        query.order_by(Upload.created_at.desc(), Upload.id).limit(limit).offset(offset)
     ).all()
 
 
-def login_sessions(session: Session, *, limit: int, offset: int) -> Sequence[Row]:
-    """Live sign-ins, newest first. `token_hash` is never selected."""
+def login_sessions(
+    session: Session, *, limit: int, offset: int, user_id: UUID | None = None
+) -> Sequence[Row]:
+    """Live sign-ins, newest first. `token_hash` is never selected.
+
+    `user_id` narrows the list to one account's sessions, filtered in SQL so paging still
+    reaches every one of that account's sessions.
+    """
+    query = select(
+        LoginSession.id,
+        LoginSession.role,
+        LoginSession.audience,
+        LoginSession.created_at,
+        LoginSession.expires_at,
+        LoginSession.revoked_at,
+        User.name.label("account_name"),
+        User.email.label("account_email"),
+    ).outerjoin(User, User.id == LoginSession.user_id)
+    if user_id is not None:
+        query = query.where(LoginSession.user_id == user_id)
     return session.execute(
-        select(
-            LoginSession.id,
-            LoginSession.role,
-            LoginSession.audience,
-            LoginSession.created_at,
-            LoginSession.expires_at,
-            LoginSession.revoked_at,
-            User.name.label("account_name"),
-            User.email.label("account_email"),
-        )
-        .outerjoin(User, User.id == LoginSession.user_id)
-        .order_by(LoginSession.created_at.desc(), LoginSession.id)
+        query.order_by(LoginSession.created_at.desc(), LoginSession.id)
         .limit(limit)
         .offset(offset)
     ).all()

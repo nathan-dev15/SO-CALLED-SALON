@@ -172,12 +172,22 @@ def appointments(
 
 
 @router.get("/files", dependencies=_admin("users.read"), response_model_exclude_none=True)
-def files(actor: Actor = Depends(get_actor), paging: Page = Depends(page)) -> ModuleData:
-    """Read only. Taking a file down also means deleting the S3 object; no route does that yet."""
-    return service.list_files(actor, paging)
+def files(
+    actor: Actor = Depends(get_actor),
+    paging: Page = Depends(page),
+    user_id: UUID | None = Query(None, alias="user_id"),
+) -> ModuleData:
+    """Read only. Taking a file down also means deleting the S3 object; no route does that yet.
+
+    `user_id` filters to one account's files; the list stays whole without it."""
+    return service.list_files(actor, paging, user_id)
 
 
 @router.get("/sessions", dependencies=_admin("users.read"), response_model_exclude_none=True)
-def sessions(actor: Actor = Depends(get_actor), paging: Page = Depends(page)) -> ModuleData:
-    """Never returns a token hash."""
-    return service.list_sessions(actor, paging)
+def sessions(
+    actor: Actor = Depends(get_actor),
+    paging: Page = Depends(page),
+    user_id: UUID | None = Query(None, alias="user_id"),
+) -> ModuleData:
+    """Never returns a token hash. `user_id` filters to one account's sessions."""
+    return service.list_sessions(actor, paging, user_id)
