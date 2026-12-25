@@ -1,0 +1,25 @@
+import {z} from 'zod';
+
+/** Upload ids are kept to a URL-safe charset so they can be put in a path suffix without escaping. */
+export const uploadId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+
+/** The presigned POST the browser submits the file to (returned by the presign action). */
+export const presignResponse = z.object({
+  upload_id: uploadId,
+  url: z.string().url(),
+  fields: z.record(z.string(), z.string()),
+  key: z.string(),
+});
+
+export const uploadSummary = z.object({
+  id: uploadId,
+  original_name: z.string(),
+  content_type: z.string(),
+  size: z.number().int().nonnegative(),
+  created_at: z.string(),
+});
+
+export type PresignResponse = z.infer<typeof presignResponse>;
+export type UploadSummary = z.infer<typeof uploadSummary>;
+
+export type Result<T> = {ok: true; data: T} | {ok: false; error: string};

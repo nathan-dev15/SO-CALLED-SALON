@@ -88,3 +88,44 @@ describe('admin plans screen', () => {
     expect(screen.getByText('No plans yet.')).toBeInTheDocument();
   });
 });
+
+describe('admin tenants screen (review cleanup)', () => {
+  const salon = (id: string, status: string) => ({id, values: {name: `Salon ${id}`, city: 'City', area: 'Area', owner_email: `${id}@x.test`, status, owner_status: 'active'}});
+  async function openTenants(query: Record<string, string>, rows: object[], next_cursor: string | null) {
+    const fetchMock = stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.tenants.read']}},
+      SUPER_ADMIN_TENANTS_PATH: {body: {rows, next_cursor}},
+    });
+    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'tenants', query}));
+    const call = fetchMock.mock.calls.find(([input]) => new URL(input as string | URL).pathname === '/SUPER_ADMIN_TENANTS_PATH');
+    return new URL(call![0] as string | URL);
+  }
+
+  it('sends the status to the backend as a query param (not a client slice) and keeps Next page on the filtered view', async () => {
+    const url = await openTenants({status: 'pending'}, [salon('s1', 'pending')], 'CUR');
+    expect(url.searchParams.get('status')).toBe('pending');
+    expect(url.searchParams.get('limit')).toBe('50');
+    const next = screen.getByRole('link', {name: 'Next page'});
+    expect(next.getAttribute('href')).toContain('status=pending');
+    expect(next.getAttribute('href')).toContain('cursor=CUR');
+  });
+
+  it('sends no status param on the all view', async () => {
+    const url = await openTenants({}, [salon('s1', 'pending')], null);
+    expect(url.searchParams.get('status')).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Next page'})).not.toBeInTheDocument();
+  });
+});
+
+describe('admin users screen (review cleanup)', () => {
+  it('offers a Next page link that carries the search when the backend returns a cursor', async () => {
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.users.read']}},
+      SUPER_ADMIN_USERS_PATH: {body: {rows: [{id: 'u1', values: {name: 'U1', email: 'u1@x.test', role: 'customer', status: 'active', created_at: '2026-12-01T00:00:00Z'}}], next_cursor: 'NEXT'}},
+    });
+    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'users', query: {search: 'rob'}}));
+    const next = screen.getByRole('link', {name: 'Next page'});
+    expect(next.getAttribute('href')).toContain('cursor=NEXT');
+    expect(next.getAttribute('href')).toContain('search=rob');
+  });
+});

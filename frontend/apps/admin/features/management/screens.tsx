@@ -202,7 +202,7 @@ export function Screen({role, slug, data, canWrite, basePath, query, fields, exp
           {data.metrics.map((m) => <Metric key={m.label} label={m.label} value={m.label.startsWith('Revenue') ? money(num(String(m.value))) : m.value} />)}
         </div>
       )}
-      {slug === 'reports' && rows.length > 0 && (
+      {slug === 'reports' && rows.length > 0 && !showReportsZero && (
         <section aria-labelledby="reports-chart" className="ui-card">
           <h2 id="reports-chart" className="ui-display text-lg font-bold">Bookings per day</h2>
           <div className="mt-3"><BarChart data={rows.map((r) => ({label: istDate(str(r, 'period')), value: num(str(r, 'bookings'))}))} label="Bookings per day over the reported range" /></div>

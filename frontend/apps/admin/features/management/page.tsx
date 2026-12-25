@@ -10,6 +10,8 @@ import {Salons} from '../salons/salons';
 import {Dashboard} from '../dashboard/dashboard';
 import {Categories} from '../categories/categories';
 import {SettingsForm, SettingsMissing} from '../settings/settings-form';
+import {HomeSettings} from '../settings/home-settings';
+import {saveHomeSettings} from '../settings/home-actions';
 import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 import {Users} from '../users/users';
 
@@ -86,14 +88,17 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
   if (slug === 'dashboard') return <Dashboard overview={await readOverview(role)} />;
 
   if (slug === 'tenants') {
-    const data = await readModule(role, slug, page(search ? {search} : {}));
-    if (!data) return unavailable;
     const status = typeof query.status === 'string' && KNOWN_STATUS.has(query.status) ? query.status : 'all';
-    const rows = status === 'all' ? data.rows : data.rows.filter((row) => row.values.status === status);
+    // The status filter is a backend `?status=` query param, not a client slice of one 50-row page: otherwise a
+    // filtered view only ever sees whichever of those 50 happen to match, and the "Needs attention" link cannot
+    // reach pending salons past the first page.
+    const filterQuery: Record<string, string> = {...(search ? {search} : {}), ...(status === 'all' ? {} : {status})};
+    const data = await readModule(role, slug, page(filterQuery));
+    if (!data) return unavailable;
     return (
       <div className="grid gap-5">
-        <Salons rows={rows} canWrite={canWrite} search={search} status={status} />
-        {status === 'all' && <NextPage basePath={basePath} query={{...(search ? {search} : {})}} data={data} />}
+        <Salons rows={data.rows} canWrite={canWrite} search={search} status={status} />
+        <NextPage basePath={basePath} query={filterQuery} data={data} />
       </div>
     );
   }
@@ -113,13 +118,19 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
     const result = await readSettings(role);
     if (result.state === 'error') return unavailable;
     if (result.state === 'missing' || !result.row) return <SettingsMissing />;
-    return <SettingsForm row={result.row} action={mutate.bind(null, role, slug, 'platform')} />;
+    return (
+      <div className="grid gap-10">
+        <SettingsForm row={result.row} action={mutate.bind(null, role, slug, 'platform')} />
+        <HomeSettings row={result.row} action={saveHomeSettings} />
+      </div>
+    );
   }
 
   if (slug === 'subscriptions') {
-    const data = await readModule(role, slug, {});
+    // One row per salon with no Next-page control, so the read is bounded rather than left to the backend default.
+    const data = await readModule(role, slug, {limit: '200'});
     if (!data) return unavailable;
-    const plansData = await readModule(role, 'plans', {});
+    const plansData = await readModule(role, 'plans', {limit: '200'});
     const salons: Option[] = data.rows.map((row) => ({id: row.id, label: String(row.values.tenant_name ?? row.id)}));
     const plans: Option[] = (plansData?.rows ?? []).map((row) => ({id: row.id, label: String(row.values.name ?? row.id)}));
     return <Subscriptions rows={data.rows} salons={salons} plans={plans} canWrite={canWrite} action={mutate.bind(null, role, slug, undefined)} />;
@@ -128,11 +139,17 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
   if (slug === 'users') {
     const data = await readModule(role, slug, page(search ? {search} : {}));
     if (!data) return unavailable;
-    // Sessions and files are platform-wide lists; the Users drawer slices them per account on the client.
-    const [sessionsData, filesData] = await Promise.all([readModule(role, 'sessions', page()), readModule(role, 'files', page())]);
+    // The drawer reads one account's sessions and files on demand (features/users/actions), so this screen no
+    // longer fetches the platform-wide lists just to slice them by email.
     const role_ = typeof query.role === 'string' ? query.role : '';
     const rows = role_ ? data.rows.filter((row) => row.values.role === role_) : data.rows;
-    return <Users rows={rows} sessions={sessionsData?.rows ?? []} files={filesData?.rows ?? []} search={search} role={role_} basePath={basePath} />;
+    const pageQuery: Record<string, string> = {...(search ? {search} : {}), ...(role_ ? {role: role_} : {})};
+    return (
+      <div className="grid gap-5">
+        <Users rows={rows} search={search} role={role_} basePath={basePath} />
+        <NextPage basePath={basePath} query={pageQuery} data={data} />
+      </div>
+    );
   }
 
   // Generic DataTable screens: audit, reports, plans, appointments, stylists.

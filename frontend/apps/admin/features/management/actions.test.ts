@@ -136,11 +136,17 @@ describe('settings and subscriptions (Sprint 6)', () => {
     expect(sent(fetchMock)).toEqual({path: 'SUPER_ADMIN_SETTINGS_PATH', method: 'PATCH', body: {id: 'platform', values: {booking_hold_minutes: 15, max_sessions: 5}}});
   });
 
-  it.each([['1.5', '5'], ['0', '5'], ['15', '0'], ['x', '5']])('refuses settings %s / %s before the backend', async (hold, sessions) => {
+  it.each([['1.5', '5'], ['0', '5'], ['15', '0'], ['x', '5'], ['61', '5'], ['15', '21'], ['120', '5'], ['15', '50']])('refuses settings %s / %s before the backend', async (hold, sessions) => {
     const fetchMock = backendFor('settings');
     const result = await call('SUPER_ADMIN', 'settings', 'platform', formOf({booking_hold_minutes: hold, max_sessions: sessions}));
     expect(result).toBe('Invalid number.');
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('accepts the documented maxima 60 and 20 at the boundary', async () => {
+    const fetchMock = backendFor('settings');
+    await expect(call('SUPER_ADMIN', 'settings', 'platform', formOf({booking_hold_minutes: '60', max_sessions: '20'}))).resolves.toBe('Saved.');
+    expect(sent(fetchMock)).toEqual({path: 'SUPER_ADMIN_SETTINGS_PATH', method: 'PATCH', body: {id: 'platform', values: {booking_hold_minutes: 60, max_sessions: 20}}});
   });
 
   it('assigns a plan with POST {values: {tenant_id, plan_id}}', async () => {

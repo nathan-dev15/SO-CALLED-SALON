@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {DataTable, Drawer, EmptyState, StatusBadge, istDate, istDateTime, type Column, type RecordRow} from '@salon/ui';
 import {AccountStatusBadge, RoleBadge} from '../management/screens';
+import {userFiles, userSessions, type DetailResult} from './actions';
 
 export const USERS_BASE = '/dashboard/users';
 const str = (row: RecordRow, key: string) => String(row.values[key] ?? '');
@@ -21,14 +22,11 @@ const kib = (bytes: number) => (Number.isFinite(bytes) ? `${Math.max(1, Math.rou
 
 /**
  * Users: one screen for every account, with a role-filter chip and a per-account detail drawer. The drawer has
- * read-only Sessions and Files tabs. INTERIM: the backend GET /sessions and GET /files are platform-wide with no
- * owner query param, so the per-user slice is filtered on the client by email — the records carry no stable user
- * id, only an email. A backend follow-up will add a user_id/owner param so this can filter server-side.
+ * read-only Sessions and Files tabs, each read per account through the backend's `?user_id=<uuid>` filter when the
+ * drawer opens (features/users/actions) rather than sliced from a platform-wide page on the client.
  */
-export function Users({rows, sessions, files, search, role, basePath = USERS_BASE}: {
+export function Users({rows, search, role, basePath = USERS_BASE}: {
   rows: RecordRow[];
-  sessions: RecordRow[];
-  files: RecordRow[];
   search: string;
   role: string;
   basePath?: string;
@@ -39,7 +37,7 @@ export function Users({rows, sessions, files, search, role, basePath = USERS_BAS
     {key: 'role', label: 'Role', render: (r) => <RoleBadge role={str(r, 'role')} />},
     {key: 'status', label: 'Status', render: (r) => <AccountStatusBadge status={str(r, 'status')} />},
     {key: 'created_at', label: 'Joined', render: (r) => istDate(str(r, 'created_at'))},
-    {key: '_view', label: 'Detail', render: (r) => <UserDrawer user={r} sessions={sessions} files={files} />},
+    {key: '_view', label: 'Detail', render: (r) => <UserDrawer user={r} />},
   ];
 
   const chipHref = (value: string) => {
@@ -74,21 +72,47 @@ export function Users({rows, sessions, files, search, role, basePath = USERS_BAS
   );
 }
 
-const matchesEmail = (rows: RecordRow[], key: string, email: string) => {
-  const needle = email.trim().toLowerCase();
-  return needle ? rows.filter((row) => str(row, key).trim().toLowerCase() === needle) : [];
-};
-
 const TABS = ['Details', 'Sessions', 'Files'] as const;
 type Tab = (typeof TABS)[number];
 
-function UserDrawer({user, sessions, files}: {user: RecordRow; sessions: RecordRow[]; files: RecordRow[]}) {
+type Load = {state: 'loading'} | {state: 'error'} | {state: 'ready'; rows: RecordRow[]};
+const loading: Load = {state: 'loading'};
+
+/** Reads a per-account detail list on demand and renders loading / error / empty / table around it. */
+function DetailPanel({tab, load, columns, caption, emptyTitle}: {tab: Tab; load: Load; columns: Column[]; caption: string; emptyTitle: string}) {
+  return (
+    <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+      {load.state === 'loading' && <p role="status">Loading…</p>}
+      {load.state === 'error' && <p role="alert" className="ui-pill-bad">Could not load this list. Try reopening.</p>}
+      {load.state === 'ready' && (load.rows.length === 0
+        ? <EmptyState title={emptyTitle} />
+        : <DataTable columns={columns} rows={load.rows} caption={caption} />)}
+    </div>
+  );
+}
+
+function UserDrawer({user}: {user: RecordRow}) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('Details');
+  const [mySessions, setMySessions] = useState<Load>(loading);
+  const [myFiles, setMyFiles] = useState<Load>(loading);
   const name = str(user, 'name');
   const email = str(user, 'email');
-  const mySessions = matchesEmail(sessions, 'account_email', email);
-  const myFiles = matchesEmail(files, 'owner_email', email);
+
+  // Read this account's sessions and files once each time the drawer opens, keyed on the account id.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setMySessions(loading);
+    setMyFiles(loading);
+    const apply = (set: (load: Load) => void) => (result: DetailResult) => {
+      if (active) set(result.ok ? {state: 'ready', rows: result.rows} : {state: 'error'});
+    };
+    const fail = (set: (load: Load) => void) => () => { if (active) set({state: 'error'}); };
+    userSessions(user.id).then(apply(setMySessions), fail(setMySessions));
+    userFiles(user.id).then(apply(setMyFiles), fail(setMyFiles));
+    return () => { active = false; };
+  }, [open, user.id]);
 
   const sessionColumns: Column[] = [
     {key: 'audience', label: 'App', render: (r) => str(r, 'audience') || '—'},
@@ -122,16 +146,8 @@ function UserDrawer({user, sessions, files}: {user: RecordRow; sessions: RecordR
             </dl>
           </div>
         )}
-        {tab === 'Sessions' && (
-          <div role="tabpanel" id="panel-Sessions" aria-labelledby="tab-Sessions">
-            {mySessions.length === 0 ? <EmptyState title="No sessions for this account." /> : <DataTable columns={sessionColumns} rows={mySessions} caption="sessions" />}
-          </div>
-        )}
-        {tab === 'Files' && (
-          <div role="tabpanel" id="panel-Files" aria-labelledby="tab-Files">
-            {myFiles.length === 0 ? <EmptyState title="No uploads for this account." /> : <DataTable columns={fileColumns} rows={myFiles} caption="files" />}
-          </div>
-        )}
+        {tab === 'Sessions' && <DetailPanel tab="Sessions" load={mySessions} columns={sessionColumns} caption="sessions" emptyTitle="No sessions for this account." />}
+        {tab === 'Files' && <DetailPanel tab="Files" load={myFiles} columns={fileColumns} caption="files" emptyTitle="No uploads for this account." />}
       </Drawer>
     </>
   );
