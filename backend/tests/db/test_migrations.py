@@ -62,7 +62,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0022",
+                "0024",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -88,7 +88,8 @@ def test_each_step_up_and_down(empty_db):
                                ("0013", "0012"), ("0014", "0013"), ("0015", "0014"),
                                ("0016", "0015"), ("0017", "0016"), ("0018", "0017"),
                                ("0019", "0018"), ("0020", "0019"),
-                               ("0021", "0020"), ("0022", "0021")):
+                               ("0021", "0020"), ("0022", "0021"), ("0023", "0022"),
+                               ("0024", "0023")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -189,7 +190,7 @@ PRIVILEGES = {
     },
     "platform.categories": {"public": "S", "tenant": "S", "customer": "S", "platform": "SIU"},
     "platform.plans": {"tenant": "S", "platform": "SIU"},
-    "platform.settings": {"platform": "SU"},
+    "platform.settings": {"public": "S", "platform": "SU"},
     "salon.tenants": {
         "public": "S", "customer": "S", "tenant": "SU", "stylist": "S", "platform": "SIU",
         "worker": "S",

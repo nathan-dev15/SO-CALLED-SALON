@@ -120,7 +120,7 @@ _REPORT = text(
     WITH days AS (
         SELECT d::date AS day
         FROM generate_series(
-            :from_day::timestamp, :to_day::timestamp, interval '1 day') AS d
+            CAST(:from_day AS timestamp), CAST(:to_day AS timestamp), interval '1 day') AS d
     ),
     appointments AS (
         SELECT (a.starts_at AT TIME ZONE 'Asia/Kolkata')::date AS day,

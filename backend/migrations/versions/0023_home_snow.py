@@ -26,14 +26,14 @@ UP = (
     "GRANT UPDATE (home_snow_enabled) ON platform.settings TO salon_platform",
     # The home page is public, so the public role reads the home-config columns, and only
     # those. One row, read by key: the table never becomes enumerable through the API.
-    "GRANT SELECT (home_snow_enabled) ON platform.settings TO salon_public",
+    "GRANT SELECT (id, home_snow_enabled) ON platform.settings TO salon_public",
     "CREATE POLICY settings_public_read ON platform.settings"
     " FOR SELECT TO salon_public USING (id = 'platform')",
 )
 
 DOWN = (
     "DROP POLICY settings_public_read ON platform.settings",
-    "REVOKE SELECT (home_snow_enabled) ON platform.settings FROM salon_public",
+    "REVOKE SELECT (id, home_snow_enabled) ON platform.settings FROM salon_public",
     "REVOKE UPDATE (home_snow_enabled) ON platform.settings FROM salon_platform",
     "ALTER TABLE platform.settings DROP COLUMN home_snow_enabled",
 )
