@@ -308,7 +308,8 @@ def test_the_snow_toggle_is_stored_and_audited(signed_in, stored):
     ]
 
 
-def test_theme_and_promo_banner_are_stored(signed_in, stored):
+def test_theme_and_promo_banner_are_stored(signed_in, stored, monkeypatch):
+    monkeypatch.setattr(repository, "is_platform_image", lambda s, upload_id: True)
     client = signed_in()
     banner = str(uuid4())
     r = client.patch(
@@ -329,6 +330,19 @@ def test_theme_and_promo_banner_are_stored(signed_in, stored):
     assert values["home_promo_banner_upload_id"] == banner
     # stored as a real UUID, not the string the screen sent.
     assert stored.home_promo_banner_upload_id == UUID(banner)
+
+
+def test_a_banner_that_is_not_a_super_admins_image_is_refused(signed_in, stored, monkeypatch):
+    monkeypatch.setattr(repository, "is_platform_image", lambda s, upload_id: False)
+    client = signed_in()
+    r = client.patch(
+        f"{ADMIN}/settings",
+        json={"id": "platform", "values": {"home_promo_banner_upload_id": str(uuid4())}},
+    )
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "invalid_banner"
+    assert stored.home_promo_banner_upload_id is None
+    assert client.events == []
 
 
 def test_the_promo_banner_can_be_cleared(signed_in, stored):

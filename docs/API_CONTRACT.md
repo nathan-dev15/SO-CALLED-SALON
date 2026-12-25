@@ -121,7 +121,7 @@ type HomeConfig = {
 };                                        // null when none is set or it cannot be resolved
 ```
 
-`promo_banner_url` is the public URL of the upload referenced by `home_promo_banner_upload_id`, resolved through `GET /public/uploads/{id}` only when that upload is a ready, publicly readable image; otherwise it is `null`.
+`promo_banner_url` is the public URL of the upload referenced by `home_promo_banner_upload_id`, resolved through `GET /public/uploads/{id}` only when that upload is a ready, publicly readable image; otherwise it is `null`. `PATCH /admin/settings` accepts an id only for a ready image uploaded by a Super Admin account, and answers 422 `invalid_banner` for any other; `""` clears the banner. There is no Super Admin upload route yet.
 
 ## Customer booking
 

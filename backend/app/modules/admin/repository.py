@@ -28,7 +28,7 @@ from app.db.models.salon import (
     StylistBranch,
     Tenant,
 )
-from app.db.models.uploads import Upload
+from app.db.models.uploads import Upload, UploadStatus
 
 # Every date a Super Admin sees is an India date, as everywhere else in this product
 # (app/booking/slots.py, app/modules/booking/dashboard_repository.py). A date filter becomes a
@@ -156,6 +156,20 @@ def daily_report(session: Session, *, from_day: date, to_day: date) -> Sequence[
 
 def settings(session: Session) -> Settings | None:
     return session.get(Settings, "platform")
+
+
+def is_platform_image(session: Session, upload_id: UUID) -> bool:
+    """Whether a Super Admin uploaded this file and it is a ready image."""
+    return session.scalar(
+        select(
+            exists().where(
+                Upload.id == upload_id,
+                Upload.status == UploadStatus.READY,
+                Upload.content_type.like("image/%"),
+                Upload.user_id.in_(select(PlatformAdmin.user_id)),
+            )
+        )
+    )
 
 
 def change_settings(session: Session, **values) -> Settings | None:

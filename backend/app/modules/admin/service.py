@@ -186,7 +186,15 @@ def _as_column(name: str, value):
 
 def update_settings(actor: Actor, changes: dict) -> ModuleData:
     columns = dict(_as_column(name, value) for name, value in changes.items())
+    banner = columns.get("home_promo_banner_upload_id")
     with actor.db.transaction() as session:
+        # The banner is shown to everyone, so another account's file must never be chosen.
+        if banner is not None and not repository.is_platform_image(session, banner):
+            raise AppError(
+                422,
+                code="invalid_banner",
+                message="The banner must be an image uploaded by a Super Admin.",
+            )
         stored = repository.change_settings(session, **columns)
         if stored is None:
             raise AppError(404)
