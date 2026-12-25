@@ -66,6 +66,12 @@ UNUSED_FRONTEND_PATHS = {
     "features/management/config.ts has no staff module, so the variable is never read",
 }
 
+# Settings the app never requests bare: it appends this ending, so that is the route to look for.
+FRONTEND_PREFIXES = {
+    ("frontend/apps/admin/.env.example", "UPLOADS_PATH"): "/{id}/complete",
+    ("frontend/apps/admin/.env.example", "PUBLIC_UPLOADS_PATH"): "/{id}",
+}
+
 # Sections whose role the contract states in prose and not in a heading or a Role column.
 SECTION_ROLES = {"Customer booking": Role.CUSTOMER.value}
 
@@ -344,7 +350,9 @@ def test_every_path_the_frontend_is_configured_with_exists(app):
     absent = [
         f"  {name}={path}    ({where})"
         for name, path, where in configured
-        if shape(path) not in served | gaps and name not in UNUSED_FRONTEND_PATHS
+        if shape(path + FRONTEND_PREFIXES.get((where.rsplit(":", 1)[0], name), ""))
+        not in served | gaps
+        and name not in UNUSED_FRONTEND_PATHS
     ]
     assert not absent, "The frontend is configured with paths the API does not serve:\n" + (
         "\n".join(absent)

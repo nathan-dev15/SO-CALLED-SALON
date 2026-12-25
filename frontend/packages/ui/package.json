@@ -15,6 +15,7 @@
     "./metric": "./metric.tsx",
     "./skeleton": "./skeleton.tsx",
     "./table": "./table.tsx",
+    "./upload": "./upload.ts",
     "./tokens.css": "./tokens.css",
     "./responsive.css": "./responsive.css",
     "./fonts/*": "./fonts/*"

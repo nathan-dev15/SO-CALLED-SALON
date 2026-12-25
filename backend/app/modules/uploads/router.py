@@ -1,4 +1,4 @@
-"""Upload routes for customers and salon partners (design P9 phase 1).
+"""Upload routes for customers, salon partners and the Super Admin's banner.
 
 Every route is owner-scoped: the session account owns its rows, and a file that
 is not the caller's own, or not yet ready, is a 404.
@@ -24,6 +24,9 @@ from app.modules.uploads.service import UploadService
 router = APIRouter(prefix="/api/v1")
 
 _uploader = allow(Role.CUSTOMER, Role.TENANT_ADMIN, Role.STYLIST)
+# A Super Admin only sends a file (the home-page banner), on admin routes of its own.
+# The banner is a home-page setting, so sending it needs the same permission as saving the settings.
+_admin = allow(Role.SUPER_ADMIN, permission="super_admin.settings.write")
 
 
 @router.post("/uploads/presign", status_code=201)
@@ -41,6 +44,26 @@ def presign(
 def complete(
     upload_id: UUID,
     principal: Principal = Depends(_uploader),
+    uploads: UploadService = Depends(get_uploads),
+) -> UploadSummary:
+    return uploads.complete(principal, upload_id)
+
+
+@router.post("/admin/uploads/presign", status_code=201)
+def presign_banner(
+    body: PresignRequest,
+    principal: Principal = Depends(_admin),
+    uploads: UploadService = Depends(get_uploads),
+) -> PresignResponse:
+    return uploads.presign(
+        principal, filename=body.filename, content_type=body.content_type, size=body.size
+    )
+
+
+@router.post("/admin/uploads/{upload_id}/complete")
+def complete_banner(
+    upload_id: UUID,
+    principal: Principal = Depends(_admin),
     uploads: UploadService = Depends(get_uploads),
 ) -> UploadSummary:
     return uploads.complete(principal, upload_id)

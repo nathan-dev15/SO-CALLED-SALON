@@ -366,6 +366,8 @@ A signed-in customer or salon partner uploads an image (JPEG/PNG) or PDF, ≤5 M
 | `GET /api/v1/uploads` | none | `{items: UploadSummary[]}` (the caller's ready files) |
 | `GET /api/v1/uploads/{id}` | none | `{url}` (1-hour presigned GET, inline) |
 | `GET /api/v1/uploads/{id}/download` | none | `{url}` (1-hour presigned GET, attachment) |
+| `POST /api/v1/admin/uploads/presign` (SUPER_ADMIN) | as `/uploads/presign` | the same; for the home-page banner |
+| `POST /api/v1/admin/uploads/{id}/complete` (SUPER_ADMIN) | none | `UploadSummary`; the caller's own file only |
 | `GET /api/v1/public/uploads/{id}` (no auth) | none | `{url}` — the file's permanent public URL; 404 unless ready |
 
 ```ts

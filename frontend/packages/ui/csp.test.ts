@@ -41,3 +41,19 @@ describe('shared Content-Security-Policy', () => {
     expect(made.has(undefined)).toBe(false);
   });
 });
+
+describe('file uploads', () => {
+  const connect = () => directives(contentSecurityPolicy('abc')).filter(d => d.startsWith('connect-src'));
+
+  it('lets the browser send a file to the configured storage origin, and only its origin', () => {
+    vi.stubEnv('UPLOADS_ORIGIN', 'https://files.example.test/bucket/path');
+    expect(connect()).toEqual(["connect-src 'self' https://files.example.test"]);
+  });
+
+  it('adds nothing when storage is unset or not a web address', () => {
+    for (const value of ['', 'not a url', "https://a.test; script-src *", 'javascript:alert(1)']) {
+      vi.stubEnv('UPLOADS_ORIGIN', value);
+      expect(connect()).toEqual([]);
+    }
+  });
+});
