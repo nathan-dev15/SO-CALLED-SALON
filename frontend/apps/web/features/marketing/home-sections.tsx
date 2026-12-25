@@ -52,8 +52,8 @@ function BookingScene() {
         </div>
         <div className="absolute left-[24%] top-[62%] w-[72%] translate-z-[90px] rounded-[22px] border border-black/10 bg-white p-5 shadow-[0_36px_56px_-24px_rgba(32,35,31,0.5)]">
           <div className="flex items-center gap-3">
-            <span className="flex size-10 flex-none items-center justify-center rounded-full bg-(--home-accent)">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <span className="flex size-10 flex-none items-center justify-center rounded-full bg-(--home-accent) text-(--home-on-accent)">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 12.5l4.5 4.5L19 7.5" />
               </svg>
             </span>
@@ -76,10 +76,10 @@ export function PortalScene() {
         <div className="absolute left-[16%] top-[4%] h-[62%] w-[80%] translate-z-[-60px] rounded-[22px] border border-white/15 bg-[#2e322c] p-[18px] shadow-[0_30px_50px_-24px_rgba(0,0,0,0.6)]">
           <p className="text-xs font-semibold tracking-[0.14em] text-[#c9cbbf]">THIS WEEK</p>
           <div className="mt-3.5 grid h-[68%] grid-cols-5 gap-2">
-            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[14%]', 'h-[26%]', 'bg-(--home-accent)')}</div>
+            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[14%]', 'h-[26%]', 'bg-(--home-accent-on-dark)')}</div>
             <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[40%]', 'h-[30%]', 'bg-[#e9eccf]')}</div>
-            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[8%]', 'h-[22%]', 'bg-[#e9eccf]')}{bar('top-[56%]', 'h-[26%]', 'bg-(--home-accent)')}</div>
-            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[30%]', 'h-[34%]', 'bg-(--home-accent)')}</div>
+            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[8%]', 'h-[22%]', 'bg-[#e9eccf]')}{bar('top-[56%]', 'h-[26%]', 'bg-(--home-accent-on-dark)')}</div>
+            <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[30%]', 'h-[34%]', 'bg-(--home-accent-on-dark)')}</div>
             <div className="relative rounded-[10px] bg-[#3a3f37]">{bar('top-[18%]', 'h-[24%]', 'bg-[#e9eccf]')}</div>
           </div>
         </div>
@@ -245,7 +245,7 @@ export function OwnersBand({snow = true}: {snow?: boolean}) {
             ))}
           </ul>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <Link href="/partner/login" className="tap inline-block w-fit rounded-full bg-(--home-accent) px-7 py-3.5 text-[17px] font-bold text-[#20231f]">Business portal</Link>
+            <Link href="/partner/login" className="tap inline-block w-fit rounded-full bg-(--home-accent) px-7 py-3.5 text-[17px] font-bold text-(--home-on-accent)">Business portal</Link>
             <Link href="/for-salons" className="tap font-semibold underline">How salons join →</Link>
           </div>
         </div>
@@ -285,8 +285,8 @@ export function SignInDoors({booking}: {booking: boolean}) {
             </div>
           )}
           <div className="home-tilt flex min-w-0 flex-col gap-3 rounded-3xl border border-black/10 bg-white p-7">
-            <span aria-hidden="true" className="flex size-14 flex-none items-center justify-center rounded-2xl bg-(--home-accent)">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#20231f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <span aria-hidden="true" className="flex size-14 flex-none items-center justify-center rounded-2xl bg-(--home-accent) text-(--home-on-accent)">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M4 20V10l8-6 8 6v10" /><path d="M9.5 20v-5.5h5V20" />
               </svg>
             </span>

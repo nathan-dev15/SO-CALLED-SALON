@@ -156,5 +156,5 @@ export function Snow({color = SETTINGS.color, bold = false}: {color?: string; bo
     };
   }, [color, bold]);
 
-  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0" />;
+  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />;
 }
