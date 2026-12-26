@@ -1,9 +1,11 @@
 """SQL for the Super Admin's salon list, as `salon_platform` (cross-tenant on purpose, T9)."""
 
+import re
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, and_, func, insert, select, update
+from sqlalchemy import Row, String, and_, case, cast, false, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.search import contains
@@ -62,13 +64,82 @@ def _status_clause(status: str):
     return clauses[status]
 
 
-def _matching(search: str | None, status: str | None):
+STATUSES = ("approved", "pending", "suspended", "rejected", "closed")
+# The order of the names a status is shown by: Active, Closed, Pending, Rejected, Suspended.
+_STATUS_ORDER = ("approved", "closed", "pending", "rejected", "suspended")
+_ID_PREFIX = re.compile(r"[0-9a-f][0-9a-f-]{3,35}")
+
+
+@dataclass(frozen=True)
+class TenantFilters:
+    """What the list was asked for. An empty field keeps every salon.
+
+    `plan` is a plan's name, or `""` for salons with no plan.
+    """
+
+    search: str | None = None
+    status: tuple[str, ...] = ()
+    city: tuple[str, ...] = ()
+    plan: str | None = None
+    invite: str | None = None  # "accepted" or "pending"
+    pin: str | None = None  # "added" or "pending"
+
+
+NO_FILTERS = TenantFilters()
+
+
+def _derived(name: str):
+    """One filterable value of a salon, as SQL, matching what `service._row` shows."""
+    if name == "status":
+        return case(
+            *[(_status_clause(status), status) for status in STATUSES[1:]], else_="approved"
+        )
+    if name == "city":
+        return func.coalesce(Branch.city, "")
+    if name == "plan":
+        return func.coalesce(Plan.name, "")
+    if name == "invite":
+        return case((Membership.status == MembershipStatus.ACTIVE, "accepted"), else_="pending")
+    return case((func.coalesce(Branch.postal_code, "") != "", "added"), else_="pending")
+
+
+def _matching(filters: TenantFilters):
     query = _tenants()
-    if search:
-        query = query.where(contains(search, Tenant.name, User.email))
-    if status is not None:
-        query = query.where(_status_clause(status))
+    if filters.search:
+        found = contains(filters.search, Tenant.name, User.email, Branch.area, Branch.city)
+        prefix = filters.search.lower()
+        # The screen shows the start of the id, so a salon can be looked up by it.
+        by_id = (
+            cast(Tenant.id, String).like(f"{prefix}%")
+            if _ID_PREFIX.fullmatch(prefix)
+            else false()
+        )
+        query = query.where(or_(found, by_id))
+    if filters.status:
+        query = query.where(or_(*[_status_clause(status) for status in filters.status]))
+    if filters.city:
+        query = query.where(_derived("city").in_(filters.city))
+    for name in ("plan", "invite", "pin"):
+        value = getattr(filters, name)
+        if value is not None:
+            query = query.where(_derived(name) == value)
     return query
+
+
+def _ordering(sort: str, desc: bool):
+    """Blank values stay last in both directions. `recent` is newest first unless reversed."""
+    if sort == "recent":
+        return [Tenant.created_at.asc() if desc else Tenant.created_at.desc(), Tenant.id]
+    if sort == "status":
+        order = case(
+            *[(_derived("status") == status, at) for at, status in enumerate(_STATUS_ORDER)]
+        )
+        return [order.desc() if desc else order.asc(), Tenant.id]
+    if sort == "id":
+        return [Tenant.id.desc() if desc else Tenant.id.asc()]
+    column = {"name": Tenant.name, "email": User.email, "plan": Plan.name}[sort]
+    value = func.nullif(func.lower(column), "")
+    return [(value.desc() if desc else value.asc()).nulls_last(), Tenant.id]
 
 
 def tenants(
@@ -76,21 +147,44 @@ def tenants(
     *,
     limit: int,
     offset: int,
-    search: str | None = None,
-    status: str | None = None,
+    filters: TenantFilters = NO_FILTERS,
+    sort: str = "recent",
+    desc: bool = False,
 ) -> Sequence[Row]:
-    """Newest first. `search` matches the salon name or the owner's email, ignoring case;
-    `status` is one derived state. Both are applied in SQL so paging covers the whole match."""
-    query = _matching(search, status)
-    return session.execute(
-        query.order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
-    ).all()
+    """Filtering and sorting happen in SQL, so paging covers the whole match."""
+    query = _matching(filters).order_by(*_ordering(sort, desc))
+    return session.execute(query.limit(limit).offset(offset)).all()
 
 
-def count_tenants(session: Session, *, search: str | None = None, status: str | None = None) -> int:
+def count_tenants(session: Session, filters: TenantFilters = NO_FILTERS) -> int:
     """How many salons `tenants` would list across all its pages."""
-    matching = _matching(search, status).subquery()
+    matching = _matching(filters).subquery()
     return session.execute(select(func.count()).select_from(matching)).scalar_one()
+
+
+def _counts(session: Session, name: str, filters: TenantFilters) -> dict[str, int]:
+    matching = _matching(filters).add_columns(_derived(name).label("facet")).subquery()
+    query = select(matching.c.facet, func.count()).group_by(matching.c.facet)
+    return {value: count for value, count in session.execute(query).all()}
+
+
+def facets(session: Session, filters: TenantFilters) -> dict[str, list[tuple[str, int]]]:
+    """The choices of each filter, each counted under the search and all the *other* filters."""
+    cities = _counts(session, "city", NO_FILTERS)
+    plan_names = session.execute(select(Plan.name).distinct()).scalars().all()
+    choices = {
+        "status": STATUSES,
+        "city": sorted((city for city in cities if city), key=str.lower),
+        "plan": [*sorted(plan_names, key=str.lower), ""],
+        "invite": ("accepted", "pending"),
+        "pin": ("added", "pending"),
+    }
+    result = {}
+    for name, values in choices.items():
+        cleared = () if name in ("status", "city") else None
+        counts = _counts(session, name, replace(filters, **{name: cleared}))
+        result[name] = [(value, counts.get(value, 0)) for value in values]
+    return result
 
 
 def tenant(session: Session, tenant_id: UUID) -> Row | None:

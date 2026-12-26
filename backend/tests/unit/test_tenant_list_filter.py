@@ -20,7 +20,8 @@ ADMIN = "/api/v1/admin"
 
 @pytest.fixture
 def signed_in(app, monkeypatch):
-    monkeypatch.setattr(repository, "count_tenants", lambda s, **f: 0)
+    monkeypatch.setattr(repository, "count_tenants", lambda s, *f: 0)
+    monkeypatch.setattr(repository, "facets", lambda s, f: {})
 
     def sign_in(role=Role.SUPER_ADMIN):
         who = actor(role)
@@ -49,33 +50,60 @@ def test_the_list_refuses_other_roles(signed_in, role):
 def test_the_status_filter_reaches_the_query(signed_in, monkeypatch):
     asked: list = []
 
-    def fetch(session, *, limit, offset, search=None, status=None):
-        asked.append((limit, offset, search, status))
+    def fetch(session, *, limit, offset, filters, sort, desc):
+        asked.append((limit, offset, filters.search, filters.status))
         return []
 
     monkeypatch.setattr(repository, "tenants", fetch)
     assert signed_in().get(f"{ADMIN}/tenants?status=suspended&limit=2").status_code == 200
     # limit+1 is asked for, so paging still offers a cursor past the first page of the filter.
-    assert asked == [(3, 0, None, "suspended")]
+    assert asked == [(3, 0, None, ("suspended",))]
 
 
 def test_no_status_leaves_the_list_whole(signed_in, monkeypatch):
     asked: list = []
     monkeypatch.setattr(
-        repository, "tenants", lambda s, **f: asked.append(f.get("status")) or []
+        repository, "tenants", lambda s, **f: asked.append(f["filters"]) or []
     )
     signed_in().get(f"{ADMIN}/tenants")
-    assert asked == [None]
+    assert asked == [repository.NO_FILTERS]
 
 
 def test_the_total_counts_the_same_filtered_salons(signed_in, monkeypatch):
     asked: list = []
     client = signed_in()
     monkeypatch.setattr(repository, "tenants", lambda s, **f: [])
-    monkeypatch.setattr(repository, "count_tenants", lambda s, **f: asked.append(f) or 7)
+    monkeypatch.setattr(repository, "count_tenants", lambda s, *f: asked.append(f) or 7)
     body = client.get(f"{ADMIN}/tenants?status=pending&search=noir").json()
     assert body["total"] == 7
-    assert asked == [{"search": "noir", "status": "pending"}]
+    # The matching salons are counted, then every salon.
+    assert asked == [(repository.TenantFilters(search="noir", status=("pending",)),), ()]
+
+
+def test_every_filter_and_the_sort_reach_the_query(signed_in, monkeypatch):
+    asked: list = []
+    client = signed_in()
+    monkeypatch.setattr(repository, "tenants", lambda s, **f: asked.append(f) or [])
+    monkeypatch.setattr(repository, "facets", lambda s, f: {"plan": [("", 3)]})
+    answer = client.get(
+        f"{ADMIN}/tenants?status=pending&status=closed&city=Chennai&city=Kochi"
+        "&plan=&invite=pending&pin=added&sort=name&desc=true"
+    )
+    assert answer.json()["options"] == {"plan": [{"value": "", "count": 3}]}
+    assert asked[0]["filters"] == repository.TenantFilters(
+        status=("pending", "closed"),
+        city=("Chennai", "Kochi"),
+        plan="",
+        invite="pending",
+        pin="added",
+    )
+    assert (asked[0]["sort"], asked[0]["desc"]) == ("name", True)
+
+
+@pytest.mark.parametrize("query", ["sort=price", "invite=sent", "pin=none", "desc=maybe"])
+def test_an_unknown_choice_is_422(signed_in, monkeypatch, query):
+    monkeypatch.setattr(repository, "tenants", lambda s, **f: [])
+    assert signed_in().get(f"{ADMIN}/tenants?{query}").status_code == 422
 
 
 @pytest.mark.parametrize("status", ["active", "", "APPROVED", "unknown", "trial"])

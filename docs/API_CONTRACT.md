@@ -244,7 +244,7 @@ A `search` term is at most 80 characters, matched case-insensitively as "contain
 
 | Route | Parameters |
 |---|---|
-| `GET /api/v1/admin/tenants` | `limit`, `cursor`, `search` (the salon name or the owner's email) |
+| `GET /api/v1/admin/tenants` | `limit`, `cursor`, `search` (salon name, owner email, area, city, or the start of the salon id), `status` and `city` (may repeat), `plan` (a plan name; empty for no plan), `invite` (`accepted`, `pending`), `pin` (`added`, `pending`), `sort` (`recent`, `name`, `email`, `plan`, `status`, `id`), `desc` |
 | `GET /api/v1/admin/users` | `limit`, `cursor`, `search` (the name or the email) |
 | `GET /api/v1/admin/categories` | `limit`, `cursor`. Retired categories are listed too, each with its `active` flag: only the Super Admin can bring one back |
 | `GET /api/v1/admin/plans` | `include_inactive` (default `false`: active plans only) |
@@ -286,7 +286,7 @@ Added after the audit; the backend implements and tests them (unit level).
 | Endpoint | Role | Body | Answer and errors |
 |---|---|---|---|
 | `PATCH /api/v1/admin/tenants/{id}/status` | SUPER_ADMIN | `{"status": "active" \| "suspended" \| "rejected"}` | `200 {"status"}`. Allowed moves: pending to active or rejected, active to suspended, suspended to active. Anything else is `422`. A salon its owner closed has no way back. Approving a salon queues one "approved" email to its owner (kind `salon_approved`) and rejecting it queues one "not approved" email (kind `salon_rejected`). Both are sent by the email worker and carry no link; suspending or reinstating sends none. |
-| `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. The answer also carries `total`, the number of salons matching `search` and `status` across all pages. |
+| `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. The answer also carries `total` (salons matching the search and filters across all pages), `all_total` (all salons) and `options`: for each of `status`, `city`, `plan`, `invite`, `pin` a list of `{value, count}`, counted under the search and the other filters. |
 | `POST /api/v1/admin/subscriptions` | SUPER_ADMIN | `{"values": {"tenant_id", "plan_id"}}` | `200`; `404` unknown salon or plan; `409` if the salon is suspended, closed or rejected. A trial becomes active. |
 | `GET /api/v1/admin/settings`, `PATCH` | SUPER_ADMIN | `{"id": "platform", "values": {...}}` | The one settings row. |
 | `PATCH /api/v1/partner/appointments/{id}/status` | TENANT_ADMIN | `{"status": "completed" \| "no_show"}` | `200 {"status"}`; `409` when the appointment is not found, not yet finished or not confirmed. |
