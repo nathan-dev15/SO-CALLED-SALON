@@ -10,6 +10,7 @@
     "./drawer": "./drawer.tsx",
     "./empty": "./empty.tsx",
     "./format": "./format.ts",
+    "./form-validation": "./form-validation.tsx",
     "./icons": "./icons.tsx",
     "./management": "./management.tsx",
     "./metric": "./metric.tsx",

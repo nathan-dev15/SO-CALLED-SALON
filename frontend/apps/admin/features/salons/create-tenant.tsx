@@ -41,7 +41,7 @@ export function CreateTenant({plans}: {plans: PlanOption[]}) {
             <Field label="Locality"><input name="area" required maxLength={200} className={input} /></Field>
             <Field label="City"><input name="city" required maxLength={200} defaultValue="Chennai" className={input} /></Field>
             <Field label="State"><input name="state" maxLength={500} defaultValue="Tamil Nadu" className={input} /></Field>
-            <Field label="PIN code"><input name="postal_code" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} title="6 digits" className={input} /></Field>
+            <Field label="PIN code"><input name="postal_code" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} data-error="Enter a 6-digit PIN code." className={input} /></Field>
             <Field label="Shop phone" hint="Shown on the salon's public page."><input name="phone" type="tel" maxLength={30} className={input} /></Field>
           </Card>
           <Card title="Owner account">

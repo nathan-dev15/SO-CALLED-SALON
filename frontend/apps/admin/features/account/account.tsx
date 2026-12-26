@@ -106,14 +106,14 @@ function PasswordForm() {
       <label className={labelled}>Current password<input name="current_password" type={type} required autoComplete="current-password" className={field} /></label>
       <div className="grid gap-4 md:grid-cols-2">
         <label className={labelled}>New password<input name="new_password" type={type} required minLength={12} maxLength={128} autoComplete="new-password" className={field} value={next} onChange={(e) => setNext(e.target.value)} /></label>
-        <label className={labelled}>New password again<input name="confirm_password" type={type} required minLength={12} maxLength={128} autoComplete="new-password" className={field} value={again} onChange={(e) => setAgain(e.target.value)} /></label>
+        <label className={labelled}>New password again<input name="confirm_password" data-match="new_password" type={type} required minLength={12} maxLength={128} autoComplete="new-password" className={field} value={again} onChange={(e) => setAgain(e.target.value)} /></label>
       </div>
       <ul aria-label="Password rules" className="grid gap-1 text-sm">
         <Rule met={next.length >= 12}>At least 12 characters</Rule>
         <Rule met={again.length > 0 && next === again}>Both new passwords match</Rule>
       </ul>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />Show passwords</label>
-      <label className={labelled}>Authenticator code<input name="otp" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" placeholder="6 digits" className={`${field} max-w-48 tracking-[0.3em]`} /></label>
+      <label className={labelled}>Authenticator code<input name="otp" required inputMode="numeric" pattern="[0-9]{6}" data-error="Enter the 6-digit code from your authenticator app." maxLength={6} autoComplete="one-time-code" placeholder="6 digits" className={`${field} max-w-48 tracking-[0.3em]`} /></label>
     </Form>
   );
 }
