@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import {startTransition, useActionState, useState, type ChangeEvent, type FormEvent} from 'react';
+import {startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {ConfirmAction, DataTable, Drawer, EmptyState, StatusBadge, type ActionResult, type Column, type RecordRow, type Tone} from '@salon/ui';
 import {changeOwnerEmail, changeStatus, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
 
@@ -71,7 +71,9 @@ export function Salons({rows, canWrite, total, search = '', status = 'all', perP
         </div>
         {canWrite && <Link className="ui-btn ui-btn-primary" href={NEW_SALON}><span aria-hidden="true">+</span>Add tenant</Link>}
       </div>
-      <Toolbar search={search} status={status} perPage={perPage} />
+      <FilterPanel applied={[search, status !== 'all'].filter(Boolean).length}>
+        <Toolbar search={search} status={status} perPage={perPage} />
+      </FilterPanel>
       {rows.length === 0
         ? <EmptyState title={unfiltered ? 'No salons yet.' : 'No salons match this view.'} body={unfiltered ? 'Create the first one to invite its owner.' : undefined} />
         : <DataTable columns={columns} rows={sorted} caption="salons list" />}
@@ -128,15 +130,56 @@ function Verification({row}: {row: SalonRow}) {
   );
 }
 
+/** Where the folded choice is kept: applying a filter opens a new address, and the panel must stay as it was. */
+const FILTERS_KEY = 'admin-tenant-filters-closed';
+
+/** The filters, foldable. Folded, it still says how many are in force, so a short list is not taken for all of it. */
+function FilterPanel({applied, children}: {applied: number; children: React.ReactNode}) {
+  const [open, setOpen] = useState(true);
+  useEffect(() => setOpen(window.localStorage.getItem(FILTERS_KEY) !== '1'), []);
+  const toggle = () => {
+    window.localStorage.setItem(FILTERS_KEY, open ? '1' : '0');
+    setOpen(!open);
+  };
+  return (
+    <div className="ui-table-wrap">
+      <button type="button" className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-sm font-bold" aria-expanded={open} aria-controls="tenant-filters" onClick={toggle}>
+        <span>Filters{applied > 0 && <span className="ui-muted ml-2">{applied} applied</span>}</span>
+        <span aria-hidden="true">{open ? '▲' : '▼'}</span>
+      </button>
+      <div id="tenant-filters" hidden={!open}>{children}</div>
+    </div>
+  );
+}
+
 /** A plain GET form, so a filtered view has its own address. Choosing from a list applies it at once. */
 function Toolbar({search, status, perPage}: {search: string; status: string; perPage: number}) {
   const apply = (event: ChangeEvent<HTMLSelectElement>) => event.currentTarget.form?.requestSubmit();
   const key = `${search}|${status}|${perPage}`;
+  return <FilterForm key={key} apply={apply} search={search} status={status} perPage={perPage} />;
+}
+
+function FilterForm({apply, search, status, perPage}: {apply: (event: ChangeEvent<HTMLSelectElement>) => void; search: string; status: string; perPage: number}) {
+  const box = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState(search !== '');
+  // Empties the box; an applied search is also taken off the list.
+  const clearSearch = () => {
+    const input = box.current!;
+    input.value = '';
+    setTyped(false);
+    if (search) input.form!.requestSubmit();
+    else input.focus();
+  };
   return (
-    <form key={key} action={SALON_BASE} role="search" className="ui-table-wrap flex flex-wrap items-end gap-3 p-4">
-      <label className="grid min-w-52 flex-[2] gap-1 text-sm font-bold">Search
-        <input name="search" type="search" defaultValue={search} placeholder="Salon name or owner email" maxLength={80} className="ui-chip w-full" />
-      </label>
+    <form action={SALON_BASE} role="search" className="flex flex-wrap items-end gap-3 border-t border-[color:var(--line)] p-4">
+      {/* The button sits beside the label, not inside it, so the box is still named "Search". */}
+      <div className="relative min-w-52 flex-[2]">
+        <label className="grid gap-1 text-sm font-bold">Search
+          <input ref={box} name="search" type="search" defaultValue={search} onChange={(e) => setTyped(e.target.value !== '')} placeholder="Salon name or owner email" maxLength={80}
+            className="ui-chip w-full pr-12 [&::-webkit-search-cancel-button]:appearance-none" />
+        </label>
+        {typed && <button type="button" className="absolute bottom-0 right-0 grid h-11 w-11 place-items-center text-xl" aria-label="Clear search" onClick={clearSearch}>×</button>}
+      </div>
       <label className="grid min-w-40 flex-1 gap-1 text-sm font-bold">Status
         <select name="status" defaultValue={status} onChange={apply} className="ui-chip w-full">
           {STATUSES.map((s) => <option key={s} value={s}>{s === 'all' ? 'All' : (approvalLabels[s] ?? s)}</option>)}
