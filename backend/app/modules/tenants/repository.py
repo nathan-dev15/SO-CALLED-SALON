@@ -17,6 +17,8 @@ def _tenants():
         select(
             Tenant.id,
             Tenant.name,
+            Tenant.address,
+            Tenant.phone,
             Tenant.approved_at,
             Tenant.rejected_at,
             Tenant.closed_at,
@@ -27,6 +29,8 @@ def _tenants():
             Membership.status.label("owner_status"),
             Branch.city,
             Branch.area,
+            Branch.state,
+            Branch.postal_code,
             Plan.name.label("plan_name"),
         )
         .outerjoin(Plan, Plan.id == Tenant.plan_id)
@@ -105,10 +109,14 @@ def works_at_a_business(session: Session, user_id: UUID) -> bool:
     )
 
 
-def add_tenant(session: Session, *, name: str) -> UUID:
+def add_tenant(session: Session, *, name: str, address: str = "", phone: str = "") -> UUID:
     """Not approved and on trial, by the column defaults."""
     tenant_id = uuid4()
-    session.execute(insert(Tenant.__table__).values(id=tenant_id, name=name).inline())
+    session.execute(
+        insert(Tenant.__table__)
+        .values(id=tenant_id, name=name, address=address, phone=phone)
+        .inline()
+    )
     return tenant_id
 
 
@@ -190,8 +198,9 @@ def invite_owner_again(session: Session, membership_id: UUID) -> None:
     )
 
 
-def rename(session: Session, tenant_id: UUID, name: str) -> None:
-    _update_tenant(session, tenant_id, name=name)
+def update_details(session: Session, tenant_id: UUID, **values) -> None:
+    """The business's own name, address and phone."""
+    _update_tenant(session, tenant_id, **values)
 
 
 def set_approved(session: Session, tenant_id: UUID, approved: bool) -> None:

@@ -1,11 +1,11 @@
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
-import {changeOwnerEmail, changeStatus, createSalon, resendInvitation, setApproval, updateSalon} from './actions';
+import {changeOwnerEmail, changeStatus, resendInvitation, setApproval, updateSalon} from './actions';
 import {Salons} from './salons';
 
 vi.mock('next/navigation', () => ({usePathname: () => '/dashboard/tenants'}));
-vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), createSalon: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), changeStatus: vi.fn(), resendInvitation: vi.fn()}));
+vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), changeStatus: vi.fn(), resendInvitation: vi.fn()}));
 
 // jsdom knows <dialog> but implements none of its behaviour; stand in for the browser, as packages/ui/drawer.test.tsx does.
 beforeAll(() => {
@@ -26,22 +26,13 @@ const row = (id: string, name: string, status: string, ownerStatus: string) => (
   values: {name, owner_name: `${name} Owner`, owner_email: `${id}@example.test`, city: 'Chennai', area: 'Adyar', status, owner_status: ownerStatus},
 });
 const rows = [row('one', 'Lime Studio', 'pending', 'invited'), row('two', 'Ivory Spa', 'approved', 'active')];
-const addForm = () => within(screen.getByRole('form', {name: 'Add tenant'}));
-const openAdd = () => userEvent.click(screen.getByRole('button', {name: 'Add tenant'}));
-const typed = {'Salon name': 'New Salon', 'Owner name': 'New Owner', 'Owner email': 'new@example.test', City: 'Madurai', Area: 'Central'};
-
 const manage = async (name: string) => {
   const salonRow = screen.getByRole('row', {name: new RegExp(name)});
   await userEvent.click(within(salonRow).getByRole('button', {name: 'Manage'}));
   return within(screen.getByRole('dialog', {name}));
 };
-const fillAndCreate = async () => {
-  for (const [label, text] of Object.entries(typed)) await userEvent.type(addForm().getByLabelText(label), text);
-  await userEvent.click(addForm().getByRole('button', {name: 'Create salon'}));
-};
-
 beforeEach(() => {
-  for (const action of [changeOwnerEmail, createSalon, updateSalon, setApproval, changeStatus, resendInvitation]) {
+  for (const action of [changeOwnerEmail, updateSalon, setApproval, changeStatus, resendInvitation]) {
     vi.mocked(action as typeof setApproval).mockResolvedValue({ok: true, message: 'Done.'});
   }
 });
@@ -76,27 +67,16 @@ describe('salons screen', () => {
     expect(screen.getByRole('row', {name: /Lime Studio/})).toBeInTheDocument();
   });
 
-  it('says so when there are no salons, and still offers to add one', async () => {
+  it('says so when there are no salons, and still links to adding one', () => {
     render(<Salons rows={[]} canWrite />);
     expect(screen.getByText('No salons yet.')).toBeInTheDocument();
-    await openAdd();
-    expect(screen.getByRole('form', {name: 'Add tenant'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Add tenant'})).toHaveAttribute('href', '/dashboard/tenants/new');
   });
 
-  it('keeps the typed values when creating fails, then clears on success', async () => {
-    vi.mocked(createSalon).mockResolvedValue({ok: false, message: 'This owner email is already registered.'});
-    render(<Salons rows={[]} canWrite />);
-    await openAdd();
-    await fillAndCreate();
-    await screen.findByText('This owner email is already registered.');
-    for (const [label, text] of Object.entries(typed)) expect(addForm().getByLabelText(label)).toHaveValue(text);
-    expect(Object.fromEntries(vi.mocked(createSalon).mock.lastCall![1])).toMatchObject({name: 'New Salon', owner_email: 'new@example.test'});
-  });
-
-  it('limits the salon and owner names to 120 characters', async () => {
-    render(<Salons rows={[]} canWrite />);
-    await openAdd();
-    for (const label of ['Salon name', 'Owner name']) expect(addForm().getByLabelText(label)).toHaveAttribute('maxlength', '120');
+  it('shows the PIN code, or that it is still to come', () => {
+    render(<Salons rows={[{...rows[0]!, values: {...rows[0]!.values, postal_code: '600020'}}, rows[1]!]} canWrite />);
+    expect(screen.getByText('Adyar, Chennai · PIN 600020')).toBeInTheDocument();
+    expect(screen.getByText('Adyar, Chennai · PIN pending')).toBeInTheDocument();
   });
 
   it('keeps the edited values when saving fails', async () => {
@@ -228,7 +208,7 @@ describe('manage tenants layout', () => {
     for (const name of ['Tenant ID', 'Shop / address', 'Owner email', 'Plan', 'Status', 'Actions'])
       expect(screen.getByRole('columnheader', {name})).toBeInTheDocument();
     const first = within(screen.getByRole('row', {name: /Ivory Spa/}));
-    for (const text of ['1A2B3C4D', 'Adyar, Chennai', 'two@example.test', 'Pro', 'Active'])
+    for (const text of ['1A2B3C4D', 'Adyar, Chennai · PIN pending', 'two@example.test', 'Pro', 'Active'])
       expect(first.getByText(text)).toBeInTheDocument();
   });
 

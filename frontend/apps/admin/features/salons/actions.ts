@@ -13,8 +13,17 @@ export type SalonResult = {ok: boolean; message: string};
 const text = z.string().trim().min(1).max(200);
 // The backend allows 1 to 120 characters for the salon and owner names.
 const personOrSalonName = text.max(120);
-const createInput = z.object({name: personOrSalonName, owner_name: personOrSalonName, owner_email: z.email().max(254), city: text, area: text});
-const editInput = createInput.pick({name: true, city: true, area: true});
+// Optional on the backend: left out keeps what is stored, an empty string means "not known yet".
+const optional = z.string().trim().max(500).optional();
+const placeInput = {
+  address: optional,
+  phone: z.string().trim().max(30).optional(),
+  state: optional,
+  postal_code: z.string().trim().regex(/^([1-9]\d{5})?$/).optional(),
+};
+const createInput = z.object({name: personOrSalonName, owner_name: personOrSalonName, owner_email: z.email().max(254), city: text, area: text, ...placeInput,
+  plan_id: z.union([z.uuid(), z.literal('')]).optional(), status: z.enum(['pending', 'approved']).optional()});
+const editInput = createInput.pick({name: true, city: true, area: true, address: true, phone: true, state: true, postal_code: true});
 const ownerEmailInput = z.object({owner_email: z.string().trim().toLowerCase().pipe(createInput.shape.owner_email)});
 const salonId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -53,8 +62,11 @@ async function write(token: string, {method, body, suffix, saved, conflict, refu
   return failed('Service unavailable. Try again.');
 }
 
-const invalidInput = (error: z.ZodError) =>
-  failed(error.issues.some((issue) => issue.path[0] === 'owner_email') ? 'Enter a valid owner email.' : 'Check all fields.');
+const invalidInput = (error: z.ZodError) => {
+  const wrong = (field: string) => error.issues.some((issue) => issue.path[0] === field);
+  if (wrong('owner_email')) return failed('Enter a valid owner email.');
+  return failed(wrong('postal_code') ? 'Enter a 6-digit PIN code, or leave it empty.' : 'Check all fields.');
+};
 
 export async function createSalon(_previous: SalonResult, form: FormData): Promise<SalonResult> {
   const token = await writerToken();
@@ -63,7 +75,8 @@ export async function createSalon(_previous: SalonResult, form: FormData): Promi
   if (!values.success) return invalidInput(values.error);
   return write(token, {
     method: 'POST',
-    body: {values: values.data},
+    // No plan is sent by leaving it out; the backend refuses an empty one.
+    body: {values: {...values.data, plan_id: values.data.plan_id || undefined}},
     saved: 'Salon created. The owner will receive an invitation by email.',
     conflict: 'This owner email is already registered.',
   });

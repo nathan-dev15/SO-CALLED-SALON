@@ -11,6 +11,7 @@ from app.core.schemas import ModuleData, Row
 from app.db.models.salon import MembershipStatus
 from app.db.roles import DbRole
 from app.db.session import advisory_lock, switch_role
+from app.modules.billing import repository as billing
 from app.modules.identity.actor import Actor
 from app.modules.identity.invitations import Invitations
 from app.modules.tenants import repository
@@ -37,6 +38,10 @@ def _row(found) -> Row:
             "owner_email": found.owner_email or "",
             "city": found.city or "",
             "area": found.area or "",
+            "address": found.address or "",
+            "phone": found.phone or "",
+            "state": found.state or "",
+            "postal_code": found.postal_code or "",
             "status": _state(found),
             "plan": found.plan_name or "",
             "owner_status": "active" if found.owner_status == "active" else "invited",
@@ -90,6 +95,10 @@ class Onboarding:
     def create_tenant(self, actor: Actor, new: NewTenant) -> UUID:
         """The business, its first branch, the invited owner and the invitation, or nothing."""
         with actor.db.transaction() as session:
+            if new.plan_id is not None:
+                plan = billing.get_plan(session, new.plan_id)
+                if plan is None or not plan.active:
+                    raise AppError(422, message="Choose a plan from the list")
             switch_role(session, DbRole.AUTH)
             user_id = self._invitations.account_for(
                 session, email=new.owner_email, name=new.owner_name
@@ -101,10 +110,22 @@ class Onboarding:
             advisory_lock(session, "owner", user_id)
             if repository.works_at_a_business(session, user_id):
                 raise _owner_taken()
-            tenant_id = repository.add_tenant(session, name=new.name)
-            repository.add_primary_branch(
-                session, tenant_id, name=new.name, city=new.city, area=new.area
+            tenant_id = repository.add_tenant(
+                session, name=new.name, address=new.address, phone=new.phone
             )
+            repository.add_primary_branch(
+                session,
+                tenant_id,
+                name=new.name,
+                city=new.city,
+                area=new.area,
+                state=new.state,
+                postal_code=new.postal_code,
+            )
+            if new.plan_id is not None:
+                billing.assign_plan(session, tenant_id, new.plan_id)
+            if new.status == "approved":
+                repository.set_approved(session, tenant_id, True)
             membership_id = repository.add_owner_membership(
                 session, tenant_id, user_id, new.owner_email
             )
@@ -120,14 +141,19 @@ class Onboarding:
         self, actor: Actor, tenant_id: UUID, changes: TenantChanges
     ) -> ModuleData:
         values = changes.given()
-        place = {name: values[name] for name in ("city", "area") if name in values}
+        place = {
+            name: values[name]
+            for name in ("city", "area", "state", "postal_code")
+            if name in values
+        }
+        details = {name: values[name] for name in ("name", "address", "phone") if name in values}
         with actor.db.transaction() as session:
             advisory_lock(session, "catalog", tenant_id)
             stored = repository.tenant(session, tenant_id)
             if stored is None:
                 raise AppError(404)
-            if "name" in values:
-                repository.rename(session, tenant_id, values["name"])
+            if details:
+                repository.update_details(session, tenant_id, **details)
             if "status" in values:
                 repository.set_approved(session, tenant_id, values["status"] == "approved")
             if place:
