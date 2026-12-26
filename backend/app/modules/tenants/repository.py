@@ -7,6 +7,7 @@ from sqlalchemy import Row, and_, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.core.search import contains
+from app.db.models.catalogue import Plan
 from app.db.models.identity import User
 from app.db.models.salon import Branch, Membership, MembershipRole, MembershipStatus, Tenant
 
@@ -26,7 +27,9 @@ def _tenants():
             Membership.status.label("owner_status"),
             Branch.city,
             Branch.area,
+            Plan.name.label("plan_name"),
         )
+        .outerjoin(Plan, Plan.id == Tenant.plan_id)
         .outerjoin(
             Membership,
             (Membership.tenant_id == Tenant.id)

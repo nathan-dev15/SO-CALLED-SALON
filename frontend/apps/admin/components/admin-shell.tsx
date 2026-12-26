@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
-import {useState, type ComponentType} from 'react';
+import {useEffect, useState, type ComponentType} from 'react';
 import {
   AuditIcon,
   CalendarIcon,
@@ -19,6 +19,9 @@ import {
 
 export type NavItem = {href: string; label: string; slug: string};
 export type NavGroup = {label: string; items: NavItem[]};
+
+/** Where the icons-only choice is kept; each screen draws its own shell, so it has to outlive one. */
+const COLLAPSED_KEY = 'admin-menu-collapsed';
 
 /** One icon per released slug. A slug with no icon falls back to the salon mark rather than crash. */
 const icons: Record<string, ComponentType<IconProps>> = {
@@ -57,6 +60,18 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setCollapsed(window.localStorage.getItem(COLLAPSED_KEY) === '1'), []);
+  const toggleCollapsed = () => {
+    window.localStorage.setItem(COLLAPSED_KEY, collapsed ? '0' : '1');
+    setCollapsed(!collapsed);
+  };
+  const toggleGroup = (label: string) => setClosed((before) => {
+    const next = new Set(before);
+    if (!next.delete(label)) next.add(label);
+    return next;
+  });
   // A nav link is current when the path is exactly its href (so `/dashboard` does not light up on every child).
   const isCurrent = (href: string) => pathname === href;
   // Full literal class strings so Tailwind's source scan generates every variant (no dynamic prefix building).
@@ -64,14 +79,17 @@ export function AdminShell({
   // links out of the tab order so keyboard focus cannot land on off-screen links; `md:visible` keeps the
   // always-open desktop sidebar focusable.
   const navClass = open
-    ? 'admin-collapse grid w-full gap-4 overflow-hidden max-md:max-h-[80vh] md:max-h-none max-md:visible md:visible'
-    : 'admin-collapse grid w-full gap-4 overflow-hidden max-md:max-h-0 md:max-h-none max-md:invisible md:visible';
+    ? 'admin-collapse grid w-full content-start gap-4 overflow-y-auto max-md:max-h-[80vh] md:min-h-0 md:flex-1 max-md:visible md:visible'
+    : 'admin-collapse grid w-full content-start gap-4 overflow-y-auto max-md:max-h-0 md:min-h-0 md:flex-1 max-md:invisible md:visible';
 
   return (
-    <div className="admin-shell md:grid md:grid-cols-[256px_1fr]">
-      <aside className="admin-sidebar flex flex-col gap-4 p-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-between">
+    <div className={collapsed ? 'admin-shell md:grid md:grid-cols-[76px_1fr]' : 'admin-shell md:grid md:grid-cols-[256px_1fr]'}>
+      <aside className="admin-sidebar flex md:sticky md:top-0 md:h-screen flex-col gap-4 p-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-between">
         <div className="flex w-full items-center justify-between gap-3">
-          <Link href="/dashboard" className="admin-brand text-lg">{title}</Link>
+          <Link href="/dashboard" className={collapsed ? 'admin-brand text-lg md:sr-only' : 'admin-brand text-lg'}>{title}</Link>
+          <button type="button" className="ui-btn ui-btn-outline max-md:hidden" aria-pressed={collapsed} onClick={toggleCollapsed}>
+            <MenuIcon /><span className="ui-sr-only">{collapsed ? 'Expand menu' : 'Collapse menu'}</span>
+          </button>
           <button
             type="button"
             className="ui-btn ui-btn-outline md:hidden"
@@ -89,8 +107,16 @@ export function AdminShell({
         >
           {groups.map((group) => (
             <div key={group.label} className="grid gap-1">
-              <p className="admin-nav-group-label">{group.label}</p>
-              {group.items.map((item) => {
+              <button
+                type="button"
+                className={collapsed ? 'admin-nav-group md:sr-only' : 'admin-nav-group'}
+                aria-expanded={!closed.has(group.label)}
+                onClick={() => toggleGroup(group.label)}
+              >
+                <span className="admin-nav-group-label">{group.label}</span>
+                <span aria-hidden="true">{closed.has(group.label) ? '+' : '−'}</span>
+              </button>
+              {(collapsed || !closed.has(group.label)) && group.items.map((item) => {
                 const Icon = icons[item.slug] ?? SalonIcon;
                 return (
                   <Link
@@ -98,10 +124,11 @@ export function AdminShell({
                     href={item.href}
                     aria-current={isCurrent(item.href) ? 'page' : undefined}
                     className="admin-nav-link"
+                    title={collapsed ? item.label : undefined}
                     onClick={() => setOpen(false)}
                   >
                     <Icon className="h-[18px] w-[18px]" />
-                    <span>{item.label}</span>
+                    <span className={collapsed ? 'md:sr-only' : undefined}>{item.label}</span>
                   </Link>
                 );
               })}

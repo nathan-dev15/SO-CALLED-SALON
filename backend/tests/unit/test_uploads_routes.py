@@ -253,7 +253,7 @@ def _pdf() -> bytes:
 
 
 def _service(storage: _FakeStorage) -> UploadService:
-    return UploadService(_FakeDatabase(), storage)
+    return UploadService(_FakeDatabase(), storage, _FakeDatabase())
 
 
 def _pending(user_id, upload_id, content_type="image/png") -> UploadRow:

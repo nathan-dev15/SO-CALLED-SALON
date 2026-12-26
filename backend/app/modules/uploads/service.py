@@ -45,14 +45,19 @@ def _summary(row: UploadRow, storage: Storage) -> UploadSummary:
 
 
 class UploadService:
-    def __init__(self, database: Database, storage: Storage) -> None:
+    def __init__(
+        self, database: Database, storage: Storage, admin: Database | None = None
+    ) -> None:
         self._database = database
+        self._admin = admin
         self._storage = storage
 
     def _run(self, principal: Principal, work):
-        return self._database.run(
-            work, _DB_ROLE[principal.role], Scope(user_id=principal.user_id)
-        )
+        # Only the admin database may take the platform role.
+        database = self._admin if principal.role is Role.SUPER_ADMIN else self._database
+        if database is None:
+            raise AppError(503)
+        return database.run(work, _DB_ROLE[principal.role], Scope(user_id=principal.user_id))
 
     def presign(
         self, principal: Principal, *, filename: str, content_type: str, size: int

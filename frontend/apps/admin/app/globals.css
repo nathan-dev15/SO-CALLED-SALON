@@ -16,6 +16,8 @@ button,a{cursor:pointer}a{text-decoration:none}input{color:var(--ink,#171c19)}
 .admin-nav-link:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
 .admin-nav-group-label{font-size:10px;font-weight:750;letter-spacing:0.12em;text-transform:uppercase;color:rgba(255,255,255,0.55);padding:0 12px}
 .admin-sidebar{background:var(--ink);color:var(--white)}
+.admin-nav-group{display:flex;align-items:center;justify-content:space-between;min-height:32px;padding-right:12px;border-radius:8px;text-align:left;color:rgba(255,255,255,0.55)}
+.admin-nav-group:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
 .admin-brand{color:var(--lime);font-family:var(--font-display);font-weight:800}
 @media (prefers-reduced-motion:no-preference){
   .admin-nav-link{transition:background-color 140ms ease,color 140ms ease}

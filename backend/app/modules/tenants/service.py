@@ -38,6 +38,7 @@ def _row(found) -> Row:
             "city": found.city or "",
             "area": found.area or "",
             "status": _state(found),
+            "plan": found.plan_name or "",
             "owner_status": "active" if found.owner_status == "active" else "invited",
             # The list is ordered by it, so the screen can show what it is sorted on.
             "created_at": found.created_at.isoformat(),

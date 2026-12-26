@@ -25,6 +25,21 @@ const isoDate = (value: string | string[] | undefined) => (typeof value === 'str
 const unavailable = <p role="alert" className="ui-card ui-pill-bad">Service unavailable or invalid response. No live data displayed.</p>;
 
 /** One-way next-page link that keeps the current filters (the backend cursors are opaque, so there is no Back). */
+/** The API's cursor is the row offset, so the page before is one page-length back. */
+function tenantPages(basePath: string, query: Record<string, string>, cursor: string | undefined, next: string | null | undefined, perPage: number) {
+  const offset = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) || 0 : 0;
+  const href = (to?: string) => {
+    const params = new URLSearchParams(to ? {...query, cursor: to} : query).toString();
+    return params ? `${basePath}?${params}` : basePath;
+  };
+  const before = offset - perPage;
+  return {
+    offset,
+    previousHref: offset > 0 ? href(before > 0 ? Buffer.from(String(before)).toString('base64url') : undefined) : undefined,
+    nextHref: next ? href(next) : undefined,
+  };
+}
+
 function NextPage({basePath, query, data}: {basePath: string; query: Record<string, string>; data: ScreenData | null}) {
   if (!data?.next_cursor) return null;
   const params = new URLSearchParams({...query, cursor: data.next_cursor});
@@ -93,13 +108,12 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
     // filtered view only ever sees whichever of those 50 happen to match, and the "Needs attention" link cannot
     // reach pending salons past the first page.
     const filterQuery: Record<string, string> = {...(search ? {search} : {}), ...(status === 'all' ? {} : {status})};
-    const data = await readModule(role, slug, page(filterQuery));
+    const perPage = ['25', '50'].includes(String(query.rows)) ? Number(query.rows) : 10;
+    const data = await readModule(role, slug, page({...filterQuery, limit: String(perPage)}));
     if (!data) return unavailable;
     return (
-      <div className="grid gap-5">
-        <Salons rows={data.rows} canWrite={canWrite} search={search} status={status} />
-        <NextPage basePath={basePath} query={filterQuery} data={data} />
-      </div>
+      <Salons rows={data.rows} canWrite={canWrite} search={search} status={status} perPage={perPage}
+        {...tenantPages(basePath, {...filterQuery, ...(perPage === 10 ? {} : {rows: String(perPage)})}, cursor, data.next_cursor, perPage)} />
     );
   }
 

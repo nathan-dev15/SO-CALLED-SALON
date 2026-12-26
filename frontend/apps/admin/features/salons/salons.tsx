@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import {startTransition, useActionState, useEffect, useRef, useState, type FormEvent} from 'react';
+import {startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {ConfirmAction, DataTable, Drawer, EmptyState, StatusBadge, type ActionResult, type Column, type RecordRow, type Tone} from '@salon/ui';
 import {changeOwnerEmail, changeStatus, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
 
@@ -13,60 +13,91 @@ const emailField = ['owner_email', 'Owner email', 'email'] as const;
 const createFields = [editFields[0], ['owner_name', 'Owner name', 'text'], emailField, editFields[1], editFields[2]] as const;
 
 const value = (row: SalonRow, key: string) => String(row.values[key] ?? '');
-const approvalLabels: Record<string, string> = {approved: 'Approved', pending: 'Waiting for approval', suspended: 'Suspended', rejected: 'Rejected', closed: 'Closed'};
+const approvalLabels: Record<string, string> = {approved: 'Active', pending: 'Pending', suspended: 'Suspended', rejected: 'Rejected', closed: 'Closed'};
 const approvalTones: Record<string, Tone> = {approved: 'ok', pending: 'warn', suspended: 'bad', rejected: 'bad', closed: 'muted'};
 const ownerLabels: Record<string, string> = {invited: 'Invited, not yet accepted', active: 'Active'};
 
 const STATUSES = ['all', 'pending', 'approved', 'suspended', 'rejected', 'closed'] as const;
 export const SALON_BASE = '/dashboard/tenants';
 
+const PER_PAGE = [10, 25, 50];
+/** The first part of the salon's real id, short enough to read out. */
+const shortId = (id: string) => id.slice(0, 8).toUpperCase();
+
+type Props = {rows: SalonRow[]; canWrite: boolean; search?: string; status?: string; perPage?: number; offset?: number; previousHref?: string; nextHref?: string};
+
 /**
- * The salon lifecycle, re-skinned onto `DataTable` with status badges, a `?search=` box and a status filter —
- * the detail and all eight actions move into a right-hand `Drawer` so a row can still carry approve / reject /
- * suspend / reactivate / withdraw / resend-invitation / edit / change-owner-email. Destructive moves (reject,
- * suspend, withdraw) go through the shared `ConfirmAction`; the rest are a single click.
+ * Manage tenants: a filter bar, the table and paging. Every state change stays in the row's Drawer, and
+ * destructive ones (reject, suspend, withdraw) go through `ConfirmAction`.
  */
-export function Salons({rows, canWrite, search = '', status = 'all'}: {rows: SalonRow[]; canWrite: boolean; search?: string; status?: string}) {
+export function Salons({rows, canWrite, search = '', status = 'all', perPage = 10, offset = 0, previousHref, nextHref}: Props) {
   const columns: Column[] = [
-    {key: 'name', label: 'Salon'},
-    {key: 'place', label: 'Place', render: (r) => [value(r, 'area'), value(r, 'city')].filter(Boolean).join(', ') || '—'},
-    {key: 'owner_email', label: 'Owner', render: (r) => <span className="break-all">{value(r, 'owner_email') || '—'}</span>},
+    {key: 'id', label: 'Tenant ID', render: (r) => <span className="font-mono">{shortId(r.id)}</span>},
+    {key: 'name', label: 'Shop / address', render: (r) => <><span className="block font-bold">{value(r, 'name')}</span><span className="ui-muted block">{[value(r, 'area'), value(r, 'city')].filter(Boolean).join(', ') || '—'}</span></>},
+    {key: 'owner_email', label: 'Owner email', render: (r) => <><span className="block break-all">{value(r, 'owner_email') || '—'}</span>{value(r, 'owner_status') === 'invited' && <span className="ui-muted block">{ownerLabels.invited}</span>}</>},
+    {key: 'plan', label: 'Plan', render: (r) => value(r, 'plan') || '—'},
     {key: 'status', label: 'Status', render: (r) => <StatusBadge label={approvalLabels[value(r, 'status')] ?? value(r, 'status')} tone={approvalTones[value(r, 'status')] ?? 'muted'} dot />},
-    {key: 'owner_status', label: 'Owner account', render: (r) => <StatusBadge label={ownerLabels[value(r, 'owner_status')] ?? value(r, 'owner_status')} tone={value(r, 'owner_status') === 'active' ? 'ok' : 'warn'} />},
   ];
-  if (canWrite) columns.push({key: '_manage', label: 'Manage', render: (r) => <Manage row={r} />});
+  if (canWrite) columns.push({key: '_manage', label: 'Actions', render: (r) => <Manage row={r} />});
+  const unfiltered = status === 'all' && !search;
 
   return (
     <div className="grid gap-5">
-      <Toolbar search={search} status={status} />
-      {canWrite && <SalonForm title="Add salon" fields={createFields} action={createSalon} submitLabel="Create salon" resetOnSuccess />}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="ui-muted">Shop address, owner access and subscriptions.</p>
+        {canWrite && <AddTenant />}
+      </div>
+      <Toolbar search={search} status={status} perPage={perPage} />
       {rows.length === 0
-        ? <EmptyState title={status === 'all' && !search ? 'No salons yet.' : 'No salons match this view.'} body={status === 'all' && !search ? 'Create the first one to invite its owner.' : undefined} action={status === 'all' && !search ? undefined : <Link href={SALON_BASE} className="tap underline">Clear filters</Link>} />
+        ? <EmptyState title={unfiltered ? 'No salons yet.' : 'No salons match this view.'} body={unfiltered ? 'Create the first one to invite its owner.' : undefined} />
         : <DataTable columns={columns} rows={rows} caption="salons list" />}
+      {rows.length > 0 && (
+        <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
+          <p className="ui-muted">Showing {offset + 1}–{offset + rows.length}</p>
+          <div className="flex gap-2">
+            {previousHref && <Link className="ui-btn ui-btn-outline" href={previousHref}>Previous</Link>}
+            {nextHref && <Link className="ui-btn ui-btn-outline" href={nextHref}>Next</Link>}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
 
-function Toolbar({search, status}: {search: string; status: string}) {
-  const href = (next: string) => (next === 'all' ? SALON_BASE : `${SALON_BASE}?status=${next}`) + (search ? `${next === 'all' ? '?' : '&'}search=${encodeURIComponent(search)}` : '');
+function AddTenant() {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="grid gap-3">
-      <div className="ui-subnav" role="group" aria-label="Filter by status">
-        {STATUSES.map((s) => (
-          <Link key={s} href={href(s)} aria-current={status === s ? 'true' : undefined} className={`ui-chip ${status === s ? 'ui-chip-active' : ''}`.trimEnd()}>
-            {s === 'all' ? 'All' : (approvalLabels[s] ?? s)}
-          </Link>
-        ))}
-      </div>
-      <form action={SALON_BASE} className="flex flex-wrap items-end gap-2" role="search">
-        {status !== 'all' && <input type="hidden" name="status" value={status} readOnly />}
-        <label className="grid gap-1 text-sm">Search
-          <input name="search" type="search" defaultValue={search} placeholder="Salon name or owner email" maxLength={80} className="ui-chip" />
-        </label>
-        <button className="ui-btn ui-btn-primary">Search</button>
-        {search && <Link href={status === 'all' ? SALON_BASE : `${SALON_BASE}?status=${status}`} className="tap underline">Clear</Link>}
-      </form>
-    </div>
+    <>
+      <button type="button" className="ui-btn ui-btn-primary" onClick={() => setOpen(true)}>Add tenant</button>
+      <Drawer open={open} title="New tenant" onClose={() => setOpen(false)}>
+        <SalonForm title="Add tenant" fields={createFields} action={createSalon} submitLabel="Create salon" resetOnSuccess />
+      </Drawer>
+    </>
+  );
+}
+
+/** A plain GET form, so a filtered view has its own address. Choosing from a list applies it at once. */
+function Toolbar({search, status, perPage}: {search: string; status: string; perPage: number}) {
+  const apply = (event: ChangeEvent<HTMLSelectElement>) => event.currentTarget.form?.requestSubmit();
+  const key = `${search}|${status}|${perPage}`;
+  return (
+    <form key={key} action={SALON_BASE} role="search" className="ui-table-wrap flex flex-wrap items-end gap-3 p-4">
+      <label className="grid min-w-52 flex-[2] gap-1 text-sm font-bold">Search
+        <input name="search" type="search" defaultValue={search} placeholder="Salon name or owner email" maxLength={80} className="ui-chip w-full" />
+      </label>
+      <label className="grid min-w-40 flex-1 gap-1 text-sm font-bold">Status
+        <select name="status" defaultValue={status} onChange={apply} className="ui-chip w-full">
+          {STATUSES.map((s) => <option key={s} value={s}>{s === 'all' ? 'All' : (approvalLabels[s] ?? s)}</option>)}
+        </select>
+      </label>
+      <label className="grid min-w-24 flex-1 gap-1 text-sm font-bold">Rows
+        <select name="rows" defaultValue={String(perPage)} onChange={apply} className="ui-chip w-full">
+          {PER_PAGE.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <button className="ui-sr-only">Apply filters</button>
+      <Link href={SALON_BASE} className="ui-btn ui-btn-outline">Reset</Link>
+    </form>
   );
 }
 
