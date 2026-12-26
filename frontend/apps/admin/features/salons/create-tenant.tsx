@@ -10,7 +10,7 @@ export type PlanOption = {id: string; label: string};
 
 /** The new-tenant screen: the shop on one side, its owner on the other. The owner sets their own password from
     the emailed invitation, so none is asked for here. */
-export function CreateTenant({plans}: {plans: PlanOption[]}) {
+export function CreateTenant({plans}: {plans: PlanOption[] | null}) {
   const [result, submit, pending] = useActionState(createSalon, initial);
   const form = useRef<HTMLFormElement>(null);
   // Submitting from onSubmit keeps what was typed when the save fails; `action` covers a post before hydration.
@@ -51,9 +51,11 @@ export function CreateTenant({plans}: {plans: PlanOption[]}) {
             <Field label="Subscription plan">
               <select name="plan_id" defaultValue="" className={input}>
                 <option value="">No plan yet (trial)</option>
-                {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.label}</option>)}
+                {plans?.map((plan) => <option key={plan.id} value={plan.id}>{plan.label}</option>)}
               </select>
             </Field>
+            {plans === null && <p role="alert" className="ui-field-error">Plans could not be loaded. Reload the page, or give the salon a plan later.</p>}
+            {plans?.length === 0 && <p className="ui-muted">There are no active plans yet. <Link className="underline" href="/dashboard/plans">Add a subscription plan</Link></p>}
             <Field label="Tenant status" hint="Active salons are listed to the public at once.">
               <select name="status" defaultValue="pending" className={input}>
                 <option value="pending">Pending</option>
