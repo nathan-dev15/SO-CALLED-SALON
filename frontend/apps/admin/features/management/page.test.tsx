@@ -10,6 +10,7 @@ vi.mock('next/cache', () => ({revalidatePath: vi.fn()}));
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
   usePathname: () => '/dashboard/plans',
+  useRouter: () => ({push: vi.fn(), replace: vi.fn()}),
   notFound: () => {
     throw new Error('NOT_FOUND');
   },
@@ -89,42 +90,46 @@ describe('admin plans screen', () => {
   });
 });
 
-describe('admin tenants screen (review cleanup)', () => {
+describe('admin tenants screen', () => {
   const salon = (id: string, status: string) => ({id, values: {name: `Salon ${id}`, city: 'City', area: 'Area', owner_email: `${id}@x.test`, status, owner_status: 'active'}});
-  async function openTenants(query: Record<string, string>, rows: object[], next_cursor: string | null) {
+  async function openTenants(query: Record<string, string | string[]>, {permissions = ['super_admin.tenants.read'], body = {} as object} = {}) {
     const fetchMock = stubBackend({
-      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.tenants.read']}},
-      SUPER_ADMIN_TENANTS_PATH: {body: {rows, next_cursor}},
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions}},
+      SUPER_ADMIN_TENANTS_PATH: {body: {rows: [salon('s1', 'pending')], total: 1, all_total: 3, options: {}, ...body}},
     });
     render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'tenants', query}));
-    const call = fetchMock.mock.calls.find(([input]) => new URL(input as string | URL).pathname === '/SUPER_ADMIN_TENANTS_PATH');
-    return new URL(call![0] as string | URL);
+    return fetchMock.mock.calls.map(([input]) => new URL(input as string | URL)).filter((url) => url.pathname === '/SUPER_ADMIN_TENANTS_PATH');
   }
 
-  it('sends the status to the backend as a query param (not a client slice) and keeps Next page on the filtered view', async () => {
-    const url = await openTenants({status: 'pending'}, [salon('s1', 'pending')], 'CUR');
-    expect(url.searchParams.get('status')).toBe('pending');
-    expect(url.searchParams.get('limit')).toBe('10');
-    const next = screen.getByRole('link', {name: /Next/});
-    expect(next.getAttribute('href')).toContain('status=pending');
-    expect(next.getAttribute('href')).toContain('cursor=CUR');
+  it('sends the search, filters, sort and page to the backend', async () => {
+    const [url] = await openTenants({search: 'noir', status: ['pending', 'closed'], city: 'Chennai', plan: '', sort: 'name', dir: 'desc', per: '20', page: '2'});
+    expect(url!.searchParams.getAll('status')).toEqual(['pending', 'closed']);
+    expect(Object.fromEntries(url!.searchParams)).toMatchObject({search: 'noir', city: 'Chennai', plan: '', sort: 'name', desc: 'true', limit: '20'});
+    expect(Buffer.from(url!.searchParams.get('cursor')!, 'base64url').toString()).toBe('20');
+    expect(screen.getByText('1 of 3 tenants')).toBeInTheDocument();
   });
 
-  it('sends no status param on the all view', async () => {
-    const url = await openTenants({}, [salon('s1', 'pending')], null);
-    expect(url.searchParams.get('status')).toBeNull();
-    expect(screen.queryByRole('link', {name: /Next/})).not.toBeInTheDocument();
+  it('shows the last page when asked for one past the end', async () => {
+    const calls = await openTenants({page: '9'}, {body: {rows: [], total: 12}});
+    expect(calls).toHaveLength(2);
+    expect(Buffer.from(calls[1]!.searchParams.get('cursor')!, 'base64url').toString()).toBe('10');
   });
 
-  it('offers Add tenant and Manage to an admin who may write tenants', async () => {
-    stubBackend({
-      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.tenants.read', 'super_admin.tenants.write']}},
-      SUPER_ADMIN_TENANTS_PATH: {body: {rows: [salon('s1', 'pending')], total: 1}},
-    });
-    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'tenants', query: {}}));
+  it('offers Add tenant and Manage only to an admin who may write tenants', async () => {
+    await openTenants({}, {permissions: ['super_admin.tenants.read', 'super_admin.tenants.write']});
     expect(screen.getByRole('link', {name: 'Add tenant'})).toHaveAttribute('href', '/dashboard/tenants/new');
-    expect(screen.getByRole('button', {name: 'Manage'})).toBeInTheDocument();
-    expect(screen.getByText('Showing 1–1 of 1 records')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Manage Salon s1'})).toBeInTheDocument();
+  });
+
+  it('offers a read-only admin neither', async () => {
+    await openTenants({});
+    expect(screen.queryByRole('link', {name: 'Add tenant'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Manage Salon s1'})).not.toBeInTheDocument();
+  });
+
+  it('says the service is unavailable rather than show a wrong list', async () => {
+    await openTenants({}, {body: {rows: 'nonsense'}});
+    expect(screen.getByRole('alert')).toHaveTextContent('Service unavailable');
   });
 });
 

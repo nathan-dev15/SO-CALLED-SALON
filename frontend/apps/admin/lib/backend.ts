@@ -13,11 +13,12 @@ async function callerHeaders(init?:HeadersInit){
  return result;
 }
 // `suffix` addresses one record under a configured path, for example `/<id>/invite`. The caller validates the id.
-export async function backend(endpoint:string,init:RequestInit={},query:Record<string,string>={},suffix=''){
+export async function backend(endpoint:string,init:RequestInit={},query:Record<string,string|string[]>={},suffix=''){
  const base=process.env.API_BASE_URL;const path=process.env[endpoint];
  if(!base||!path||!path.startsWith('/')||path.startsWith('//'))throw new Error('Backend configuration missing');
  const origin=new URL(base);const url=new URL(path+suffix,origin);if(url.origin!==origin.origin)throw new Error('Invalid API origin');
  if(process.env.NODE_ENV==='production'&&origin.protocol!=='https:')throw new Error('HTTPS required');
- for(const [key,value] of Object.entries(query))url.searchParams.set(key,value);
+ // A list sends its key once per value: ?status=pending&status=closed
+ for(const [key,value] of Object.entries(query))for(const one of [value].flat())url.searchParams.append(key,one);
  return fetch(url,{...init,headers:await callerHeaders(init.headers),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
 }
