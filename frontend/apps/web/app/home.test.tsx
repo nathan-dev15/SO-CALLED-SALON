@@ -184,3 +184,12 @@ describe('salons strip', () => {
     expect(screen.queryByText(/\bnew\b/i)).not.toBeInTheDocument();
   });
 });
+
+describe('home page accent', () => {
+  it('asks for the sheet of the chosen colour, so an open tab picks up a change', async () => {
+    stubBackend({API_MARKETPLACE_PATH: {body: []}, API_HOME_CONFIG_PATH: {body: {snow_enabled: false, theme: {accent: '#ff8800', hero_style: 'light'}, promo_banner_url: null}}});
+    render(await Home());
+    expect(screen.getByRole('main')).toHaveAttribute('data-accent', '#ff8800');
+    expect(document.querySelector('link[href="/home-theme.css?accent=%23ff8800"]')).not.toBeNull();
+  });
+});
