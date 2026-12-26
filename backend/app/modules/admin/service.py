@@ -8,8 +8,11 @@ from uuid import UUID
 
 from app.booking.slots import INDIA  # one definition of India time for the whole product
 from app.core.errors import AppError
+from app.core.facets import tally
 from app.core.paging import Page
-from app.core.schemas import ModuleData, Row
+from app.core.permissions import Role
+from app.core.schemas import FilteredList, ModuleData, Row
+from app.db.models.identity import UserStatus
 from app.db.models.messaging import EmailKind
 from app.db.outbox import enqueue_email
 from app.db.session import advisory_lock
@@ -36,11 +39,28 @@ _TRANSITIONS = frozenset(
 )
 
 
-def list_users(actor: Actor, page: Page, search: str | None = None) -> ModuleData:
+def list_users(
+    actor: Actor,
+    page: Page,
+    filters: repository.UserFilters = repository.ALL_USERS,
+    sort: str = "recent",
+    desc: bool = False,
+) -> FilteredList:
     with actor.db.transaction() as session:
         found = repository.users(
-            session, limit=page.limit + 1, offset=page.offset, search=search
+            session,
+            limit=page.limit + 1,
+            offset=page.offset,
+            filters=filters,
+            sort=sort,
+            desc=desc,
         )
+        all_total, groups = repository.user_counts(session, filters)
+    total, options = tally(
+        groups,
+        {"role": filters.role, "status": filters.status},
+        {"role": [role.value for role in Role], "status": [s.value for s in UserStatus]},
+    )
     rows = [
         Row(
             id=str(u.id),
@@ -54,7 +74,13 @@ def list_users(actor: Actor, page: Page, search: str | None = None) -> ModuleDat
         )
         for u in found[: page.limit]
     ]
-    return ModuleData(rows=rows, next_cursor=page.next_cursor(found))
+    return FilteredList(
+        rows=rows,
+        next_cursor=page.next_cursor(found),
+        total=total,
+        all_total=all_total,
+        options=options,
+    )
 
 
 def _changes(event) -> str:
@@ -280,13 +306,35 @@ def _category_row(found) -> Row:
     )
 
 
-def list_categories(actor: Actor, page: Page) -> ModuleData:
+def list_categories(
+    actor: Actor,
+    page: Page,
+    filters: repository.CategoryFilters = repository.ALL_CATEGORIES,
+    sort: str = "name",
+    desc: bool = False,
+) -> FilteredList:
     """Retired categories are listed too, each with its `active` flag."""
     with actor.db.transaction() as session:
-        found = repository.categories(session, limit=page.limit + 1, offset=page.offset)
-    return ModuleData(
+        found = repository.categories(
+            session,
+            limit=page.limit + 1,
+            offset=page.offset,
+            filters=filters,
+            sort=sort,
+            desc=desc,
+        )
+        all_total, groups = repository.category_counts(session, filters)
+    total, options = tally(
+        groups,
+        {"status": filters.status, "usage": filters.usage},
+        {"status": ("active", "retired"), "usage": ("used", "unused")},
+    )
+    return FilteredList(
         rows=[_category_row(c) for c in found[: page.limit]],
         next_cursor=page.next_cursor(found),
+        total=total,
+        all_total=all_total,
+        options=options,
     )
 
 
@@ -322,10 +370,30 @@ def update_category(actor: Actor, category_id: UUID, changes: CategoryChanges) -
 # ── Read-only platform lists ──────────────────────────────────────────────
 
 
-def list_stylists(actor: Actor, page: Page) -> ModuleData:
+def list_stylists(
+    actor: Actor,
+    page: Page,
+    filters: repository.StylistFilters = repository.ALL_STYLISTS,
+    sort: str = "recent",
+    desc: bool = False,
+) -> FilteredList:
     with actor.db.transaction() as session:
-        found = repository.stylists(session, limit=page.limit + 1, offset=page.offset)
-    return ModuleData(
+        found = repository.stylists(
+            session,
+            limit=page.limit + 1,
+            offset=page.offset,
+            filters=filters,
+            sort=sort,
+            desc=desc,
+        )
+        all_total, groups = repository.stylist_counts(session, filters)
+    salons = sorted({salon for _, salon, _ in groups if salon}, key=str.lower)
+    total, options = tally(
+        groups,
+        {"status": filters.status, "salon": filters.salon},
+        {"status": ("active", "inactive"), "salon": salons},
+    )
+    return FilteredList(
         rows=[
             Row(
                 id=str(s.id),
@@ -340,6 +408,9 @@ def list_stylists(actor: Actor, page: Page) -> ModuleData:
             for s in found[: page.limit]
         ],
         next_cursor=page.next_cursor(found),
+        total=total,
+        all_total=all_total,
+        options=options,
     )
 
 

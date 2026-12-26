@@ -10,7 +10,7 @@ from app.api.services import get_services
 from app.core.errors import AppError
 from app.core.paging import Page, page
 from app.core.permissions import Role
-from app.core.schemas import Create, ModuleData, Update
+from app.core.schemas import Create, FilteredList, ModuleData, Update
 from app.core.search import search_text
 from app.modules.identity.actor import Actor
 from app.modules.identity.schemas import Accepted
@@ -22,7 +22,6 @@ from app.modules.tenants.schemas import (
     OwnerInvite,
     PinCode,
     TenantChanges,
-    TenantList,
     TenantSort,
     TenantStatus,
 )
@@ -53,7 +52,7 @@ def tenants(
     pin: PinCode | None = Query(None),
     sort: TenantSort = Query(TenantSort.RECENT),
     desc: bool = Query(False),
-) -> TenantList:
+) -> FilteredList:
     """`search` matches the salon name, owner email, area, city or the start of the salon id.
     `status` and `city` may repeat; `plan` is a plan name, empty for salons with no plan.
     Everything is applied in SQL, so paging stays correct."""

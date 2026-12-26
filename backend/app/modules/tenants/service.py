@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.paging import Page
 from app.core.rate_limit import INVITATIONS, RateLimiter
-from app.core.schemas import ModuleData, Row
+from app.core.schemas import Choice, FilteredList, ModuleData, Row
 from app.db.models.salon import MembershipStatus
 from app.db.roles import DbRole
 from app.db.session import advisory_lock, switch_role
@@ -15,7 +15,7 @@ from app.modules.billing import repository as billing
 from app.modules.identity.actor import Actor
 from app.modules.identity.invitations import Invitations
 from app.modules.tenants import repository
-from app.modules.tenants.schemas import Choice, NewTenant, TenantChanges, TenantList
+from app.modules.tenants.schemas import NewTenant, TenantChanges
 
 
 def _state(found) -> str:
@@ -57,7 +57,7 @@ def list_tenants(
     filters: repository.TenantFilters = repository.NO_FILTERS,
     sort: str = "recent",
     desc: bool = False,
-) -> TenantList:
+) -> FilteredList:
     with actor.db.transaction() as session:
         found = repository.tenants(
             session,
@@ -70,7 +70,7 @@ def list_tenants(
         total = repository.count_tenants(session, filters)
         all_total = repository.count_tenants(session)
         facets = repository.facets(session, filters)
-    return TenantList(
+    return FilteredList(
         rows=[_row(t) for t in found[: page.limit]],
         next_cursor=page.next_cursor(found),
         total=total,

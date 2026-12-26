@@ -65,3 +65,16 @@ class ModuleData(BaseModel):
     next_cursor: str | None = None
     total: int | None = None
     """How many records match the filters, on lists that number their pages."""
+
+
+class Choice(BaseModel):
+    """One choice of a list filter, and how many records it would show."""
+
+    value: str
+    count: int
+
+
+class FilteredList(ModuleData):
+    all_total: int = 0
+    """How many records exist, with nothing searched or filtered."""
+    options: dict[str, list[Choice]] = Field(default_factory=dict)

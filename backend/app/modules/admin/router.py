@@ -4,6 +4,7 @@ Super Admin only: every route declares `allow(Role.SUPER_ADMIN, permission=...)`
 reads run as `salon_platform` under their own row-security policies.
 """
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -14,9 +15,11 @@ from app.api.services import get_limiter
 from app.core.paging import Page, page
 from app.core.permissions import Role
 from app.core.rate_limit import ADMIN_REPORTS, RateLimiter
-from app.core.schemas import Create, ModuleData, Update
+from app.core.schemas import Create, FilteredList, ModuleData, Update
 from app.core.search import MAX_SEARCH, search_text
+from app.db.models.identity import UserStatus
 from app.modules.admin import service
+from app.modules.admin.repository import CategoryFilters, StylistFilters, UserFilters
 from app.modules.admin.schemas import (
     AppointmentStatusFilter,
     CategoryChanges,
@@ -42,9 +45,19 @@ def _admin(permission: str):
 @router.get(
     "/categories", dependencies=_admin("categories.read"), response_model_exclude_none=True
 )
-def categories(actor: Actor = Depends(get_actor), paging: Page = Depends(page)) -> ModuleData:
-    """Active and retired alike; each row carries `active`."""
-    return service.list_categories(actor, paging)
+def categories(
+    actor: Actor = Depends(get_actor),
+    paging: Page = Depends(page),
+    search: str | None = Depends(search_text),
+    status: Literal["active", "retired"] | None = Query(None),
+    usage: Literal["used", "unused"] | None = Query(None),
+    sort: Literal["name", "services", "status", "recent"] = Query("name"),
+    desc: bool = Query(False),
+) -> FilteredList:
+    """Active and retired alike; each row carries `active`. `search` matches the name or
+    description. Filtering and sorting happen in SQL, so paging stays correct."""
+    filters = CategoryFilters(search, status, usage)
+    return service.list_categories(actor, paging, filters, sort, desc)
 
 
 @router.post(
@@ -77,9 +90,14 @@ def users(
     actor: Actor = Depends(get_actor),
     paging: Page = Depends(page),
     search: str | None = Depends(search_text),
-) -> ModuleData:
+    role: Role | None = Query(None),
+    status: UserStatus | None = Query(None),
+    sort: Literal["recent", "name", "email", "role", "status"] = Query("recent"),
+    desc: bool = Query(False),
+) -> FilteredList:
     """`search` matches the name or the email address, ignoring case."""
-    return service.list_users(actor, paging, search)
+    filters = UserFilters(search, role, status)
+    return service.list_users(actor, paging, filters, sort, desc)
 
 
 @router.get("/audit", dependencies=_admin("audit.read"), response_model_exclude_none=True)
@@ -153,8 +171,18 @@ def change_tenant_status(
 
 
 @router.get("/stylists", dependencies=_admin("tenants.read"), response_model_exclude_none=True)
-def stylists(actor: Actor = Depends(get_actor), paging: Page = Depends(page)) -> ModuleData:
-    return service.list_stylists(actor, paging)
+def stylists(
+    actor: Actor = Depends(get_actor),
+    paging: Page = Depends(page),
+    search: str | None = Depends(search_text),
+    status: Literal["active", "inactive"] | None = Query(None),
+    salon: str | None = Query(None, max_length=120),
+    sort: Literal["recent", "name", "salon", "branches", "status"] = Query("recent"),
+    desc: bool = Query(False),
+) -> FilteredList:
+    """`search` matches the stylist's or the salon's name, ignoring case."""
+    filters = StylistFilters(search, status, salon)
+    return service.list_stylists(actor, paging, filters, sort, desc)
 
 
 @router.get(

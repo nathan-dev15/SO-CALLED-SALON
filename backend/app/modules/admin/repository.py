@@ -5,6 +5,7 @@ grants `SELECT` to that role under its own row-security policy; nothing bypasses
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
@@ -55,22 +56,66 @@ def _works_as(role: MembershipRole):
     )
 
 
-def users(session: Session, *, limit: int, offset: int, search: str | None = None) -> Sequence[Row]:
-    """Newest first. An account is a Super Admin, an owner, a stylist or else a customer."""
-    role = case(
+@dataclass(frozen=True)
+class UserFilters:
+    search: str | None = None
+    role: str | None = None  # SUPER_ADMIN, TENANT_ADMIN, STYLIST or CUSTOMER
+    status: str | None = None  # a `UserStatus`
+
+
+ALL_USERS = UserFilters()
+
+
+def _role():
+    """An account is a Super Admin, an owner, a stylist or else a customer."""
+    return case(
         (exists().where(PlatformAdmin.user_id == User.id), "SUPER_ADMIN"),
         (_works_as(MembershipRole.OWNER), "TENANT_ADMIN"),
         (_works_as(MembershipRole.STYLIST), "STYLIST"),
         else_="CUSTOMER",
     )
+
+
+def users(
+    session: Session,
+    *,
+    limit: int,
+    offset: int,
+    filters: UserFilters = ALL_USERS,
+    sort: str = "recent",
+    desc: bool = False,
+) -> Sequence[Row]:
+    """`recent` is newest first unless reversed; the other sorts are A to Z."""
+    role = _role()
     query = select(
         User.id, User.name, User.email, User.status, User.created_at, role.label("role")
     )
-    if search:
-        query = query.where(contains(search, User.name, User.email))
+    if filters.search:
+        query = query.where(contains(filters.search, User.name, User.email))
+    if filters.role:
+        query = query.where(role == filters.role)
+    if filters.status:
+        query = query.where(User.status == filters.status)
+    column, reverse = {
+        "recent": (User.created_at, not desc),
+        "name": (func.lower(User.name), desc),
+        "email": (func.lower(User.email), desc),
+        "role": (role, desc),
+        "status": (User.status, desc),
+    }[sort]
+    ordering = column.desc() if reverse else column.asc()
     return session.execute(
-        query.order_by(User.created_at.desc(), User.id).limit(limit).offset(offset)
+        query.order_by(ordering.nulls_last(), User.id).limit(limit).offset(offset)
     ).all()
+
+
+def user_counts(session: Session, filters: UserFilters) -> tuple[int, list[tuple]]:
+    """How many accounts exist, and `(role, status, count)` for those matching the search."""
+    query = select(_role().label("role"), User.status.label("status"))
+    if filters.search:
+        query = query.where(contains(filters.search, User.name, User.email))
+    matching = query.subquery()
+    return _total(session, User), _grouped(session, matching.c.role, matching.c.status)
 
 
 def audit_events(
@@ -246,11 +291,68 @@ def _category():
     )
 
 
-def categories(session: Session, *, limit: int, offset: int) -> Sequence[Row]:
-    """Retired categories included: the Super Admin is the one who can bring them back."""
+@dataclass(frozen=True)
+class CategoryFilters:
+    """What the category list was asked for. An empty field keeps every category."""
+
+    search: str | None = None
+    status: str | None = None  # "active" or "retired"
+    usage: str | None = None  # "used" or "unused": whether any service is filed under it
+
+
+ALL_CATEGORIES = CategoryFilters()
+
+
+def _used():
+    return exists().where(Service.category_id == Category.id)
+
+
+def _searched(query, filters: CategoryFilters):
+    if filters.search:
+        query = query.where(contains(filters.search, Category.name, Category.description))
+    return query
+
+
+def categories(
+    session: Session,
+    *,
+    limit: int,
+    offset: int,
+    filters: CategoryFilters = ALL_CATEGORIES,
+    sort: str = "name",
+    desc: bool = False,
+) -> Sequence[Row]:
+    """Retired categories included: the Super Admin is the one who can bring them back.
+    `recent` is newest first and `status` puts active first, unless reversed."""
+    query = _searched(_category(), filters)
+    if filters.status:
+        query = query.where(Category.active.is_(filters.status == "active"))
+    if filters.usage:
+        query = query.where(_used() if filters.usage == "used" else ~_used())
+    name = func.lower(Category.name)
+    services = query.selected_columns.services
+    column, reverse = {
+        "name": (name, desc),
+        "services": (services, desc),
+        "status": (Category.active, not desc),
+        "recent": (Category.created_at, not desc),
+    }[sort]
+    ordering = column.desc() if reverse else column.asc()
     return session.execute(
-        _category().order_by(Category.name, Category.id).limit(limit).offset(offset)
+        query.order_by(ordering, name, Category.id).limit(limit).offset(offset)
     ).all()
+
+
+def category_counts(session: Session, filters: CategoryFilters) -> tuple[int, list[tuple]]:
+    """How many categories exist, and `(status, usage, count)` for those matching the search."""
+    matching = _searched(
+        select(
+            case((Category.active, "active"), else_="retired").label("status"),
+            case((_used(), "used"), else_="unused").label("usage"),
+        ),
+        filters,
+    ).subquery()
+    return _total(session, Category), _grouped(session, matching.c.status, matching.c.usage)
 
 
 def category(session: Session, category_id: UUID) -> Row | None:
@@ -284,11 +386,48 @@ def update_category(session: Session, category_id: UUID, **values) -> Row | None
     return category(session, category_id)
 
 
+def _total(session: Session, model) -> int:
+    found = session.execute(select(func.count()).select_from(model)).all()
+    return found[0][0] if found else 0
+
+
+def _grouped(session: Session, *columns) -> list[tuple]:
+    """`(value, …, count)` for each combination of `columns` of one subquery."""
+    query = select(*columns, func.count()).group_by(*columns)
+    return [tuple(row) for row in session.execute(query).all()]
+
+
 # ── Read-only platform lists ──────────────────────────────────────────────
 
 
-def stylists(session: Session, *, limit: int, offset: int) -> Sequence[Row]:
-    """Every salon's stylists, newest first, with the salon they work for."""
+@dataclass(frozen=True)
+class StylistFilters:
+    search: str | None = None
+    status: str | None = None  # "active" or "inactive"
+    salon: str | None = None  # a salon's name
+
+
+ALL_STYLISTS = StylistFilters()
+
+
+def _searched_stylists(query, filters: StylistFilters):
+    query = query.outerjoin(Tenant, Tenant.id == Stylist.tenant_id)
+    if filters.search:
+        query = query.where(contains(filters.search, Stylist.display_name, Tenant.name))
+    return query
+
+
+def stylists(
+    session: Session,
+    *,
+    limit: int,
+    offset: int,
+    filters: StylistFilters = ALL_STYLISTS,
+    sort: str = "recent",
+    desc: bool = False,
+) -> Sequence[Row]:
+    """Every salon's stylists with the salon they work for. `recent` is newest first and
+    `status` puts active first, unless reversed."""
     branches = (
         select(func.count())
         .select_from(StylistBranch)
@@ -298,7 +437,7 @@ def stylists(session: Session, *, limit: int, offset: int) -> Sequence[Row]:
         )
         .scalar_subquery()
     )
-    return session.execute(
+    query = _searched_stylists(
         select(
             Stylist.id,
             Stylist.display_name,
@@ -306,12 +445,36 @@ def stylists(session: Session, *, limit: int, offset: int) -> Sequence[Row]:
             Stylist.created_at,
             Tenant.name.label("salon_name"),
             branches.label("branch_count"),
-        )
-        .outerjoin(Tenant, Tenant.id == Stylist.tenant_id)
-        .order_by(Stylist.created_at.desc(), Stylist.id)
-        .limit(limit)
-        .offset(offset)
+        ),
+        filters,
+    )
+    if filters.status:
+        query = query.where(Stylist.active.is_(filters.status == "active"))
+    if filters.salon:
+        query = query.where(Tenant.name == filters.salon)
+    column, reverse = {
+        "recent": (Stylist.created_at, not desc),
+        "name": (func.lower(Stylist.display_name), desc),
+        "salon": (func.lower(Tenant.name), desc),
+        "branches": (branches, desc),
+        "status": (Stylist.active, not desc),
+    }[sort]
+    ordering = column.desc() if reverse else column.asc()
+    return session.execute(
+        query.order_by(ordering, Stylist.id).limit(limit).offset(offset)
     ).all()
+
+
+def stylist_counts(session: Session, filters: StylistFilters) -> tuple[int, list[tuple]]:
+    """How many stylists exist, and `(status, salon, count)` for those matching the search."""
+    matching = _searched_stylists(
+        select(
+            case((Stylist.active, "active"), else_="inactive").label("status"),
+            func.coalesce(Tenant.name, "").label("salon"),
+        ),
+        filters,
+    ).subquery()
+    return _total(session, Stylist), _grouped(session, matching.c.status, matching.c.salon)
 
 
 def appointments(

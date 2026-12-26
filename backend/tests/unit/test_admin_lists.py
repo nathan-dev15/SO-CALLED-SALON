@@ -52,6 +52,12 @@ def signed_in(app, monkeypatch):
 
 # -- access ---------------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def list_counts(monkeypatch):
+    for name in ("category_counts", "user_counts", "stylist_counts"):
+        monkeypatch.setattr(repository, name, lambda session, filters: (0, []))
+
+
 NEW_ROUTES = ("categories", "stylists", "appointments", "files", "sessions")
 
 
@@ -115,7 +121,7 @@ def categories(monkeypatch):
     """An in-memory `platform.categories`."""
     store: dict = {}
 
-    def listed(session, *, limit, offset):
+    def listed(session, *, limit, offset, **asked):
         return sorted(store.values(), key=lambda c: c.name)[offset : offset + limit]
 
     def one(session, category_id):
@@ -154,6 +160,29 @@ def test_a_retired_category_is_still_listed_with_its_flag(signed_in, categories)
         "name": "Spa", "description": "Cuts", "active": False,
         "created_at": WHEN.isoformat(), "services": 0,
     }
+
+
+def test_the_search_filters_and_sort_reach_the_query(signed_in, monkeypatch):
+    asked: list = []
+    monkeypatch.setattr(repository, "categories", lambda s, **f: asked.append(f) or [])
+    # (status, usage, how many) among the categories the search matches.
+    groups = [("active", "used", 2), ("active", "unused", 1), ("retired", "used", 4)]
+    monkeypatch.setattr(repository, "category_counts", lambda s, f: (9, groups))
+    body = signed_in().get(
+        f"{ADMIN}/categories?search=hair&status=active&usage=used&sort=services&desc=true"
+    ).json()
+    assert asked[0]["filters"] == repository.CategoryFilters("hair", "active", "used")
+    assert (asked[0]["sort"], asked[0]["desc"]) == ("services", True)
+    assert (body["total"], body["all_total"]) == (2, 9)
+    assert body["options"] == {
+        "status": [{"value": "active", "count": 2}, {"value": "retired", "count": 4}],
+        "usage": [{"value": "used", "count": 2}, {"value": "unused", "count": 1}],
+    }
+
+
+@pytest.mark.parametrize("query", ["status=gone", "usage=some", "sort=price", "desc=maybe"])
+def test_an_unknown_category_choice_is_422(signed_in, categories, query):
+    assert signed_in().get(f"{ADMIN}/categories?{query}").status_code == 422
 
 
 def test_a_category_is_created_and_audited(signed_in, categories):
@@ -250,8 +279,8 @@ def test_there_is_no_way_to_delete_a_category(signed_in, categories):
 def test_search_is_passed_through_to_the_user_query(signed_in, monkeypatch):
     asked: list = []
 
-    def fetch(session, *, limit, offset, search=None):
-        asked.append(search)
+    def fetch(session, *, limit, offset, filters, sort, desc):
+        asked.append(filters.search)
         return []
 
     monkeypatch.setattr(repository, "users", fetch)
@@ -423,6 +452,36 @@ def test_stylists_are_listed_with_their_salon_and_branch_count(signed_in, monkey
         "name": "Asha", "salon_name": "Studio", "branch_count": 2, "active": True,
         "created_at": WHEN.isoformat(),
     }
+
+
+def test_the_user_and_stylist_filters_reach_the_query(signed_in, monkeypatch):
+    asked: list = []
+    monkeypatch.setattr(repository, "users", lambda s, **f: asked.append(f) or [])
+    monkeypatch.setattr(repository, "stylists", lambda s, **f: asked.append(f) or [])
+    groups = [("CUSTOMER", "active", 3), ("STYLIST", "active", 1), ("STYLIST", "disabled", 2)]
+    monkeypatch.setattr(repository, "user_counts", lambda s, f: (6, groups))
+    stylists = [("active", "Lime", 2), ("inactive", "Ivory", 1)]
+    monkeypatch.setattr(repository, "stylist_counts", lambda s, f: (3, stylists))
+    client = signed_in()
+
+    users = client.get(f"{ADMIN}/users?role=STYLIST&status=active&sort=name").json()
+    assert asked[0]["filters"] == repository.UserFilters(None, "STYLIST", "active")
+    assert (users["total"], users["all_total"]) == (1, 6)
+    roles = {c["value"]: c["count"] for c in users["options"]["role"]}
+    assert roles == {"CUSTOMER": 3, "TENANT_ADMIN": 0, "STYLIST": 1, "SUPER_ADMIN": 0}
+
+    found = client.get(f"{ADMIN}/stylists?salon=Lime&sort=branches&desc=true").json()
+    assert asked[1]["filters"] == repository.StylistFilters(None, None, "Lime")
+    assert (asked[1]["sort"], asked[1]["desc"]) == ("branches", True)
+    assert found["total"] == 2
+    assert [c["value"] for c in found["options"]["salon"]] == ["Ivory", "Lime"]
+
+
+@pytest.mark.parametrize(
+    "query", ["users?role=ROOT", "users?status=gone", "users?sort=price", "stylists?status=x"]
+)
+def test_an_unknown_list_choice_is_422(signed_in, query):
+    assert signed_in().get(f"{ADMIN}/{query}").status_code == 422
 
 
 def test_appointments_are_listed_in_india_time(signed_in, monkeypatch):

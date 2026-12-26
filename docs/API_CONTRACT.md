@@ -245,13 +245,14 @@ A `search` term is at most 80 characters, matched case-insensitively as "contain
 | Route | Parameters |
 |---|---|
 | `GET /api/v1/admin/tenants` | `limit`, `cursor`, `search` (salon name, owner email, area, city, or the start of the salon id), `status` and `city` (may repeat), `plan` (a plan name; empty for no plan), `invite` (`accepted`, `pending`), `pin` (`added`, `pending`), `sort` (`recent`, `name`, `email`, `plan`, `status`, `id`), `desc` |
-| `GET /api/v1/admin/users` | `limit`, `cursor`, `search` (the name or the email) |
-| `GET /api/v1/admin/categories` | `limit`, `cursor`. Retired categories are listed too, each with its `active` flag: only the Super Admin can bring one back |
+| `GET /api/v1/admin/users` | `limit`, `cursor`, `search` (the name or the email), `role` (`SUPER_ADMIN`, `TENANT_ADMIN`, `STYLIST`, `CUSTOMER`), `status` (`invited`, `active`, `disabled`, `anonymised`), `sort` (`recent`, `name`, `email`, `role`, `status`), `desc`. The answer carries `total`, `all_total` and `options` for `role` and `status` |
+| `GET /api/v1/admin/categories` | `limit`, `cursor`, `search` (name or description), `status` (`active`, `retired`), `usage` (`used`, `unused`: whether any service is filed under it), `sort` (`name`, `services`, `status`, `recent`), `desc`. Retired categories are listed too, each with its `active` flag: only the Super Admin can bring one back. The answer carries `total`, `all_total` and `options` for `status` and `usage` |
 | `GET /api/v1/admin/plans` | `include_inactive` (default `false`: active plans only) |
 | `GET /api/v1/admin/audit` | `limit`, `cursor`, `action` and `actor` ("contains" matches, 80 characters at most; `actor` matches the actor's name or role), `from` and `to` (India dates, `YYYY-MM-DD`, both ends included), `salon` (a salon id: that salon's events only) |
 | `GET /api/v1/admin/reports` | `from`, `to` (India dates, both ends included). Without them, the 30 days ending today in India time. `422` when `from` is after `to`, or when the range covers more than 366 days |
 | `GET /api/v1/admin/appointments` | `limit`, `cursor`, `from`, `to` (India dates), `salon` (a salon id), `status` (`confirmed`, `completed`, `cancelled` or `no_show`) |
-| `GET /api/v1/admin/stylists`, `/files`, `/sessions` | `limit`, `cursor` |
+| `GET /api/v1/admin/stylists` | `limit`, `cursor`, `search` (the stylist's or the salon's name), `status` (`active`, `inactive`), `salon` (a salon's name), `sort` (`recent`, `name`, `salon`, `branches`, `status`), `desc`. The answer carries `total`, `all_total` and `options` for `status` and `salon` |
+| `GET /api/v1/admin/files`, `/sessions` | `limit`, `cursor` |
 
 #### Super Admin platform lists (read only)
 
