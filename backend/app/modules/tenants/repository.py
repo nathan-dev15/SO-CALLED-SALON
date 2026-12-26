@@ -171,7 +171,7 @@ def _counts(session: Session, name: str, filters: TenantFilters) -> dict[str, in
 def facets(session: Session, filters: TenantFilters) -> dict[str, list[tuple[str, int]]]:
     """The choices of each filter, each counted under the search and all the *other* filters."""
     cities = _counts(session, "city", NO_FILTERS)
-    plan_names = session.execute(select(Plan.name).distinct()).scalars().all()
+    plan_names = [name for (name,) in session.execute(select(Plan.name).distinct()).all()]
     choices = {
         "status": STATUSES,
         "city": sorted((city for city in cities if city), key=str.lower),
