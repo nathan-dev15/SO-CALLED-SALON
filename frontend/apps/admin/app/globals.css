@@ -12,4 +12,4 @@ button,a{cursor:pointer}a{text-decoration:none}input{color:var(--ink,#171c19)}
    scrollbar appears, and the same ground colour beside it. */
 html{scrollbar-gutter:stable;background:#f4f3ee}
 /* The one permitted gradient (master plan §4): the dashboard attention card when something is waiting. */
-.admin-attention{background:linear-gradient(135deg,var(--lime),#eaf3c2)}
+

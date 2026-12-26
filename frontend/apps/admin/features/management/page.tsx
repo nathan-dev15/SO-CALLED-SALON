@@ -2,6 +2,7 @@ import {mutate} from './actions';
 import {pathFor} from './nav';
 import {authorize, readModule, readOverview} from './repository';
 import {Screen} from './screens';
+import {ListPage} from '../list/page';
 import {Dashboard} from '../dashboard/dashboard';
 import {TenantsScreen} from '../salons/tenants-screen';
 import {CategoriesScreen} from '../categories/screen';
@@ -14,6 +15,13 @@ import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 /** The screens that draw their own page, header included, and check the session themselves. */
 const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen, settings: SettingsScreen};
 
+const LEADS: Record<string, string> = {
+  dashboard: 'What needs your attention today.',
+  appointments: 'Every booking across your salons.',
+  reports: 'Revenue, bookings and new salons by day.',
+  audit: 'Who changed what, and when.',
+  subscriptions: 'The plan each salon is on.',
+};
 const PREFIX = '/dashboard';
 const APPOINTMENT_STATUS = new Set(['confirmed', 'completed', 'cancelled', 'no_show']);
 
@@ -36,12 +44,7 @@ export async function ManagementPage({role, slug, query}: {role: string; slug: s
 
   const content = await renderSlug({role, slug, query, canWrite, basePath});
 
-  return (
-    <main className="min-w-0 p-6 max-md:p-4">
-      <h1 className="mb-5 ui-display text-3xl font-bold">{mod.label}</h1>
-      {content}
-    </main>
-  );
+  return <ListPage title={mod.label} lead={LEADS[slug] ?? ''}>{content}</ListPage>;
 }
 
 async function renderSlug({role, slug, query, canWrite, basePath}: {
