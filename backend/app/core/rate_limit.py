@@ -39,6 +39,8 @@ ACCOUNT_CLOSURE = Limit("account.closure", 5, _QUARTER_HOUR)
 
 # The report aggregates every appointment on the platform; a few runs a minute are plenty.
 ADMIN_REPORTS = Limit("admin.reports", 6, 60)
+# A stolen session must not be able to guess the current password.
+ADMIN_PASSWORD_CHANGE = Limit("admin.password", 5, _QUARTER_HOUR)
 
 # Every signed-in request, per account.
 ACCOUNT_READS = Limit("account.read", 300, 60)

@@ -59,6 +59,8 @@ export function AdminShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  // Hidden again when there is no picture to show.
+  const [picture, setPicture] = useState(true);
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -138,10 +140,14 @@ export function AdminShell({
       </aside>
       <div className="flex min-w-0 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-[color:var(--line)] bg-[color:var(--white)] px-6 py-4 max-md:px-4">
-          <div className="min-w-0">
-            <p className="ui-display truncate font-bold text-[color:var(--ink)]">{name ?? title}</p>
-            {role && <p className="ui-muted">{role}</p>}
-          </div>
+          <Link href="/dashboard/account" className="flex min-w-0 items-center gap-3" title="Account settings">
+            {picture && <img src="/account-picture" alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" onError={() => setPicture(false)} />}
+            <span className="min-w-0">
+              <span className="ui-display block truncate font-bold text-[color:var(--ink)]">{name ?? title}</span>
+              {role && <span className="ui-muted block">{role}</span>}
+              <span className="block text-sm underline">Account settings</span>
+            </span>
+          </Link>
           <form action={signOut}>
             <button className="ui-btn ui-btn-outline">Sign out</button>
           </form>

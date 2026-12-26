@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import type {Field} from '@salon/ui';
-import {AdminShell, type NavGroup} from '../../components/admin-shell';
+import {AdminShell} from '../../components/admin-shell';
 import {signOut} from '../../lib/actions';
 import {mutate} from './actions';
-import {moduleFor, navGroups} from './config';
+import {navFor, pathFor} from './nav';
 import {authorize, readModule, readOverview, readSettings} from './repository';
 import {Screen, type ScreenData} from './screens';
 import {Salons} from '../salons/salons';
@@ -18,7 +18,6 @@ import {Users} from '../users/users';
 const PREFIX = '/dashboard';
 const KNOWN_STATUS = new Set(['pending', 'approved', 'suspended', 'rejected', 'closed']);
 const APPOINTMENT_STATUS = new Set(['confirmed', 'completed', 'cancelled', 'no_show']);
-const pathFor = (slug: string) => (slug === 'dashboard' ? PREFIX : `${PREFIX}/${slug}`);
 
 const str = (value: string | string[] | undefined, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
 const isoDate = (value: string | string[] | undefined) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '');
@@ -56,15 +55,7 @@ export async function ManagementPage({role, slug, query}: {role: string; slug: s
   const canWrite = mod.editable && session.permissions.includes(mod.writePermission);
   const basePath = pathFor(slug);
 
-  const groups: NavGroup[] = navGroups
-    .map((group) => ({
-      label: group.label,
-      items: group.slugs.flatMap((navSlug) => {
-        const navMod = moduleFor(role, navSlug);
-        return navMod && session.permissions.includes(navMod.permission) ? [{href: pathFor(navSlug), label: navMod.label, slug: navSlug}] : [];
-      }),
-    }))
-    .filter((group) => group.items.length > 0);
+  const groups = navFor(role, session.permissions);
 
   const content = await renderSlug({role, slug, query, canWrite, basePath, fields: mod.fields});
 

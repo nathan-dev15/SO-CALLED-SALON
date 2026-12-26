@@ -100,6 +100,13 @@ class IdentityService:
         self._limiter.give_back(attempt)
         return token
 
+    def admin(self, caller: Caller) -> AdminAccess:
+        """The Super Admin database and secrets, refused for any caller but the admin app."""
+        return self._admin_access(caller)
+
+    def now(self) -> float:
+        return self._clock()
+
     def _admin_access(self, caller: Caller) -> AdminAccess:
         if self._admin is None:
             raise AppError(503)

@@ -385,3 +385,15 @@ files. See `docs/uploads/PUBLIC_FILES.md`.
 ## Not yet defined
 
 No contract exists for: deleting records other than a person's own account, staff-created bookings, permissions assignment, owner sign-up, MFA enrollment, payments, notifications, reviews, report export, or location search.
+
+## Super Admin account
+
+The signed-in Super Admin's own row only. A password change needs the current password and a fresh
+authenticator code, is limited to 5 tries in 15 minutes, and ends every other session.
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/account` | SUPER_ADMIN | none | `{email, name, phone, picture_upload_id}` |
+| `PATCH /api/v1/admin/account` | SUPER_ADMIN | `{name, phone}` | 204 |
+| `PUT /api/v1/admin/account/picture` | SUPER_ADMIN | `{upload_id}` or `{upload_id: null}` | 204; 422 `invalid_picture` |
+| `POST /api/v1/admin/account/password` | SUPER_ADMIN | `{current_password, new_password, otp}` | 204; 422 `wrong_credentials`, `same_password` |

@@ -62,7 +62,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0025",
+                "0026",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -89,7 +89,7 @@ def test_each_step_up_and_down(empty_db):
                                ("0016", "0015"), ("0017", "0016"), ("0018", "0017"),
                                ("0019", "0018"), ("0020", "0019"),
                                ("0021", "0020"), ("0022", "0021"), ("0023", "0022"),
-                               ("0024", "0023"), ("0025", "0024")):
+                               ("0024", "0023"), ("0025", "0024"), ("0026", "0025")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -172,10 +172,10 @@ def test_nothing_is_granted_to_public_and_nobody_may_truncate(su):
 # S select, I insert, U update, D delete: on the table or at least one column.
 PRIVILEGES = {
     "identity.users": {
-        "auth": "SIU", "customer": "SU", "tenant": "S", "stylist": "S", "platform": "S",
+        "auth": "SIU", "customer": "SU", "tenant": "S", "stylist": "S", "platform": "SU",
         "worker": "S", "operator": "SIU",
     },
-    "identity.credentials": {"auth": "SIUD", "operator": "SIUD"},
+    "identity.credentials": {"auth": "SIUD", "operator": "SIUD", "platform": "SU"},
     "identity.platform_admins": {"platform": "S", "operator": "SID"},
     "identity.mfa_factors": {"platform": "SU", "operator": "SIUD"},
     "identity.sessions": {"auth": "SIU", "platform": "SIU", "worker": "SD", "operator": "SUD"},
