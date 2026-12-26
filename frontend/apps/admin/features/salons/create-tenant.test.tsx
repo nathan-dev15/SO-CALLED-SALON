@@ -28,6 +28,14 @@ describe('create tenant', () => {
     expect(screen.getByRole('link', {name: 'Back to tenants'})).toHaveAttribute('href', '/dashboard/tenants');
   });
 
+  it('says why there is no plan to choose', () => {
+    const {unmount} = render(<CreateTenant plans={[]} />);
+    expect(screen.getByRole('link', {name: 'Add a subscription plan'})).toHaveAttribute('href', '/dashboard/plans');
+    unmount();
+    render(<CreateTenant plans={null} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Plans could not be loaded');
+  });
+
   it('keeps what was typed when saving fails', async () => {
     vi.mocked(createSalon).mockResolvedValue({ok: false, message: 'This owner email is already registered.'});
     open();
