@@ -1,18 +1,19 @@
-import {getTenants} from './get-tenants';
-import {TenantsHeading} from './heading';
-import {parseQuery, type RawSearchParams} from './query';
-import styles from './tenants.module.css';
+import Link from 'next/link';
+import {getList} from '../list/get-list';
+import styles from '../list/list.module.css';
+import {ListPage} from '../list/page';
+import type {RawSearchParams} from '../list/query';
+import {NEW_SALON, TENANTS, parseQuery} from './query';
 import {TenantsView} from './tenants-view';
+
+export const TENANTS_HEADING = {title: 'Manage tenants', lead: 'Shop address, owner access, subscriptions and salon activity.'};
 
 export async function TenantsScreen({query: raw}: {query: RawSearchParams}) {
   const query = parseQuery(raw);
-  const {result, canWrite} = await getTenants(query);
+  const {result, canWrite} = await getList('tenants', TENANTS, query);
   return (
-    <main className={styles.page}>
-      <TenantsHeading canWrite={canWrite} />
-      {result
-        ? <TenantsView query={query} result={result} canWrite={canWrite} />
-        : <p role="alert" className={`${styles.card} ${styles.error}`}>Service unavailable or invalid response. No live data displayed.</p>}
-    </main>
+    <ListPage {...TENANTS_HEADING} action={canWrite && <Link href={NEW_SALON} className={styles.add}><span aria-hidden="true">+</span> Add tenant</Link>}>
+      {result && <TenantsView query={query} result={result} canWrite={canWrite} />}
+    </ListPage>
   );
 }

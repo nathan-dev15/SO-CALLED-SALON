@@ -2,9 +2,9 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, StringConstraints
 
-from app.core.schemas import Email, Input, ModuleData, Name, Phone, Text
+from app.core.schemas import Email, Input, Name, Phone, Text
 
 # An Indian PIN code, or empty when it is not known yet.
 PostalCode = Annotated[str, StringConstraints(pattern=r"^([1-9][0-9]{5})?$")]
@@ -67,16 +67,3 @@ class OwnerInvite(StrEnum):
 class PinCode(StrEnum):
     ADDED = "added"
     PENDING = "pending"
-
-
-class Choice(BaseModel):
-    """One choice of a list filter, and how many salons it would show."""
-
-    value: str
-    count: int
-
-
-class TenantList(ModuleData):
-    all_total: int = 0
-    """How many salons exist, with nothing searched or filtered."""
-    options: dict[str, list[Choice]] = Field(default_factory=dict)

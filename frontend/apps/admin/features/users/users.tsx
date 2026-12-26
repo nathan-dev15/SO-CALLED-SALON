@@ -1,74 +1,49 @@
 'use client';
-import Link from 'next/link';
 import {useEffect, useState} from 'react';
 import {DataTable, Drawer, EmptyState, StatusBadge, istDate, istDateTime, type Column, type RecordRow} from '@salon/ui';
+import styles from '../list/list.module.css';
+import {ListView, type Column as ListColumn} from '../list/list-view';
+import type {Item, ListQuery, ListResult} from '../list/query';
 import {AccountStatusBadge, RoleBadge} from '../management/screens';
 import {userFiles, userSessions, type DetailResult} from './actions';
+import {ROLE_LABELS, USERS, USER_STATUS_LABELS} from './query';
 
-export const USERS_BASE = '/dashboard/users';
 const str = (row: RecordRow, key: string) => String(row.values[key] ?? '');
-
-// Role chips. The backend has no role filter on GET /users (only `search`), so the chip filters the fetched
-// page on the client — see page.tsx. Values are the stored role strings.
-const ROLE_CHIPS: {value: string; label: string}[] = [
-  {value: '', label: 'All'},
-  {value: 'customer', label: 'Customer'},
-  {value: 'tenant_admin', label: 'Owner'},
-  {value: 'stylist', label: 'Stylist'},
-  {value: 'super_admin', label: 'Admin'},
-];
-
 const kib = (bytes: number) => (Number.isFinite(bytes) ? `${Math.max(1, Math.round(bytes / 1024))} KB` : '—');
 
+const COLUMNS: ListColumn[] = [
+  {sort: 'name', label: 'Name', className: styles.colEmail},
+  {sort: 'email', label: 'Email', className: styles.colName},
+  {sort: 'role', label: 'Role', className: styles.colStatus},
+  {sort: 'status', label: 'Status', className: styles.colStatus},
+  {sort: 'recent', label: 'Joined', className: styles.colId},
+  {label: 'Actions'},
+];
+
 /**
- * Users: one screen for every account, with a role-filter chip and a per-account detail drawer. The drawer has
- * read-only Sessions and Files tabs, each read per account through the backend's `?user_id=<uuid>` filter when the
- * drawer opens (features/users/actions) rather than sliced from a platform-wide page on the client.
+ * Users: every account, with a per-account detail drawer. The drawer has read-only Sessions and Files tabs,
+ * each read per account through the backend's `?user_id=<uuid>` filter when the drawer opens.
  */
-export function Users({rows, search, role, basePath = USERS_BASE}: {
-  rows: RecordRow[];
-  search: string;
-  role: string;
-  basePath?: string;
-}) {
-  const columns: Column[] = [
-    {key: 'name', label: 'Name'},
-    {key: 'email', label: 'Email', render: (r) => <span className="break-all">{str(r, 'email') || '—'}</span>},
-    {key: 'role', label: 'Role', render: (r) => <RoleBadge role={str(r, 'role')} />},
-    {key: 'status', label: 'Status', render: (r) => <AccountStatusBadge status={str(r, 'status')} />},
-    {key: 'created_at', label: 'Joined', render: (r) => istDate(str(r, 'created_at'))},
-    {key: '_view', label: 'Detail', render: (r) => <UserDrawer user={r} />},
-  ];
-
-  const chipHref = (value: string) => {
-    const params = new URLSearchParams();
-    if (value) params.set('role', value);
-    if (search) params.set('search', search);
-    const qs = params.toString();
-    return qs ? `${basePath}?${qs}` : basePath;
-  };
-
+export function UsersView({query, result}: {query: ListQuery; result: ListResult}) {
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-3">
-        <div className="ui-subnav" role="group" aria-label="Filter by role">
-          {ROLE_CHIPS.map((chip) => (
-            <Link key={chip.label} href={chipHref(chip.value)} aria-current={role === chip.value ? 'true' : undefined} className={`ui-chip ${role === chip.value ? 'ui-chip-active' : ''}`.trimEnd()}>{chip.label}</Link>
-          ))}
-        </div>
-        <form action={basePath} className="flex flex-wrap items-end gap-2" role="search">
-          {role && <input type="hidden" name="role" value={role} readOnly />}
-          <label className="grid gap-1 text-sm">Search
-            <input name="search" type="search" defaultValue={search} placeholder="Name or email" maxLength={80} className="ui-chip" />
-          </label>
-          <button className="ui-btn ui-btn-primary">Search</button>
-          {search && <Link href={role ? `${basePath}?role=${role}` : basePath} className="tap underline">Clear</Link>}
-        </form>
-      </div>
-      {rows.length === 0
-        ? <EmptyState title="No accounts match this view." body={search || role ? 'Try a different search or role.' : 'No accounts yet.'} />
-        : <DataTable columns={columns} rows={rows} caption="users list" />}
-    </div>
+    <ListView config={USERS} query={query} result={result} columns={COLUMNS}
+      empty={{title: 'No accounts yet.', body: 'Accounts appear here as people register.'}}
+      row={(user: Item) => <Row key={user.id} user={user} />} />
+  );
+}
+
+function Row({user}: {user: Item}) {
+  const role = str(user, 'role');
+  const status = USER_STATUS_LABELS[str(user, 'status')] ?? str(user, 'status');
+  return (
+    <tr>
+      <th scope="row"><strong>{str(user, 'name')}</strong></th>
+      <td>{str(user, 'email') || '—'}</td>
+      <td>{ROLE_LABELS[role] ?? role}</td>
+      <td><span className={styles.status} data-status={status}>{status}</span></td>
+      <td>{istDate(str(user, 'created_at'))}</td>
+      <td><div className={styles.actions}><UserDrawer user={user} /></div></td>
+    </tr>
   );
 }
 
@@ -129,7 +104,7 @@ function UserDrawer({user}: {user: RecordRow}) {
 
   return (
     <>
-      <button type="button" className="ui-btn ui-btn-outline" onClick={() => { setTab('Details'); setOpen(true); }}>View</button>
+      <button type="button" className={styles.outline} aria-label={`View ${name}`} onClick={() => { setTab('Details'); setOpen(true); }}>View</button>
       <Drawer open={open} title={name} onClose={() => setOpen(false)}>
         <div role="tablist" aria-label={`${name} detail`} className="ui-subnav">
           {TABS.map((name_) => (
@@ -140,7 +115,7 @@ function UserDrawer({user}: {user: RecordRow}) {
           <div role="tabpanel" id="panel-Details" aria-labelledby="tab-Details">
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
               <dt className="ui-muted">Email</dt><dd className="break-all">{email || '—'}</dd>
-              <dt className="ui-muted">Role</dt><dd><RoleBadge role={str(user, 'role')} /></dd>
+              <dt className="ui-muted">Role</dt><dd><RoleBadge role={str(user, 'role').toLowerCase()} /></dd>
               <dt className="ui-muted">Status</dt><dd><AccountStatusBadge status={str(user, 'status')} /></dd>
               <dt className="ui-muted">Joined</dt><dd>{istDate(str(user, 'created_at'))}</dd>
             </dl>

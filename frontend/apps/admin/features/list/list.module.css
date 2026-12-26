@@ -8,7 +8,7 @@
 .heading p, .heading h1 { margin: 0; }
 .title { padding: 4px 0; font: 800 40px/46px var(--font-display, Manrope), sans-serif; letter-spacing: -0.03em; }
 .lead { font-size: 16px; line-height: 24px; color: #565e57; }
-.add { height: 50px; display: inline-flex; align-items: center; gap: 10px; padding: 0 20px; border-radius: 14px; background: #d6ed94; color: #161a17; font-size: 16px; font-weight: 700; text-decoration: none; }
+.add { border: 0; cursor: pointer; height: 50px; display: inline-flex; align-items: center; gap: 10px; padding: 0 20px; border-radius: 14px; background: #d6ed94; color: #161a17; font-size: 16px; font-weight: 700; text-decoration: none; }
 .add:hover { background: #cbe582; }
 
 /* Search and filters */
@@ -61,6 +61,7 @@
 .colPlan { width: 10%; }
 .colStatus { width: 11%; }
 .colId { width: 11%; }
+.colWide { width: 34%; }
 .tableCard { overflow-x: auto; transition: opacity 0.15s 0.1s; }
 .tableCard[data-pending='true'] { opacity: 0.6; }
 .table { width: 100%; min-width: 980px; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 20px; text-align: left; }
@@ -75,9 +76,9 @@
 .table code { font: 13px ui-monospace, Menlo, Consolas, monospace; }
 .status { display: inline-block; padding: 3px 11px; border-radius: 13px; font-size: 13px; font-weight: 600; }
 .status[data-status='Active'] { background: #e4ead7; color: #2b4630; }
-.status[data-status='Pending'] { background: #f6e7c5; color: #6e480d; }
-.status[data-status='Suspended'], .status[data-status='Rejected'] { background: #f6ddd5; color: #8a2b16; }
-.status[data-status='Closed'] { background: #e8e9e2; color: #4b534c; }
+.status[data-status='Pending'], .status[data-status='Invited'] { background: #f6e7c5; color: #6e480d; }
+.status[data-status='Suspended'], .status[data-status='Rejected'], .status[data-status='Disabled'] { background: #f6ddd5; color: #8a2b16; }
+.status[data-status='Closed'], .status[data-status='Anonymised'], .status[data-status='Retired'], .status[data-status='Inactive'] { background: #e8e9e2; color: #4b534c; }
 .actions { display: flex; justify-content: flex-end; gap: 6px; }
 .outline, .more { height: 44px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid #c9ccc1; border-radius: 12px; background: #fff; color: #161a17; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .more { width: 44px; padding: 0; }

@@ -56,6 +56,16 @@ describe('ConsoleShell', () => {
     expect(screen.getByRole('button', {name: 'Sign out'}).closest('form')).not.toBeNull();
   });
 
+  it('signs out once however often it is clicked', async () => {
+    signOut.mockImplementation(() => new Promise<never>(() => {}));
+    shell();
+    const button = screen.getByRole('button', {name: 'Sign out'});
+    for (let i = 0; i < 3; i++) await userEvent.click(button);
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Signing out…');
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
   it('names the account screen in the header', () => {
     path.value = '/dashboard/account';
     shell();

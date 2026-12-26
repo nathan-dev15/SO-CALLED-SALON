@@ -56,6 +56,12 @@ function ProfileCard({account}: {account: AccountDetails}) {
     setResult(saved);
     if (saved.ok) router.refresh();
   };
+  // Held while it runs, so a second click does not send it again.
+  const remove = async () => {
+    setBusy(true);
+    await save(null);
+    setBusy(false);
+  };
   const choose = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -83,7 +89,7 @@ function ProfileCard({account}: {account: AccountDetails}) {
           {busy ? 'Uploading…' : current ? 'Change picture' : 'Upload picture'}
           <input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={choose} className="ui-sr-only" />
         </label>
-        {current && <button type="button" className="tap text-sm underline" onClick={() => save(null)}>Remove picture</button>}
+        {current && <button type="button" disabled={busy} className="tap text-sm underline" onClick={remove}>Remove picture</button>}
         <p className="ui-muted text-xs">JPEG or PNG, up to 5 MB</p>
       </div>
       <Notice ok={result.ok} message={result.message} />

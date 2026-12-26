@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {useFormStatus} from 'react-dom';
 import {Popover} from '../popover';
 import styles from './console.module.css';
 
@@ -32,14 +33,22 @@ export function ProfileMenu({user, signOut}: {user: ConsoleUser; signOut: () => 
             My profile
           </Link>
           <form action={signOut} className={styles.signOut}>
-            <button type="submit" className={styles.menuItem}>
-              <MenuIcon d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9.5" />
-              Sign out
-            </button>
+            <SignOutButton />
           </form>
         </div>
       )}
     </Popover>
+  );
+}
+
+/** Disabled while signing out, so a second click does not send it again. */
+function SignOutButton() {
+  const {pending} = useFormStatus();
+  return (
+    <button type="submit" className={styles.menuItem} disabled={pending}>
+      <MenuIcon d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9.5" />
+      {pending ? 'Signing out…' : 'Sign out'}
+    </button>
   );
 }
 

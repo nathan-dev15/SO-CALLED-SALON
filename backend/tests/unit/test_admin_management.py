@@ -32,6 +32,7 @@ def signed_in(app, monkeypatch):
         actor_module, "record_event", lambda session, **event: events.append(event)
     )
     locks = switching(monkeypatch, admin_service)
+    monkeypatch.setattr(repository, "user_counts", lambda session, filters: (0, []))
     counted: list = []
 
     class Limiter:
@@ -138,7 +139,7 @@ def test_an_anonymised_user_has_no_email(signed_in, monkeypatch):
 def test_users_are_paged(signed_in, monkeypatch):
     asked = []
 
-    def fetch(session, *, limit, offset, search=None):
+    def fetch(session, *, limit, offset, **asked_for):
         asked.append((limit, offset))
         return [_user("A"), _user("B"), _user("C")][:limit]
 

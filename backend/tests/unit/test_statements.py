@@ -92,16 +92,30 @@ OTHERS = [
     lambda s: catalog.category(s, "Hair"),
     # Super Admin reads, as `salon_platform` (S09-02)
     lambda s: admin.users(s, **PAGE),
-    lambda s: admin.users(s, **PAGE, search="as%ha"),
+    lambda s: admin.users(
+        s, **PAGE, filters=admin.UserFilters("as%ha", "CUSTOMER", "active"), sort="role"
+    ),
+    lambda s: admin.user_counts(s, admin.UserFilters("a")),
     lambda s: admin.audit_events(s, **PAGE),
     lambda s: admin.audit_events(
         s, **PAGE, action="tenant.", actor="Root", since=DAY, until=DAY
     ),
     lambda s: admin.categories(s, **PAGE),
+    lambda s: admin.categories(
+        s,
+        **PAGE,
+        filters=admin.CategoryFilters("a", "active", "unused"),
+        sort="services",
+    ),
+    lambda s: admin.category_counts(s, admin.CategoryFilters("a")),
     lambda s: admin.category(s, ID),
     lambda s: admin.category_name_taken(s, "Hair"),
     lambda s: admin.category_name_taken(s, "Hair", except_id=ID),
     lambda s: admin.stylists(s, **PAGE),
+    lambda s: admin.stylists(
+        s, **PAGE, filters=admin.StylistFilters("a", "active", "b"), sort="branches"
+    ),
+    lambda s: admin.stylist_counts(s, admin.StylistFilters("a")),
     lambda s: admin.appointments(s, **PAGE),
     lambda s: admin.appointments(
         s, **PAGE, since=DAY, until=DAY, salon_id=T, status="completed"

@@ -59,13 +59,6 @@ const auditAction = (action: string) => auditActions[action] ?? titleCase(action
 const num = (value: string) => Number(value.replace(/[^\d.-]/g, '')) || 0;
 
 const columnsFor: Record<string, Column[]> = {
-  users: [
-    {key: 'name', label: 'Name'},
-    {key: 'email', label: 'Email', render: (r) => <span className="break-all">{str(r, 'email') || '—'}</span>},
-    {key: 'role', label: 'Role', render: (r) => <RoleBadge role={str(r, 'role')} />},
-    {key: 'status', label: 'Status', render: (r) => <AccountStatusBadge status={str(r, 'status')} />},
-    {key: 'created_at', label: 'Joined', render: (r) => istDate(str(r, 'created_at'))},
-  ],
   audit: [
     {key: 'created_at', label: 'When', render: (r) => istDateTime(str(r, 'created_at'))},
     {key: 'actor', label: 'Who'},
@@ -102,13 +95,6 @@ const columnsFor: Record<string, Column[]> = {
     {key: 'total', label: 'Total', align: 'right', render: (r) => money(num(str(r, 'total')))},
     {key: 'status', label: 'Status', render: (r) => <StatusBadge label={appointmentLabel(str(r, 'status'))} tone={appointmentTones[str(r, 'status')] ?? 'muted'} dot />},
   ],
-  stylists: [
-    {key: 'name', label: 'Name'},
-    {key: 'salon_name', label: 'Salon', render: (r) => str(r, 'salon_name') || '—'},
-    {key: 'branch_count', label: 'Branches', align: 'right'},
-    {key: 'active', label: 'Active', render: (r) => <StatusBadge label={r.values.active === false ? 'Inactive' : 'Active'} tone={r.values.active === false ? 'muted' : 'ok'} dot />},
-    {key: 'created_at', label: 'Joined', render: (r) => istDate(str(r, 'created_at'))},
-  ],
 };
 
 const emptyFor: Record<string, {title: string; body?: string}> = {
@@ -116,7 +102,6 @@ const emptyFor: Record<string, {title: string; body?: string}> = {
   reports: {title: 'No bookings in the last 30 days.'},
   plans: {title: 'No plans yet.', body: 'Add one before assigning a subscription.'},
   appointments: {title: 'No appointments match this view.', body: 'Nothing is booked in the selected range.'},
-  stylists: {title: 'No stylists yet.', body: 'Stylists appear here once salons add them.'},
 };
 
 // ── Toolbars (GET forms, so a view is linkable and survives reload; no client code needed) ──
@@ -158,8 +143,8 @@ function Pagination({basePath, query, nextCursor}: {basePath: string; query: Rec
 const allZero = (rows: RecordRow[]) => rows.every((r) => num(str(r, 'revenue')) === 0 && num(str(r, 'bookings')) === 0 && num(str(r, 'new_salons')) === 0);
 
 /**
- * The generic management screens — users, audit, reports, plans — on `DataTable` with real labels, IST dates,
- * `money`, status badges and a named empty state. Search (users), date range (audit, reports) and a CSV export
+ * The generic management screens — audit, reports, plans, appointments — on `DataTable` with real labels, IST dates,
+ * `money`, status badges and a named empty state. Date range (audit, reports) and a CSV export
  * (reports) are GET forms. Plans gains a create form and a per-row edit drawer; the others are read-only today.
  */
 export function Screen({role, slug, data, canWrite, basePath, query, fields, exportHref}: {
