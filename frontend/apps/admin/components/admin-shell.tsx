@@ -89,18 +89,17 @@ export function AdminShell({
       <aside className="admin-sidebar flex md:sticky md:top-0 md:h-screen flex-col gap-4 p-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-between">
         <div className="flex w-full items-center justify-between gap-3">
           <Link href="/dashboard" className={collapsed ? 'admin-brand text-lg md:sr-only' : 'admin-brand text-lg'}>{title}</Link>
-          <button type="button" className="ui-btn ui-btn-outline max-md:hidden" aria-pressed={collapsed} onClick={toggleCollapsed}>
-            <MenuIcon /><span className="ui-sr-only">{collapsed ? 'Expand menu' : 'Collapse menu'}</span>
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn-outline md:hidden"
-            aria-expanded={open}
-            aria-controls="admin-nav"
-            onClick={() => setOpen((v) => !v)}
-          >
-            <MenuIcon /><span className="ui-sr-only">Menu</span>
-          </button>
+          {/* The wrappers do the hiding: a button class that sets `display` would win over a utility on the button. */}
+          <span className="max-md:hidden">
+            <button type="button" className="admin-menu-btn" aria-pressed={collapsed} onClick={toggleCollapsed}>
+              <MenuIcon className="h-5 w-5" /><span className="ui-sr-only">{collapsed ? 'Expand menu' : 'Collapse menu'}</span>
+            </button>
+          </span>
+          <span className="md:hidden">
+            <button type="button" className="admin-menu-btn" aria-expanded={open} aria-controls="admin-nav" onClick={() => setOpen((v) => !v)}>
+              <MenuIcon className="h-5 w-5" /><span className="ui-sr-only">Menu</span>
+            </button>
+          </span>
         </div>
         <nav
           id="admin-nav"

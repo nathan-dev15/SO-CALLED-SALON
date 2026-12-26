@@ -19,7 +19,7 @@ describe('account settings', () => {
 
   it('shows the email, picture and stored profile, and saves the profile', async () => {
     render(<AccountSettings account={account} />);
-    expect(screen.getByText('Sign-in email: ada@example.test')).toBeInTheDocument();
+    expect(screen.getByLabelText('Sign-in email')).toHaveValue('ada@example.test');
     expect(screen.getByRole('img', {name: 'Your profile picture'})).toHaveAttribute('src', '/public/uploads/pic1');
     const form = within(screen.getByRole('form', {name: 'Edit profile'}));
     await userEvent.click(form.getByRole('button', {name: 'Save profile'}));
@@ -29,7 +29,7 @@ describe('account settings', () => {
   it('keeps what was typed when the password change is refused', async () => {
     render(<AccountSettings account={account} />);
     const form = within(screen.getByRole('form', {name: 'Change password'}));
-    for (const [label, text] of [['Current password', 'old passphrase 1'], ['New password (at least 12 characters)', 'new passphrase 2'], ['New password again', 'new passphrase 2'], ['Authenticator code', '123456']] as const)
+    for (const [label, text] of [['Current password', 'old passphrase 1'], ['New password', 'new passphrase 2'], ['New password again', 'new passphrase 2'], ['Authenticator code', '123456']] as const)
       await userEvent.type(form.getByLabelText(label), text);
     await userEvent.click(form.getByRole('button', {name: 'Change password'}));
     expect(await form.findByText('The current password or the code is not correct.')).toBeInTheDocument();
@@ -40,5 +40,22 @@ describe('account settings', () => {
     render(<AccountSettings account={account} />);
     await userEvent.click(screen.getByRole('button', {name: 'Remove picture'}));
     expect(setPicture).toHaveBeenCalledWith(null);
+  });
+
+  it('ticks each password rule as it is met, and can show the passwords', async () => {
+    render(<AccountSettings account={account} />);
+    const rules = within(screen.getByRole('list', {name: 'Password rules'}));
+    expect(rules.getAllByText('(not yet)')).toHaveLength(2);
+    await userEvent.type(screen.getByLabelText('New password'), 'new passphrase 2');
+    await userEvent.type(screen.getByLabelText('New password again'), 'new passphrase 2');
+    expect(rules.getAllByText('(done)')).toHaveLength(2);
+    await userEvent.click(screen.getByLabelText('Show passwords'));
+    expect(screen.getByLabelText('New password')).toHaveAttribute('type', 'text');
+  });
+
+  it('shows initials when there is no picture', () => {
+    render(<AccountSettings account={{...account, name: 'Ada Lovelace', picture_upload_id: null}} />);
+    expect(screen.getByText('AL')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });
