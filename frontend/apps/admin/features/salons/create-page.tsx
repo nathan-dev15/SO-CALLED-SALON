@@ -1,7 +1,4 @@
 import {notFound} from 'next/navigation';
-import {AdminShell} from '../../components/admin-shell';
-import {signOut} from '../../lib/actions';
-import {navFor} from '../management/nav';
 import {authorize, readModule} from '../management/repository';
 import {CreateTenant} from './create-tenant';
 
@@ -15,8 +12,8 @@ export async function CreateTenantPage() {
   // Without the plans the salon can still be created; a plan can be given later.
   const plans = session.permissions.includes('super_admin.plans.read') ? await readModule('SUPER_ADMIN', 'plans') : null;
   return (
-    <AdminShell title="Administration" name={session.display_name} role="Super admin" groups={navFor('SUPER_ADMIN', session.permissions)} signOut={signOut}>
+    <main className="min-w-0 p-6 max-md:p-4">
       <CreateTenant plans={plans && plans.rows.map((row) => ({id: row.id, label: planLabel(row.values)}))} />
-    </AdminShell>
+    </main>
   );
 }

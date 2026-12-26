@@ -8,25 +8,8 @@
 body{margin:0;font-family:var(--font-body,Inter,system-ui,sans-serif)}
 button,a{cursor:pointer}a{text-decoration:none}input{color:var(--ink,#171c19)}
 
-/* ---- Super Admin shell (S09-05) ---- classes only; layout is grid/flex, no inline style is permitted. */
-.admin-shell{min-height:100vh}
-.admin-nav-link{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 12px;border-radius:12px;color:inherit;font-weight:600}
-.admin-nav-link:hover{background:rgba(255,255,255,0.08)}
-.admin-nav-link[aria-current="page"]{background:var(--lime);color:var(--ink)}
-.admin-nav-link:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
-.admin-nav-group-label{font-size:10px;font-weight:750;letter-spacing:0.12em;text-transform:uppercase;color:rgba(255,255,255,0.55);padding:0 12px}
-.admin-sidebar{background:var(--ink);color:var(--white)}
-.admin-menu-btn{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);color:var(--ink)}
-.admin-menu-btn:hover{background:var(--white)}
-.admin-brand-tile{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--lime);color:var(--ink);font-size:22px}
-.admin-workspace{font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:rgba(255,255,255,0.55);padding:0 4px}
-.admin-menu-btn:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
-.admin-nav-group{display:flex;align-items:center;justify-content:space-between;min-height:32px;padding-right:12px;border-radius:8px;text-align:left;color:rgba(255,255,255,0.55)}
-.admin-nav-group:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
-.admin-brand{color:var(--lime);font-family:var(--font-display);font-weight:800}
-@media (prefers-reduced-motion:no-preference){
-  .admin-nav-link{transition:background-color 140ms ease,color 140ms ease}
-  .admin-collapse{transition:max-height 200ms var(--spring-gentle,ease)}
-}
+/* The side menu and header style themselves (components/console). This keeps the page from shifting when a
+   scrollbar appears, and the same ground colour beside it. */
+html{scrollbar-gutter:stable;background:#f4f3ee}
 /* The one permitted gradient (master plan §4): the dashboard attention card when something is waiting. */
 .admin-attention{background:linear-gradient(135deg,var(--lime),#eaf3c2)}

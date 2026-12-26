@@ -15,7 +15,7 @@ from app.modules.billing import repository as billing
 from app.modules.identity.actor import Actor
 from app.modules.identity.invitations import Invitations
 from app.modules.tenants import repository
-from app.modules.tenants.schemas import NewTenant, TenantChanges
+from app.modules.tenants.schemas import Choice, NewTenant, TenantChanges, TenantList
 
 
 def _state(found) -> str:
@@ -52,17 +52,33 @@ def _row(found) -> Row:
 
 
 def list_tenants(
-    actor: Actor, page: Page, search: str | None = None, status: str | None = None
-) -> ModuleData:
+    actor: Actor,
+    page: Page,
+    filters: repository.TenantFilters = repository.NO_FILTERS,
+    sort: str = "recent",
+    desc: bool = False,
+) -> TenantList:
     with actor.db.transaction() as session:
         found = repository.tenants(
-            session, limit=page.limit + 1, offset=page.offset, search=search, status=status
+            session,
+            limit=page.limit + 1,
+            offset=page.offset,
+            filters=filters,
+            sort=sort,
+            desc=desc,
         )
-        total = repository.count_tenants(session, search=search, status=status)
-    return ModuleData(
+        total = repository.count_tenants(session, filters)
+        all_total = repository.count_tenants(session)
+        facets = repository.facets(session, filters)
+    return TenantList(
         rows=[_row(t) for t in found[: page.limit]],
         next_cursor=page.next_cursor(found),
         total=total,
+        all_total=all_total,
+        options={
+            name: [Choice(value=value, count=count) for value, count in choices]
+            for name, choices in facets.items()
+        },
     )
 
 

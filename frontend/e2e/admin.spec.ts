@@ -32,7 +32,7 @@ test('a web session does not open administration', async ({page}) => {
 
 test('a screen that does not exist is not served', async ({page}) => {
   await signInAsAdmin(page);
-  await expect(page.getByRole('link', {name: 'Salons & tenants'})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Manage tenants'})).toBeVisible();
   expect(await status(page, '/dashboard/secrets')).toBe(404);
 });
 
@@ -46,6 +46,8 @@ test('the Super Admin signs in with a separate cookie, saves a plan and signs ou
   await edit.getByRole('button', {name: 'Save'}).click();
   await expect(edit.getByRole('status')).toHaveText('Saved.');
 
+  // Sign out sits in the profile menu at the top right.
+  await page.getByRole('button', {name: 'Account menu'}).click();
   await page.getByRole('button', {name: 'Sign out'}).click();
   await expect(page).toHaveURL(`${ADMIN_URL}/signed-out`);
   await expect(page.getByRole('heading', {name: 'Signed out'})).toBeVisible();

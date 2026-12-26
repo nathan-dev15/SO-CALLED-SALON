@@ -15,7 +15,17 @@ from app.core.search import search_text
 from app.modules.identity.actor import Actor
 from app.modules.identity.schemas import Accepted
 from app.modules.tenants import service
-from app.modules.tenants.schemas import Created, NewTenant, TenantChanges, TenantStatus
+from app.modules.tenants.repository import TenantFilters
+from app.modules.tenants.schemas import (
+    Created,
+    NewTenant,
+    OwnerInvite,
+    PinCode,
+    TenantChanges,
+    TenantList,
+    TenantSort,
+    TenantStatus,
+)
 
 router = APIRouter(prefix="/api/v1/admin")
 
@@ -36,11 +46,19 @@ def tenants(
     actor: Actor = Depends(get_actor),
     paging: Page = Depends(page),
     search: str | None = Depends(search_text),
-    status: TenantStatus | None = Query(None),
-) -> ModuleData:
-    """`search` matches the salon name or the owner's email address, ignoring case; `status`
-    keeps only salons in one derived state. Both are applied in SQL, so paging stays correct."""
-    return service.list_tenants(actor, paging, search, status)
+    status: list[TenantStatus] = Query([]),
+    city: list[str] = Query([], max_length=100),
+    plan: str | None = Query(None, max_length=120),
+    invite: OwnerInvite | None = Query(None),
+    pin: PinCode | None = Query(None),
+    sort: TenantSort = Query(TenantSort.RECENT),
+    desc: bool = Query(False),
+) -> TenantList:
+    """`search` matches the salon name, owner email, area, city or the start of the salon id.
+    `status` and `city` may repeat; `plan` is a plan name, empty for salons with no plan.
+    Everything is applied in SQL, so paging stays correct."""
+    filters = TenantFilters(search, tuple(status), tuple(city), plan, invite, pin)
+    return service.list_tenants(actor, paging, filters, sort, desc)
 
 
 @router.post("/tenants", status_code=201, dependencies=_admin("tenants.write"))

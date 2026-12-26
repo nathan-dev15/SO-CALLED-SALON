@@ -97,7 +97,7 @@ const framed = (name: string, path: string, items: string[], primary: ((page: Pa
   name,
   path,
   prepare,
-  reach: all(...primary, ...items.map((item) => (page: Page) => page.getByRole('navigation').getByRole('link', {name: item, exact: true})), button('Sign out')),
+  reach: all(...primary, ...items.map((item) => (page: Page) => page.getByRole('navigation').getByRole('link', {name: item, exact: true})), button(path.startsWith(ADMIN_URL) ? 'Account menu' : 'Sign out')),
 });
 
 const customerMenu = ['Dashboard', 'My appointments', 'Profile', 'Discover salons'];

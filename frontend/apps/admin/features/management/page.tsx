@@ -1,13 +1,11 @@
 import Link from 'next/link';
 import type {Field} from '@salon/ui';
-import {AdminShell} from '../../components/admin-shell';
-import {signOut} from '../../lib/actions';
 import {mutate} from './actions';
-import {navFor, pathFor} from './nav';
+import {pathFor} from './nav';
 import {authorize, readModule, readOverview, readSettings} from './repository';
 import {Screen, type ScreenData} from './screens';
-import {Salons} from '../salons/salons';
 import {Dashboard} from '../dashboard/dashboard';
+import {TenantsScreen} from '../salons/tenants-screen';
 import {Categories} from '../categories/categories';
 import {SettingsForm, SettingsMissing} from '../settings/settings-form';
 import {HomeSettings} from '../settings/home-settings';
@@ -16,29 +14,12 @@ import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 import {Users} from '../users/users';
 
 const PREFIX = '/dashboard';
-const KNOWN_STATUS = new Set(['pending', 'approved', 'suspended', 'rejected', 'closed']);
 const APPOINTMENT_STATUS = new Set(['confirmed', 'completed', 'cancelled', 'no_show']);
 
 const str = (value: string | string[] | undefined, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
 const isoDate = (value: string | string[] | undefined) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unavailable = <p role="alert" className="ui-card ui-pill-bad">Service unavailable or invalid response. No live data displayed.</p>;
-
-/** One-way next-page link that keeps the current filters (the backend cursors are opaque, so there is no Back). */
-/** The API's cursor is the row offset, so the page before is one page-length back. */
-function tenantPages(basePath: string, query: Record<string, string>, cursor: string | undefined, next: string | null | undefined, perPage: number) {
-  const offset = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) || 0 : 0;
-  const href = (to?: string) => {
-    const params = new URLSearchParams(to ? {...query, cursor: to} : query).toString();
-    return params ? `${basePath}?${params}` : basePath;
-  };
-  const before = offset - perPage;
-  return {
-    offset,
-    previousHref: offset > 0 ? href(before > 0 ? Buffer.from(String(before)).toString('base64url') : undefined) : undefined,
-    nextHref: next ? href(next) : undefined,
-  };
-}
 
 function NextPage({basePath, query, data}: {basePath: string; query: Record<string, string>; data: ScreenData | null}) {
   if (!data?.next_cursor) return null;
@@ -47,35 +28,33 @@ function NextPage({basePath, query, data}: {basePath: string; query: Record<stri
 }
 
 /**
- * The Super Admin portal. Reads the session, builds the grouped sidebar from the screens this admin may see,
- * then dispatches the open slug to its screen inside the real `AdminShell`. The eight salon actions, the plan
- * writes and the settings/subscription saves all keep their existing server actions; only the chrome is new.
+ * The Super Admin screens, dispatched by slug. The side menu and header come from `app/dashboard/layout.tsx`.
+ * The plan writes and the settings/subscription saves keep their existing server actions.
  */
 export async function ManagementPage({role, slug, query}: {role: string; slug: string; query: Record<string, string | string[] | undefined>}) {
+  // Manage tenants draws its own page, header included, and checks the session itself.
+  if (slug === 'tenants' && role === 'SUPER_ADMIN') return TenantsScreen({query});
+
   const {mod, session} = await authorize(role, slug);
   const mayWrite = session.permissions.includes(mod.writePermission);
   const canWrite = mod.editable && mayWrite;
   const basePath = pathFor(slug);
 
-  const groups = navFor(role, session.permissions);
-
-  const content = await renderSlug({role, slug, query, canWrite, mayWrite, basePath, fields: mod.fields});
+  const content = await renderSlug({role, slug, query, canWrite, basePath, fields: mod.fields});
 
   return (
-    <AdminShell title="Administration" name={session.display_name} role="Super admin" groups={groups} signOut={signOut}>
-      {/* Manage tenants draws its own header, with its button beside the title. */}
-      {slug !== 'tenants' && <h1 className="mb-5 ui-display text-3xl font-bold">{mod.label}</h1>}
+    <main className="min-w-0 p-6 max-md:p-4">
+      <h1 className="mb-5 ui-display text-3xl font-bold">{mod.label}</h1>
       {content}
-    </AdminShell>
+    </main>
   );
 }
 
-async function renderSlug({role, slug, query, canWrite, mayWrite, basePath, fields}: {
+async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
   role: string;
   slug: string;
   query: Record<string, string | string[] | undefined>;
   canWrite: boolean;
-  mayWrite: boolean;
   basePath: string;
   fields: readonly Field[];
 }) {
@@ -96,22 +75,6 @@ async function renderSlug({role, slug, query, canWrite, mayWrite, basePath, fiel
   };
 
   if (slug === 'dashboard') return <Dashboard overview={await readOverview(role)} />;
-
-  if (slug === 'tenants') {
-    const status = typeof query.status === 'string' && KNOWN_STATUS.has(query.status) ? query.status : 'all';
-    // The status filter is a backend `?status=` query param, not a client slice of one 50-row page: otherwise a
-    // filtered view only ever sees whichever of those 50 happen to match, and the "Needs attention" link cannot
-    // reach pending salons past the first page.
-    const filterQuery: Record<string, string> = {...(search ? {search} : {}), ...(status === 'all' ? {} : {status})};
-    const perPage = ['25', '50'].includes(String(query.rows)) ? Number(query.rows) : 10;
-    const data = await readModule(role, slug, page({...filterQuery, limit: String(perPage)}));
-    if (!data) return unavailable;
-    return (
-      // Not `canWrite`: that one is about the generic row editor, and this screen has its own forms.
-      <Salons rows={data.rows} canWrite={mayWrite} total={data.total} search={search} status={status} perPage={perPage}
-        {...tenantPages(basePath, {...filterQuery, ...(perPage === 10 ? {} : {rows: String(perPage)})}, cursor, data.next_cursor, perPage)} />
-    );
-  }
 
   if (slug === 'categories') {
     const data = await readModule(role, slug, page());
