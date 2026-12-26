@@ -248,7 +248,7 @@ A `search` term is at most 80 characters, matched case-insensitively as "contain
 | `GET /api/v1/admin/users` | `limit`, `cursor`, `search` (the name or the email) |
 | `GET /api/v1/admin/categories` | `limit`, `cursor`. Retired categories are listed too, each with its `active` flag: only the Super Admin can bring one back |
 | `GET /api/v1/admin/plans` | `include_inactive` (default `false`: active plans only) |
-| `GET /api/v1/admin/audit` | `limit`, `cursor`, `action` and `actor` ("contains" matches, 80 characters at most; `actor` matches the actor's name or role), `from` and `to` (India dates, `YYYY-MM-DD`, both ends included) |
+| `GET /api/v1/admin/audit` | `limit`, `cursor`, `action` and `actor` ("contains" matches, 80 characters at most; `actor` matches the actor's name or role), `from` and `to` (India dates, `YYYY-MM-DD`, both ends included), `salon` (a salon id: that salon's events only) |
 | `GET /api/v1/admin/reports` | `from`, `to` (India dates, both ends included). Without them, the 30 days ending today in India time. `422` when `from` is after `to`, or when the range covers more than 366 days |
 | `GET /api/v1/admin/appointments` | `limit`, `cursor`, `from`, `to` (India dates), `salon` (a salon id), `status` (`confirmed`, `completed`, `cancelled` or `no_show`) |
 | `GET /api/v1/admin/stylists`, `/files`, `/sessions` | `limit`, `cursor` |
@@ -286,7 +286,7 @@ Added after the audit; the backend implements and tests them (unit level).
 | Endpoint | Role | Body | Answer and errors |
 |---|---|---|---|
 | `PATCH /api/v1/admin/tenants/{id}/status` | SUPER_ADMIN | `{"status": "active" \| "suspended" \| "rejected"}` | `200 {"status"}`. Allowed moves: pending to active or rejected, active to suspended, suspended to active. Anything else is `422`. A salon its owner closed has no way back. Approving a salon queues one "approved" email to its owner (kind `salon_approved`) and rejecting it queues one "not approved" email (kind `salon_rejected`). Both are sent by the email worker and carry no link; suspending or reinstating sends none. |
-| `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. |
+| `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. The answer also carries `total`, the number of salons matching `search` and `status` across all pages. |
 | `POST /api/v1/admin/subscriptions` | SUPER_ADMIN | `{"values": {"tenant_id", "plan_id"}}` | `200`; `404` unknown salon or plan; `409` if the salon is suspended, closed or rejected. A trial becomes active. |
 | `GET /api/v1/admin/settings`, `PATCH` | SUPER_ADMIN | `{"id": "platform", "values": {...}}` | The one settings row. |
 | `PATCH /api/v1/partner/appointments/{id}/status` | TENANT_ADMIN | `{"status": "completed" \| "no_show"}` | `200 {"status"}`; `409` when the appointment is not found, not yet finished or not confirmed. |
@@ -385,3 +385,15 @@ files. See `docs/uploads/PUBLIC_FILES.md`.
 ## Not yet defined
 
 No contract exists for: deleting records other than a person's own account, staff-created bookings, permissions assignment, owner sign-up, MFA enrollment, payments, notifications, reviews, report export, or location search.
+
+## Super Admin account
+
+The signed-in Super Admin's own row only. A password change needs the current password and a fresh
+authenticator code, is limited to 5 tries in 15 minutes, and ends every other session.
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/account` | SUPER_ADMIN | none | `{email, name, phone, picture_upload_id}` |
+| `PATCH /api/v1/admin/account` | SUPER_ADMIN | `{name, phone}` | 204 |
+| `PUT /api/v1/admin/account/picture` | SUPER_ADMIN | `{upload_id}` or `{upload_id: null}` | 204; 422 `invalid_picture` |
+| `POST /api/v1/admin/account/password` | SUPER_ADMIN | `{current_password, new_password, otp}` | 204; 422 `wrong_credentials`, `same_password` |

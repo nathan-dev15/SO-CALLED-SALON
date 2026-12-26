@@ -37,6 +37,15 @@ const icons: Record<string, ComponentType<IconProps>> = {
   settings: SettingsIcon,
 };
 
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('');
+
+/** A window with its side panel marked: the collapse control. */
+const PanelIcon = () => (
+  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <rect x="4" y="5" width="16" height="14" rx="2" /><path d="M10 5v14" />
+  </svg>
+);
+
 /**
  * The real Super Admin layout: a grouped, collapsible sidebar with icons and `aria-current` on the open screen,
  * a header carrying the signed-in identity and a sign-out, and `next/link` navigation (never a bare `<a>`, so a
@@ -59,6 +68,8 @@ export function AdminShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  // Hidden again when there is no picture to show.
+  const [picture, setPicture] = useState(true);
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -86,20 +97,15 @@ export function AdminShell({
     <div className={collapsed ? 'admin-shell md:grid md:grid-cols-[76px_1fr]' : 'admin-shell md:grid md:grid-cols-[256px_1fr]'}>
       <aside className="admin-sidebar flex md:sticky md:top-0 md:h-screen flex-col gap-4 p-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-between">
         <div className="flex w-full items-center justify-between gap-3">
-          <Link href="/dashboard" className={collapsed ? 'admin-brand text-lg md:sr-only' : 'admin-brand text-lg'}>{title}</Link>
-          <button type="button" className="ui-btn ui-btn-outline max-md:hidden" aria-pressed={collapsed} onClick={toggleCollapsed}>
-            <MenuIcon /><span className="ui-sr-only">{collapsed ? 'Expand menu' : 'Collapse menu'}</span>
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn-outline md:hidden"
-            aria-expanded={open}
-            aria-controls="admin-nav"
-            onClick={() => setOpen((v) => !v)}
-          >
-            <MenuIcon /><span className="ui-sr-only">Menu</span>
-          </button>
+          <Link href="/dashboard" className="admin-brand flex items-center gap-3" aria-label="SO-CALLED SALON home">
+            <span className="admin-brand-tile" aria-hidden="true">S.</span>
+            <span className={collapsed ? 'md:sr-only' : undefined}>
+              <span className="block text-lg leading-tight text-[color:var(--white)]">SO-CALLED.</span>
+              <span className="block text-[10px] tracking-[0.2em] text-[color:var(--white)]">SALON</span>
+            </span>
+          </Link>
         </div>
+        {role && <p className={collapsed ? 'md:sr-only' : 'admin-workspace max-md:hidden'}>{role} workspace</p>}
         <nav
           id="admin-nav"
           aria-label={`${title} navigation`}
@@ -114,7 +120,7 @@ export function AdminShell({
                 onClick={() => toggleGroup(group.label)}
               >
                 <span className="admin-nav-group-label">{group.label}</span>
-                <span aria-hidden="true">{closed.has(group.label) ? '+' : '−'}</span>
+                {closed.has(group.label) && <span aria-hidden="true">+</span>}
               </button>
               {(collapsed || !closed.has(group.label)) && group.items.map((item) => {
                 const Icon = icons[item.slug] ?? SalonIcon;
@@ -137,14 +143,35 @@ export function AdminShell({
         </nav>
       </aside>
       <div className="flex min-w-0 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-[color:var(--line)] bg-[color:var(--white)] px-6 py-4 max-md:px-4">
-          <div className="min-w-0">
-            <p className="ui-display truncate font-bold text-[color:var(--ink)]">{name ?? title}</p>
-            {role && <p className="ui-muted">{role}</p>}
+        <header className="flex items-center justify-between gap-3 border-b border-[color:var(--line)] px-6 py-4 max-md:px-4">
+          <div className="flex items-center gap-3">
+            {/* The wrappers do the hiding: a button class that sets `display` would win over a utility on the button. */}
+            <span className="max-md:hidden">
+              <button type="button" className="admin-menu-btn" aria-pressed={collapsed} onClick={toggleCollapsed}>
+                <PanelIcon /><span className="ui-sr-only">{collapsed ? 'Expand menu' : 'Collapse menu'}</span>
+              </button>
+            </span>
+            <span className="md:hidden">
+              <button type="button" className="admin-menu-btn" aria-expanded={open} aria-controls="admin-nav" onClick={() => setOpen((v) => !v)}>
+                <MenuIcon className="h-5 w-5" /><span className="ui-sr-only">Menu</span>
+              </button>
+            </span>
+            <span className="ui-display font-bold leading-tight text-[color:var(--ink)]">
+              <span className="block text-lg">SO-CALLED.</span>
+              <span className="block text-[10px] tracking-[0.2em]">CONSOLE</span>
+            </span>
           </div>
-          <form action={signOut}>
-            <button className="ui-btn ui-btn-outline">Sign out</button>
-          </form>
+          <div className="flex items-center gap-3">
+            <Link href="/dashboard/account" className="ui-avatar overflow-hidden" title="Account settings">
+              {picture
+                ? <img src="/account-picture" alt="" width={42} height={42} className="h-full w-full object-cover" onError={() => setPicture(false)} />
+                : <span aria-hidden="true">{initials(name ?? title)}</span>}
+              <span className="ui-sr-only">Account settings for {name ?? title}</span>
+            </Link>
+            <form action={signOut}>
+              <button className="ui-btn ui-btn-outline">Sign out</button>
+            </form>
+          </div>
         </header>
         <main className="min-w-0 flex-1 p-6 max-md:p-4">{children}</main>
       </div>

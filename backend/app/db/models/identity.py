@@ -45,6 +45,7 @@ class User(Base):
     email: Mapped[str | None]
     name: Mapped[str]
     phone: Mapped[str] = mapped_column(server_default=text("''"))
+    avatar_upload_id: Mapped[uuid.UUID | None]
     status: Mapped[str]
     email_verified_at: Mapped[datetime | None]
     anonymised_at: Mapped[datetime | None]

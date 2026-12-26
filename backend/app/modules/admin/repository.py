@@ -82,6 +82,7 @@ def audit_events(
     actor: str | None = None,
     since: date | None = None,
     until: date | None = None,
+    salon_id: UUID | None = None,
 ) -> Sequence[Row]:
     """Newest first, with the actor's name where the account still exists.
 
@@ -105,6 +106,8 @@ def audit_events(
         query = query.where(contains(action, AuditEvent.action))
     if actor:
         query = query.where(contains(actor, User.name, AuditEvent.actor_role))
+    if salon_id is not None:
+        query = query.where(AuditEvent.tenant_id == salon_id)
     query = query.where(*_india_days(AuditEvent.occurred_at, since, until))
     return session.execute(
         query.order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc())

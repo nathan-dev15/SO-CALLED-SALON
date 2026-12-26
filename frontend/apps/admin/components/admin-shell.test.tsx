@@ -17,7 +17,7 @@ describe('AdminShell', () => {
     renderShell();
     expect(screen.getByText('Overview', {selector: '.admin-nav-group-label'})).toBeInTheDocument();
     expect(screen.getByText('Salons', {selector: '.admin-nav-group-label'})).toBeInTheDocument();
-    expect(screen.getByText('Ada Admin')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Account settings for Ada Admin'})).toHaveAttribute('href', '/dashboard/account');
     expect(screen.getByRole('button', {name: 'Sign out'})).toBeInTheDocument();
   });
 

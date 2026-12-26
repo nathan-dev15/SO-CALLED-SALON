@@ -72,6 +72,7 @@ def list_audit(
     action: str | None = None,
     who: str | None = None,
     when: DateRange = NO_RANGE,
+    salon_id: UUID | None = None,
 ) -> ModuleData:
     with actor.db.transaction() as session:
         found = repository.audit_events(
@@ -82,6 +83,7 @@ def list_audit(
             actor=who,
             since=when.since,
             until=when.until,
+            salon_id=salon_id,
         )
     rows = [
         Row(

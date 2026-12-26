@@ -63,3 +63,5 @@ class ModuleData(BaseModel):
 
     rows: list[Row] = Field(default_factory=list)
     next_cursor: str | None = None
+    total: int | None = None
+    """How many records match the filters, on lists that number their pages."""

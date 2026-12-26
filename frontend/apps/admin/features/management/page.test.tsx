@@ -105,7 +105,7 @@ describe('admin tenants screen (review cleanup)', () => {
     const url = await openTenants({status: 'pending'}, [salon('s1', 'pending')], 'CUR');
     expect(url.searchParams.get('status')).toBe('pending');
     expect(url.searchParams.get('limit')).toBe('10');
-    const next = screen.getByRole('link', {name: 'Next'});
+    const next = screen.getByRole('link', {name: /Next/});
     expect(next.getAttribute('href')).toContain('status=pending');
     expect(next.getAttribute('href')).toContain('cursor=CUR');
   });
@@ -113,7 +113,18 @@ describe('admin tenants screen (review cleanup)', () => {
   it('sends no status param on the all view', async () => {
     const url = await openTenants({}, [salon('s1', 'pending')], null);
     expect(url.searchParams.get('status')).toBeNull();
-    expect(screen.queryByRole('link', {name: 'Next'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: /Next/})).not.toBeInTheDocument();
+  });
+
+  it('offers Add tenant and Manage to an admin who may write tenants', async () => {
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.tenants.read', 'super_admin.tenants.write']}},
+      SUPER_ADMIN_TENANTS_PATH: {body: {rows: [salon('s1', 'pending')], total: 1}},
+    });
+    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'tenants', query: {}}));
+    expect(screen.getByRole('button', {name: 'Add tenant'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Manage'})).toBeInTheDocument();
+    expect(screen.getByText('Showing 1–1 of 1 records')).toBeInTheDocument();
   });
 });
 

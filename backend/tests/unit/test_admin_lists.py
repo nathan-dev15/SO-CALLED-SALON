@@ -314,9 +314,19 @@ def test_the_audit_filters_reach_the_query(signed_in, monkeypatch):
     assert asked == [
         {
             "limit": 51, "offset": 0, "action": "tenant.", "actor": "Root",
-            "since": date(2026, 12, 1), "until": date(2026, 12, 20),
+            "since": date(2026, 12, 1), "until": date(2026, 12, 20), "salon_id": None,
         }
     ]
+
+
+def test_the_audit_can_be_narrowed_to_one_salon(signed_in, monkeypatch):
+    asked: list = []
+    fetch = lambda s, **f: asked.append(f["salon_id"]) or []  # noqa: E731
+    monkeypatch.setattr(repository, "audit_events", fetch)
+    salon = uuid4()
+    assert signed_in().get(f"{ADMIN}/audit?salon={salon}").status_code == 200
+    assert signed_in().get(f"{ADMIN}/audit?salon=nope").status_code == 422
+    assert asked == [salon]
 
 
 def test_a_reversed_audit_range_is_422(signed_in, monkeypatch):

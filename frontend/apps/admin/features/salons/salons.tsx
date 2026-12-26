@@ -24,39 +24,61 @@ const PER_PAGE = [10, 25, 50];
 /** The first part of the salon's real id, short enough to read out. */
 const shortId = (id: string) => id.slice(0, 8).toUpperCase();
 
-type Props = {rows: SalonRow[]; canWrite: boolean; search?: string; status?: string; perPage?: number; offset?: number; previousHref?: string; nextHref?: string};
+type Sort = {key: string; direction: 'ascending' | 'descending'};
+
+type Props = {rows: SalonRow[]; canWrite: boolean; total?: number; search?: string; status?: string; perPage?: number; offset?: number; previousHref?: string; nextHref?: string};
 
 /**
  * Manage tenants: a filter bar, the table and paging. Every state change stays in the row's Drawer, and
  * destructive ones (reject, suspend, withdraw) go through `ConfirmAction`.
  */
-export function Salons({rows, canWrite, search = '', status = 'all', perPage = 10, offset = 0, previousHref, nextHref}: Props) {
+export function Salons({rows, canWrite, total, search = '', status = 'all', perPage = 10, offset = 0, previousHref, nextHref}: Props) {
   const columns: Column[] = [
     {key: 'id', label: 'Tenant ID', render: (r) => <span className="font-mono">{shortId(r.id)}</span>},
     {key: 'name', label: 'Shop / address', render: (r) => <><span className="block font-bold">{value(r, 'name')}</span><span className="ui-muted block">{[value(r, 'area'), value(r, 'city')].filter(Boolean).join(', ') || '—'}</span></>},
     {key: 'owner_email', label: 'Owner email', render: (r) => <><span className="block break-all">{value(r, 'owner_email') || '—'}</span>{value(r, 'owner_status') === 'invited' && <span className="ui-muted block">{ownerLabels.invited}</span>}</>},
     {key: 'plan', label: 'Plan', render: (r) => value(r, 'plan') || '—'},
-    {key: 'status', label: 'Status', render: (r) => <StatusBadge label={approvalLabels[value(r, 'status')] ?? value(r, 'status')} tone={approvalTones[value(r, 'status')] ?? 'muted'} dot />},
+    {key: 'status', label: 'Status', render: (r) => <StatusBadge label={approvalLabels[value(r, 'status')] ?? value(r, 'status')} tone={approvalTones[value(r, 'status')] ?? 'muted'} />},
   ];
-  if (canWrite) columns.push({key: '_manage', label: 'Actions', render: (r) => <Manage row={r} />});
+  // Orders the rows on this page; the list itself arrives newest first.
+  const [sort, setSort] = useState<Sort | null>(null);
+  for (const column of columns) {
+    const direction = sort?.key === column.key ? sort.direction : undefined;
+    column.sort = direction;
+    column.header = (
+      <button type="button" className="inline-flex min-h-11 items-center gap-1 font-bold uppercase" onClick={() => setSort({key: column.key, direction: direction === 'ascending' ? 'descending' : 'ascending'})}>
+        {column.label}<span aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span>
+      </button>
+    );
+  }
+  columns.push({key: '_actions', label: 'Actions', render: (r) => <RowActions row={r} canWrite={canWrite} />});
+  const sorted = sort
+    ? [...rows].sort((a, b) => (sort.direction === 'ascending' ? 1 : -1) * sortValue(a, sort.key).localeCompare(sortValue(b, sort.key)))
+    : rows;
   const unfiltered = status === 'all' && !search;
+  const pages = total === undefined ? undefined : Math.max(1, Math.ceil(total / perPage));
 
   return (
     <div className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="ui-muted">Shop address, owner access and subscriptions.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="ui-eyebrow ui-muted">SO-CALLED / Platform</p>
+          <h1 className="ui-display text-5xl font-extrabold tracking-tight max-md:text-3xl">Manage tenants</h1>
+          <p className="mt-2 text-base text-[color:var(--muted)]">Shop address, owner access, subscriptions and salon activity.</p>
+        </div>
         {canWrite && <AddTenant />}
       </div>
       <Toolbar search={search} status={status} perPage={perPage} />
       {rows.length === 0
         ? <EmptyState title={unfiltered ? 'No salons yet.' : 'No salons match this view.'} body={unfiltered ? 'Create the first one to invite its owner.' : undefined} />
-        : <DataTable columns={columns} rows={rows} caption="salons list" />}
+        : <DataTable columns={columns} rows={sorted} caption="salons list" />}
       {rows.length > 0 && (
         <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
-          <p className="ui-muted">Showing {offset + 1}–{offset + rows.length}</p>
-          <div className="flex gap-2">
-            {previousHref && <Link className="ui-btn ui-btn-outline" href={previousHref}>Previous</Link>}
-            {nextHref && <Link className="ui-btn ui-btn-outline" href={nextHref}>Next</Link>}
+          <p className="ui-muted">Showing {offset + 1}–{offset + rows.length}{total === undefined ? '' : ` of ${total} records`}</p>
+          <div className="flex items-center gap-3">
+            <PageLink href={previousHref}><span aria-hidden="true">← </span>Previous</PageLink>
+            {pages !== undefined && <span className="ui-muted">Page {Math.floor(offset / perPage) + 1} of {pages}</span>}
+            <PageLink href={nextHref}>Next<span aria-hidden="true"> →</span></PageLink>
           </div>
         </nav>
       )}
@@ -64,11 +86,50 @@ export function Salons({rows, canWrite, search = '', status = 'all', perPage = 1
   );
 }
 
+const sortValue = (row: SalonRow, key: string) => (key === 'id' ? row.id : value(row, key)).toLowerCase();
+
+/** Both directions stay on screen; the one with nowhere to go is a disabled button. */
+function PageLink({href, children}: {href?: string; children: React.ReactNode}) {
+  return href
+    ? <Link className="ui-btn ui-btn-outline" href={href}>{children}</Link>
+    : <button type="button" className="ui-btn ui-btn-outline opacity-50" disabled>{children}</button>;
+}
+
+function RowActions({row, canWrite}: {row: SalonRow; canWrite: boolean}) {
+  const id = encodeURIComponent(row.id);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {canWrite && <Manage row={row} />}
+      <Link className="ui-btn ui-btn-outline" href={`/dashboard/appointments?salon=${id}`}>Bookings</Link>
+      {canWrite && <Verification row={row} />}
+      <Link className="ui-btn ui-btn-outline" href={`/dashboard/audit?salon=${id}`}>Activity</Link>
+    </div>
+  );
+}
+
+/** Approval on its own: approve or reject a new salon, suspend or reactivate a listed one. */
+function Verification({row}: {row: SalonRow}) {
+  const [open, setOpen] = useState(false);
+  const status = value(row, 'status');
+  const name = value(row, 'name');
+  return (
+    <>
+      <button type="button" className="ui-btn ui-btn-outline" onClick={() => setOpen(true)}>Verification</button>
+      <Drawer open={open} title={`Verification: ${name}`} onClose={() => setOpen(false)}>
+        <p className="mb-3"><StatusBadge label={approvalLabels[status] ?? status} tone={approvalTones[status] ?? 'muted'} dot /></p>
+        {['pending', 'approved', 'suspended'].includes(status)
+          ? <StatusActions id={row.id} name={name} status={status} />
+          : <p className="ui-muted">There is nothing to decide for this salon.</p>}
+      </Drawer>
+    </>
+  );
+}
+
 function AddTenant() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="ui-btn ui-btn-primary" onClick={() => setOpen(true)}>Add tenant</button>
+      <button type="button" className="ui-btn ui-btn-primary" onClick={() => setOpen(true)}><span aria-hidden="true">+</span>Add tenant</button>
       <Drawer open={open} title="New tenant" onClose={() => setOpen(false)}>
         <SalonForm title="Add tenant" fields={createFields} action={createSalon} submitLabel="Create salon" resetOnSuccess />
       </Drawer>

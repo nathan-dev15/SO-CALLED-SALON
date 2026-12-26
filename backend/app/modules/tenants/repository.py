@@ -58,6 +58,15 @@ def _status_clause(status: str):
     return clauses[status]
 
 
+def _matching(search: str | None, status: str | None):
+    query = _tenants()
+    if search:
+        query = query.where(contains(search, Tenant.name, User.email))
+    if status is not None:
+        query = query.where(_status_clause(status))
+    return query
+
+
 def tenants(
     session: Session,
     *,
@@ -68,14 +77,16 @@ def tenants(
 ) -> Sequence[Row]:
     """Newest first. `search` matches the salon name or the owner's email, ignoring case;
     `status` is one derived state. Both are applied in SQL so paging covers the whole match."""
-    query = _tenants()
-    if search:
-        query = query.where(contains(search, Tenant.name, User.email))
-    if status is not None:
-        query = query.where(_status_clause(status))
+    query = _matching(search, status)
     return session.execute(
         query.order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
     ).all()
+
+
+def count_tenants(session: Session, *, search: str | None = None, status: str | None = None) -> int:
+    """How many salons `tenants` would list across all its pages."""
+    matching = _matching(search, status).subquery()
+    return session.execute(select(func.count()).select_from(matching)).scalar_one()
 
 
 def tenant(session: Session, tenant_id: UUID) -> Row | None:
