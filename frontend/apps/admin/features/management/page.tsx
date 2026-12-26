@@ -1,17 +1,20 @@
-import Link from 'next/link';
 import type {Field} from '@salon/ui';
 import {mutate} from './actions';
 import {pathFor} from './nav';
 import {authorize, readModule, readOverview, readSettings} from './repository';
-import {Screen, type ScreenData} from './screens';
+import {Screen} from './screens';
 import {Dashboard} from '../dashboard/dashboard';
 import {TenantsScreen} from '../salons/tenants-screen';
-import {Categories} from '../categories/categories';
+import {CategoriesScreen} from '../categories/screen';
+import {UsersScreen} from '../users/screen';
+import {StylistsScreen} from '../stylists/screen';
 import {SettingsForm, SettingsMissing} from '../settings/settings-form';
 import {HomeSettings} from '../settings/home-settings';
 import {saveHomeSettings} from '../settings/home-actions';
 import {Subscriptions, type Option} from '../subscriptions/subscriptions';
-import {Users} from '../users/users';
+
+/** The screens that draw their own page, header included, and check the session themselves. */
+const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen};
 
 const PREFIX = '/dashboard';
 const APPOINTMENT_STATUS = new Set(['confirmed', 'completed', 'cancelled', 'no_show']);
@@ -21,19 +24,12 @@ const isoDate = (value: string | string[] | undefined) => (typeof value === 'str
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unavailable = <p role="alert" className="ui-card ui-pill-bad">Service unavailable or invalid response. No live data displayed.</p>;
 
-function NextPage({basePath, query, data}: {basePath: string; query: Record<string, string>; data: ScreenData | null}) {
-  if (!data?.next_cursor) return null;
-  const params = new URLSearchParams({...query, cursor: data.next_cursor});
-  return <Link className="tap underline" href={`${basePath}?${params.toString()}`}>Next page</Link>;
-}
-
 /**
  * The Super Admin screens, dispatched by slug. The side menu and header come from `app/dashboard/layout.tsx`.
  * The plan writes and the settings/subscription saves keep their existing server actions.
  */
 export async function ManagementPage({role, slug, query}: {role: string; slug: string; query: Record<string, string | string[] | undefined>}) {
-  // Manage tenants draws its own page, header included, and checks the session itself.
-  if (slug === 'tenants' && role === 'SUPER_ADMIN') return TenantsScreen({query});
+  if (role === 'SUPER_ADMIN' && Object.hasOwn(LISTS, slug)) return LISTS[slug]!({query});
 
   const {mod, session} = await authorize(role, slug);
   const mayWrite = session.permissions.includes(mod.writePermission);
@@ -76,17 +72,6 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
 
   if (slug === 'dashboard') return <Dashboard overview={await readOverview(role)} />;
 
-  if (slug === 'categories') {
-    const data = await readModule(role, slug, page());
-    if (!data) return unavailable;
-    return (
-      <div className="grid gap-5">
-        <Categories rows={data.rows} canWrite={canWrite} />
-        <NextPage basePath={basePath} query={{}} data={data} />
-      </div>
-    );
-  }
-
   if (slug === 'settings') {
     const result = await readSettings(role);
     if (result.state === 'error') return unavailable;
@@ -109,23 +94,7 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
     return <Subscriptions rows={data.rows} salons={salons} plans={plans} canWrite={canWrite} action={mutate.bind(null, role, slug, undefined)} />;
   }
 
-  if (slug === 'users') {
-    const data = await readModule(role, slug, page(search ? {search} : {}));
-    if (!data) return unavailable;
-    // The drawer reads one account's sessions and files on demand (features/users/actions), so this screen no
-    // longer fetches the platform-wide lists just to slice them by email.
-    const role_ = typeof query.role === 'string' ? query.role : '';
-    const rows = role_ ? data.rows.filter((row) => row.values.role === role_) : data.rows;
-    const pageQuery: Record<string, string> = {...(search ? {search} : {}), ...(role_ ? {role: role_} : {})};
-    return (
-      <div className="grid gap-5">
-        <Users rows={rows} search={search} role={role_} basePath={basePath} />
-        <NextPage basePath={basePath} query={pageQuery} data={data} />
-      </div>
-    );
-  }
-
-  // Generic DataTable screens: audit, reports, plans, appointments, stylists.
+  // Generic DataTable screens: audit, reports, plans, appointments.
   const status = slug === 'appointments' && typeof query.status === 'string' && APPOINTMENT_STATUS.has(query.status) ? query.status : '';
   // One salon's rows, as the Manage tenants row links ask for.
   const salon = (slug === 'audit' || slug === 'appointments') && typeof query.salon === 'string' && UUID.test(query.salon) ? query.salon : '';

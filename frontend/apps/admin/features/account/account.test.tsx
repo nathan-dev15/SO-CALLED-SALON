@@ -42,6 +42,15 @@ describe('account settings', () => {
     expect(setPicture).toHaveBeenCalledWith(null);
   });
 
+  it('removes the picture once however often it is clicked', async () => {
+    vi.mocked(setPicture).mockClear().mockImplementation(() => new Promise<never>(() => {}));
+    render(<AccountSettings account={account} />);
+    const remove = screen.getByRole('button', {name: 'Remove picture'});
+    for (let i = 0; i < 3; i++) await userEvent.click(remove);
+    expect(remove).toBeDisabled();
+    expect(setPicture).toHaveBeenCalledTimes(1);
+  });
+
   it('ticks each password rule as it is met, and can show the passwords', async () => {
     render(<AccountSettings account={account} />);
     const rules = within(screen.getByRole('list', {name: 'Password rules'}));

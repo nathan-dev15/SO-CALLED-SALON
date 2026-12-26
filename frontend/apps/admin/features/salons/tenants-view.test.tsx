@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import {useState, type ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {changeOwnerEmail, changeStatus, resendInvitation, setApproval, updateSalon} from './actions';
-import {parseQuery, toSearch, type TenantResult} from './query';
+import type {ListResult} from '../list/query';
+import {parseQuery, toSearch} from './query';
 import {TenantsView} from './tenants-view';
 
 const router = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn()}));
@@ -42,13 +43,13 @@ const row = (id: string, name: string, status: string, ownerStatus: string, extr
 });
 const lime = row('one', 'Lime Studio', 'pending', 'invited', {postal_code: '600020'});
 const ivory = row('1a2b3c4d-0000-4000-8000-000000000000', 'Ivory Spa', 'approved', 'active', {plan: 'Pro'});
-const options: TenantResult['options'] = {
+const options: ListResult['options'] = {
   status: [{value: 'approved', count: 1}, {value: 'pending', count: 1}, {value: 'closed', count: 0}],
   city: [{value: 'Chennai', count: 2}, {value: 'Kochi', count: 0}],
   plan: [{value: 'Pro', count: 1}, {value: '', count: 1}],
 };
 
-type Extra = {query?: Record<string, string | string[]>; result?: Partial<TenantResult>; canWrite?: boolean};
+type Extra = {query?: Record<string, string | string[]>; result?: Partial<ListResult>; canWrite?: boolean};
 const view = ({query = {}, result = {}, canWrite = true}: Extra = {}) => {
   const rows = result.rows ?? [lime, ivory];
   return render(<TenantsView query={parseQuery(query)} result={{rows, total: rows.length, all: rows.length, page: 1, options, ...result}} canWrite={canWrite} />);

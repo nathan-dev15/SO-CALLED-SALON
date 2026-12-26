@@ -133,15 +133,30 @@ describe('admin tenants screen', () => {
   });
 });
 
-describe('admin users screen (review cleanup)', () => {
-  it('offers a Next page link that carries the search when the backend returns a cursor', async () => {
-    stubBackend({
-      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.users.read']}},
-      SUPER_ADMIN_USERS_PATH: {body: {rows: [{id: 'u1', values: {name: 'U1', email: 'u1@x.test', role: 'customer', status: 'active', created_at: '2026-12-01T00:00:00Z'}}], next_cursor: 'NEXT'}},
+describe('admin categories, users and stylists screens', () => {
+  async function open(slug: string, endpoint: string, permissions: string[], query: Record<string, string> = {}) {
+    const fetchMock = stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions}},
+      [endpoint]: {body: {rows: [], total: 0, all_total: 0, options: {}}},
     });
-    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'users', query: {search: 'rob'}}));
-    const next = screen.getByRole('link', {name: 'Next page'});
-    expect(next.getAttribute('href')).toContain('cursor=NEXT');
-    expect(next.getAttribute('href')).toContain('search=rob');
+    render(await ManagementPage({role: 'SUPER_ADMIN', slug, query}));
+    return fetchMock.mock.calls.map(([input]) => new URL(input as string | URL)).filter((url) => url.pathname === `/${endpoint}`);
+  }
+
+  it('sends the users filters to the backend and drops what it would refuse', async () => {
+    const [url] = await open('users', 'SUPER_ADMIN_USERS_PATH', ['super_admin.users.read'], {search: 'rob', role: 'CUSTOMER', status: 'nonsense'});
+    expect(Object.fromEntries(url!.searchParams)).toEqual({limit: '10', sort: 'recent', search: 'rob', role: 'CUSTOMER'});
+  });
+
+  it('offers Add category only to an admin who may write categories', async () => {
+    await open('categories', 'SUPER_ADMIN_CATEGORIES_PATH', ['super_admin.categories.read', 'super_admin.categories.write']);
+    expect(screen.getByRole('button', {name: 'Add category'})).toBeInTheDocument();
+  });
+
+  it('lists stylists with no way to add one', async () => {
+    const [url] = await open('stylists', 'SUPER_ADMIN_STYLISTS_PATH', ['super_admin.tenants.read'], {salon: 'Lime Studio'});
+    expect(url!.searchParams.get('salon')).toBe('Lime Studio');
+    expect(screen.getByRole('heading', {name: 'No stylists yet.'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Add/})).not.toBeInTheDocument();
   });
 });

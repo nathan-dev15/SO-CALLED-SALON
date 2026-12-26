@@ -26,13 +26,6 @@ describe('generic screens', () => {
     expect(screen.getByText('No appointments match this view.')).toBeInTheDocument();
   });
 
-  it('stylists: lists name, salon and an active badge', () => {
-    render0('stylists', [{id: 's1', values: {name: 'Mia', salon_name: 'Lime Studio', branch_count: 2, active: true, created_at: '2026-12-01T00:00:00Z'}}]);
-    const row = within(screen.getByRole('row', {name: /Mia/}));
-    expect(row.getByText('Lime Studio')).toBeInTheDocument();
-    expect(row.getByText('Active')).toBeInTheDocument();
-  });
-
   it('reports: shows the summary cards and export link, and suppresses the chart when every row is zero (only the note)', () => {
     render0('reports', [{id: 'd1', values: {period: '2026-12-01', revenue: '0.00', bookings: 0, new_salons: 0}}], {
       exportHref: '/dashboard/reports/export',

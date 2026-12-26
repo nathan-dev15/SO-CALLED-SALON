@@ -1,35 +1,71 @@
 'use client';
-import {startTransition, useActionState, useState, type FormEvent} from 'react';
-import {ConfirmAction, DataTable, Drawer, EmptyState, StatusBadge, istDate, type ActionResult, type Column, type RecordRow} from '@salon/ui';
+import {startTransition, useActionState, useEffect, useRef, useState, type FormEvent} from 'react';
+import {ConfirmAction, Drawer, istDate, type ActionResult} from '@salon/ui';
+import styles from '../list/list.module.css';
+import {ListView, type Column} from '../list/list-view';
+import type {Item, ListQuery, ListResult} from '../list/query';
 import {createCategory, renameCategory, setCategoryActive} from './actions';
+import {CATEGORIES} from './query';
 
 const initial: ActionResult = {ok: false, message: ''};
-const str = (row: RecordRow, key: string) => String(row.values[key] ?? '');
+const str = (item: Item, key: string) => String(item.values[key] ?? '');
+
+const COLUMNS: Column[] = [
+  {sort: 'name', label: 'Category', className: styles.colWide},
+  {sort: 'status', label: 'Status', className: styles.colStatus},
+  {sort: 'services', label: 'Services', className: styles.colStatus},
+  {sort: 'recent', label: 'Added', className: styles.colId},
+  {label: 'Actions'},
+];
 
 /**
- * Global service categories: the taxonomy every salon picks from. List, create, rename and retire. There is no
- * delete control — the API answers 405, because services point at a category; retiring (`active: false`) hides
- * it from the owner screens without touching anything already booked. Retired rows stay listed with their badge.
+ * Global service categories: the taxonomy every salon picks from. There is no delete control — the API answers
+ * 405, because services point at a category; retiring (`active: false`) hides it from the owner screens without
+ * touching anything already booked. Retired rows stay listed with their badge.
  */
-export function Categories({rows, canWrite}: {rows: RecordRow[]; canWrite: boolean}) {
-  const columns: Column[] = [
-    {key: 'name', label: 'Name'},
-    {key: 'description', label: 'Description', render: (r) => str(r, 'description') || '—'},
-    {key: 'active', label: 'Status', render: (r) => <StatusBadge label={r.values.active === false ? 'Retired' : 'Active'} tone={r.values.active === false ? 'muted' : 'ok'} dot />},
-    {key: 'services', label: 'Services', align: 'right'},
-  ];
-  if (canWrite) columns.push({key: '_manage', label: 'Manage', render: (r) => <Manage row={r} />});
-
+export function CategoriesView({query, result, canWrite}: {query: ListQuery; result: ListResult; canWrite: boolean}) {
   return (
-    <div className="grid gap-5">
-      {canWrite && <CreateForm />}
-      {rows.length === 0
-        ? <EmptyState title="No categories yet." body="Salons cannot group their services until you add one." />
-        : <DataTable columns={columns} rows={rows} caption="categories list" />}
-    </div>
+    <ListView config={CATEGORIES} query={query} result={result} columns={canWrite ? COLUMNS : COLUMNS.slice(0, -1)}
+      empty={{title: 'No categories yet.', body: 'Salons cannot group their services until you add one.'}}
+      row={(item: Item) => <Row key={item.id} item={item} canWrite={canWrite} />} />
   );
 }
 
+function Row({item, canWrite}: {item: Item; canWrite: boolean}) {
+  const [open, setOpen] = useState(false);
+  const retired = item.values.active === false;
+  const name = str(item, 'name');
+  const label = retired ? 'Retired' : 'Active';
+  return (
+    <tr>
+      <th scope="row">
+        <strong>{name}</strong>
+        <small>{str(item, 'description') || 'No description'}</small>
+      </th>
+      <td><span className={styles.status} data-status={label}>{label}</span></td>
+      <td>{str(item, 'services')}</td>
+      <td>{istDate(str(item, 'created_at'))}</td>
+      {canWrite && (
+        <td>
+          <div className={styles.actions}>
+            <button type="button" className={styles.outline} aria-label={`Manage ${name}`} onClick={() => setOpen(true)}>Manage</button>
+          </div>
+          <Drawer open={open} title={name} onClose={() => setOpen(false)}>
+            <RenameForm item={item} />
+            <div className="mt-4">
+              {retired
+                ? <RestoreButton id={item.id} name={name} />
+                : <ConfirmAction label="Retire" question={`Retire ${name}? Salons will no longer be able to file new services under it.`} confirmLabel="Yes, retire" formLabel={`Confirm retire ${name}`} action={setCategoryActive.bind(null, item.id, false)} />}
+            </div>
+          </Drawer>
+        </td>
+      )}
+    </tr>
+  );
+}
+
+/** Submitting from onSubmit keeps the typed values when a save fails. The button is disabled while the save
+    runs, so clicking again sends nothing. */
 function useResult(action: (previous: ActionResult, form: FormData) => Promise<ActionResult>) {
   const [result, submit, pending] = useActionState(action, initial);
   const save = (event: FormEvent<HTMLFormElement>) => {
@@ -40,11 +76,26 @@ function useResult(action: (previous: ActionResult, form: FormData) => Promise<A
   return {result, submit, pending, save};
 }
 
+/** The heading's button and the drawer it opens. */
+export function AddCategory() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={styles.add} onClick={() => setOpen(true)}><span aria-hidden="true">+</span> Add category</button>
+      <Drawer open={open} title="Add a category" onClose={() => setOpen(false)}>
+        <CreateForm />
+      </Drawer>
+    </>
+  );
+}
+
 function CreateForm() {
   const {result, submit, pending, save} = useResult(createCategory);
+  const form = useRef<HTMLFormElement>(null);
+  // Emptied only once the save succeeded, ready for the next one.
+  useEffect(() => { if (result.ok) form.current?.reset(); }, [result]);
   return (
-    <form action={submit} onSubmit={save} aria-label="Add category" className="grid max-w-xl gap-2 rounded-xl border border-[color:var(--line)] p-4">
-      <h2 className="ui-display text-lg font-bold">Add a category</h2>
+    <form ref={form} action={submit} onSubmit={save} aria-label="Add category" className="grid gap-3">
       <label className="grid gap-1 text-sm">Name<input name="name" required maxLength={120} className="ui-chip" /></label>
       <label className="grid gap-1 text-sm">Description<input name="description" maxLength={500} className="ui-chip" /></label>
       <button disabled={pending} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : 'Create category'}</button>
@@ -53,26 +104,16 @@ function CreateForm() {
   );
 }
 
-function Manage({row}: {row: RecordRow}) {
-  const [open, setOpen] = useState(false);
-  const retired = row.values.active === false;
-  const name = str(row, 'name');
-  const {result, submit, pending, save} = useResult(renameCategory.bind(null, row.id));
+function RenameForm({item}: {item: Item}) {
+  const name = str(item, 'name');
+  const {result, submit, pending, save} = useResult(renameCategory.bind(null, item.id));
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className="ui-btn ui-btn-outline" onClick={() => setOpen(true)}>Rename</button>
-      {retired
-        ? <RestoreButton id={row.id} name={name} />
-        : <ConfirmAction label="Retire" question={`Retire ${name}? Salons will no longer be able to file new services under it.`} confirmLabel="Yes, retire" formLabel={`Confirm retire ${name}`} action={setCategoryActive.bind(null, row.id, false)} />}
-      <Drawer open={open} title={`Rename ${name}`} onClose={() => setOpen(false)}>
-        <form action={submit} onSubmit={save} aria-label={`Rename ${name}`} className="grid gap-3">
-          <label className="grid gap-1 text-sm">Name<input name="name" required maxLength={120} defaultValue={name} className="ui-chip" /></label>
-          <label className="grid gap-1 text-sm">Description<input name="description" maxLength={500} defaultValue={str(row, 'description')} className="ui-chip" /></label>
-          <button disabled={pending} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : 'Save'}</button>
-          <p role="status">{result.message}</p>
-        </form>
-      </Drawer>
-    </div>
+    <form action={submit} onSubmit={save} aria-label={`Rename ${name}`} className="grid gap-3">
+      <label className="grid gap-1 text-sm">Name<input name="name" required maxLength={120} defaultValue={name} className="ui-chip" /></label>
+      <label className="grid gap-1 text-sm">Description<input name="description" maxLength={500} defaultValue={str(item, 'description')} className="ui-chip" /></label>
+      <button disabled={pending} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : 'Save'}</button>
+      <p role="status">{result.message}</p>
+    </form>
   );
 }
 
