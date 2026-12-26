@@ -89,10 +89,12 @@ def audit(
     when: DateRange = Depends(date_range),
     action: str | None = Query(None, max_length=MAX_SEARCH),
     actor_name: str | None = Query(None, alias="actor", max_length=MAX_SEARCH),
+    tenant_id: UUID | None = Query(None, alias="salon"),
 ) -> ModuleData:
-    """`action` and `actor` are "contains" matches; `from` and `to` are India dates."""
+    """`action` and `actor` are "contains" matches; `from` and `to` are India dates;
+    `salon` keeps one salon's events."""
     return service.list_audit(
-        actor, paging, action=action, who=actor_name, when=when
+        actor, paging, action=action, who=actor_name, when=when, salon_id=tenant_id
     )
 
 

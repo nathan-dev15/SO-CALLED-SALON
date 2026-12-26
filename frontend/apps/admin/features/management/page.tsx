@@ -21,6 +21,7 @@ const APPOINTMENT_STATUS = new Set(['confirmed', 'completed', 'cancelled', 'no_s
 
 const str = (value: string | string[] | undefined, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
 const isoDate = (value: string | string[] | undefined) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unavailable = <p role="alert" className="ui-card ui-pill-bad">Service unavailable or invalid response. No live data displayed.</p>;
 
 /** One-way next-page link that keeps the current filters (the backend cursors are opaque, so there is no Back). */
@@ -52,26 +53,29 @@ function NextPage({basePath, query, data}: {basePath: string; query: Record<stri
  */
 export async function ManagementPage({role, slug, query}: {role: string; slug: string; query: Record<string, string | string[] | undefined>}) {
   const {mod, session} = await authorize(role, slug);
-  const canWrite = mod.editable && session.permissions.includes(mod.writePermission);
+  const mayWrite = session.permissions.includes(mod.writePermission);
+  const canWrite = mod.editable && mayWrite;
   const basePath = pathFor(slug);
 
   const groups = navFor(role, session.permissions);
 
-  const content = await renderSlug({role, slug, query, canWrite, basePath, fields: mod.fields});
+  const content = await renderSlug({role, slug, query, canWrite, mayWrite, basePath, fields: mod.fields});
 
   return (
     <AdminShell title="Administration" name={session.display_name} role="Super admin" groups={groups} signOut={signOut}>
-      <h1 className="mb-5 ui-display text-3xl font-bold">{mod.label}</h1>
+      {/* Manage tenants draws its own header, with its button beside the title. */}
+      {slug !== 'tenants' && <h1 className="mb-5 ui-display text-3xl font-bold">{mod.label}</h1>}
       {content}
     </AdminShell>
   );
 }
 
-async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
+async function renderSlug({role, slug, query, canWrite, mayWrite, basePath, fields}: {
   role: string;
   slug: string;
   query: Record<string, string | string[] | undefined>;
   canWrite: boolean;
+  mayWrite: boolean;
   basePath: string;
   fields: readonly Field[];
 }) {
@@ -103,7 +107,8 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
     const data = await readModule(role, slug, page({...filterQuery, limit: String(perPage)}));
     if (!data) return unavailable;
     return (
-      <Salons rows={data.rows} canWrite={canWrite} search={search} status={status} perPage={perPage}
+      // Not `canWrite`: that one is about the generic row editor, and this screen has its own forms.
+      <Salons rows={data.rows} canWrite={mayWrite} total={data.total} search={search} status={status} perPage={perPage}
         {...tenantPages(basePath, {...filterQuery, ...(perPage === 10 ? {} : {rows: String(perPage)})}, cursor, data.next_cursor, perPage)} />
     );
   }
@@ -159,17 +164,20 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
 
   // Generic DataTable screens: audit, reports, plans, appointments, stylists.
   const status = slug === 'appointments' && typeof query.status === 'string' && APPOINTMENT_STATUS.has(query.status) ? query.status : '';
+  // One salon's rows, as the Manage tenants row links ask for.
+  const salon = (slug === 'audit' || slug === 'appointments') && typeof query.salon === 'string' && UUID.test(query.salon) ? query.salon : '';
+  const oneSalon: Record<string, string> = salon ? {salon} : {};
   const filters =
-    slug === 'audit' ? page(dateFilters())
+    slug === 'audit' ? page({...dateFilters(), ...oneSalon})
     : slug === 'reports' ? dateFilters()
     : slug === 'plans' ? {include_inactive: 'true'}
-    : slug === 'appointments' ? page({...dateFilters(), ...(status ? {status} : {})})
+    : slug === 'appointments' ? page({...dateFilters(), ...oneSalon, ...(status ? {status} : {})})
     : page();
   const data = await readModule(role, slug, filters);
   if (!data) return unavailable;
   const exportParams = new URLSearchParams(dateFilters());
   const exportHref = `${PREFIX}/reports/export${exportParams.toString() ? `?${exportParams.toString()}` : ''}`;
-  const pagingQuery: Record<string, string> = {...dateFilters()};
+  const pagingQuery: Record<string, string> = {...dateFilters(), ...oneSalon};
   if (status) pagingQuery.status = status;
   return (
     <Screen role={role} slug={slug} data={data} canWrite={canWrite} basePath={basePath} query={pagingQuery} fields={fields} exportHref={exportHref} />

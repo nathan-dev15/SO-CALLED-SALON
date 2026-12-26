@@ -66,7 +66,7 @@ export const modules = {
       "writePermission": "super_admin.subscriptions.write"
     },
     "categories": {
-      "label": "Global categories",
+      "label": "Service categories",
       "fields": [
         {
           "name": "name",
@@ -154,9 +154,9 @@ export const modules = {
     slug and hides any slug the signed-in admin lacks the read permission for. Order here is the display order. */
 export const navGroups = [
   {label: 'Overview', slugs: ['dashboard']},
-  {label: 'Salons', slugs: ['tenants', 'categories', 'appointments']},
+  {label: 'Marketplace', slugs: ['tenants', 'categories', 'appointments']},
   {label: 'People', slugs: ['users', 'stylists']},
-  {label: 'Billing', slugs: ['plans']},
+  {label: 'Commercial', slugs: ['plans']},
   {label: 'Insights', slugs: ['reports', 'audit']},
   {label: 'System', slugs: ['settings']},
 ] as const;

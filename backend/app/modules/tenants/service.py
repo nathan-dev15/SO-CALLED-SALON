@@ -53,8 +53,11 @@ def list_tenants(
         found = repository.tenants(
             session, limit=page.limit + 1, offset=page.offset, search=search, status=status
         )
+        total = repository.count_tenants(session, search=search, status=status)
     return ModuleData(
-        rows=[_row(t) for t in found[: page.limit]], next_cursor=page.next_cursor(found)
+        rows=[_row(t) for t in found[: page.limit]],
+        next_cursor=page.next_cursor(found),
+        total=total,
     )
 
 

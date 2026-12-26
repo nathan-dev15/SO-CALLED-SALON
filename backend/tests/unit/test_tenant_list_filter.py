@@ -19,7 +19,9 @@ ADMIN = "/api/v1/admin"
 
 
 @pytest.fixture
-def signed_in(app):
+def signed_in(app, monkeypatch):
+    monkeypatch.setattr(repository, "count_tenants", lambda s, **f: 0)
+
     def sign_in(role=Role.SUPER_ADMIN):
         who = actor(role)
         app.dependency_overrides[current_principal] = lambda: who.principal
@@ -64,6 +66,16 @@ def test_no_status_leaves_the_list_whole(signed_in, monkeypatch):
     )
     signed_in().get(f"{ADMIN}/tenants")
     assert asked == [None]
+
+
+def test_the_total_counts_the_same_filtered_salons(signed_in, monkeypatch):
+    asked: list = []
+    client = signed_in()
+    monkeypatch.setattr(repository, "tenants", lambda s, **f: [])
+    monkeypatch.setattr(repository, "count_tenants", lambda s, **f: asked.append(f) or 7)
+    body = client.get(f"{ADMIN}/tenants?status=pending&search=noir").json()
+    assert body["total"] == 7
+    assert asked == [{"search": "noir", "status": "pending"}]
 
 
 @pytest.mark.parametrize("status", ["active", "", "APPROVED", "unknown", "trial"])

@@ -196,6 +196,31 @@ describe('salons screen', () => {
 });
 
 describe('manage tenants layout', () => {
+  it('counts the records and pages, with the ends disabled', () => {
+    render(<Salons rows={rows} canWrite total={2} />);
+    expect(screen.getByText('Showing 1–2 of 2 records')).toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 1')).toBeInTheDocument();
+    for (const name of [/Previous/, /Next/]) expect(screen.getByRole('button', {name})).toBeDisabled();
+  });
+
+  it('sorts the shown rows by a column, both ways', async () => {
+    render(<Salons rows={rows} canWrite />);
+    const names = () => screen.getAllByRole('row').slice(1).map((r) => /Lime Studio|Ivory Spa/.exec(r.textContent!)![0]);
+    const heading = screen.getByRole('button', {name: 'Shop / address'});
+    await userEvent.click(heading);
+    expect(names()).toEqual(['Ivory Spa', 'Lime Studio']);
+    await userEvent.click(heading);
+    expect(names()).toEqual(['Lime Studio', 'Ivory Spa']);
+  });
+
+  it('links each salon to its bookings and activity, and opens verification', async () => {
+    render(<Salons rows={[rows[0]!]} canWrite />);
+    expect(screen.getByRole('link', {name: 'Bookings'})).toHaveAttribute('href', '/dashboard/appointments?salon=one');
+    expect(screen.getByRole('link', {name: 'Activity'})).toHaveAttribute('href', '/dashboard/audit?salon=one');
+    await userEvent.click(screen.getByRole('button', {name: 'Verification'}));
+    expect(within(screen.getByRole('dialog', {name: 'Verification: Lime Studio'})).getByRole('button', {name: 'Approve'})).toBeInTheDocument();
+  });
+
   const listed = [{id: '1a2b3c4d-0000-4000-8000-000000000000', values: {...rows[1]!.values, plan: 'Pro'}}, rows[0]!];
 
   it('shows tenant id, shop with address, owner email, plan and status', () => {
@@ -218,7 +243,7 @@ describe('manage tenants layout', () => {
   it('says which records are shown and links the pages either side', () => {
     render(<Salons rows={listed} canWrite offset={10} previousHref="/dashboard/tenants?a" nextHref="/dashboard/tenants?b" />);
     expect(screen.getByText('Showing 11–12')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Previous'})).toHaveAttribute('href', '/dashboard/tenants?a');
-    expect(screen.getByRole('link', {name: 'Next'})).toHaveAttribute('href', '/dashboard/tenants?b');
+    expect(screen.getByRole('link', {name: /Previous/})).toHaveAttribute('href', '/dashboard/tenants?a');
+    expect(screen.getByRole('link', {name: /Next/})).toHaveAttribute('href', '/dashboard/tenants?b');
   });
 });
