@@ -16,9 +16,10 @@ export default async function Home() {
   const salons = data.error || data.demo ? [] : pickSalons(data.salons);
   return (
     <>
-      <link rel="stylesheet" href="/home-theme.css" precedence="default" />
+      {/* The colour in the address makes an already open tab load the new sheet after the accent changes. */}
+      <link rel="stylesheet" href={`/home-theme.css?accent=${encodeURIComponent(config.theme.accent)}`} precedence="default" />
       <Header />
-      <main className="home-themed overflow-x-clip">
+      <main className="home-themed overflow-x-clip" data-accent={config.theme.accent}>
         <HomeHero booking={booking} search={<SearchForm />} dark={config.theme.hero_style === 'dark'} />
         {config.promo_banner_url && <PromoBanner />}
         <SalonsStrip salons={salons} />

@@ -42,10 +42,15 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-/** The accent as CSS variables, with text colours that stay readable whatever colour is chosen. */
+/**
+ * The accent as CSS variables, with text colours that stay readable whatever colour is chosen.
+ *
+ * Each sheet applies only to a page asking for its colour: the browser keeps earlier sheets after a change of
+ * accent, and they must not win over the new one.
+ */
 export function themeCss(accent: string): string {
   const ink = '#20231f';
   const onAccent = contrast(accent, ink) >= contrast(accent, '#ffffff') ? ink : '#ffffff';
   const onDark = contrast(accent, ink) >= 4.5 ? accent : defaultHomeConfig.theme.accent;
-  return `.home-themed{--home-accent:${accent};--home-on-accent:${onAccent};--home-accent-on-dark:${onDark}}\n`;
+  return `.home-themed[data-accent="${accent}"]{--home-accent:${accent};--home-on-accent:${onAccent};--home-accent-on-dark:${onDark}}\n`;
 }

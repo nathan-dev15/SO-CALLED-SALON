@@ -31,7 +31,9 @@ function StepIcon({children}: {children: ReactNode}) {
 }
 
 /** Three cards in depth: choose a time, the two-minute hold, the confirmation. Decorative, so one label for all. */
-function BookingScene() {
+function BookingScene({dark}: {dark: boolean}) {
+  // The middle card is near-black; on the dark hero it needs its own shade and edge to be seen.
+  const middle = dark ? 'border border-white/25 bg-[#3a3f37]' : 'bg-[#20231f]';
   return (
     <div role="img" aria-label="Illustration: choose a time, we hold it for you, then you get a confirmation" className="relative aspect-[1/1.05] w-full max-w-[480px] text-[#20231f] perspective-[1400px] max-[470px]:aspect-[1/1.6]">
       <div aria-hidden="true" className="home-floor absolute bottom-[3%] left-[12%] right-[2%] h-[9%] rounded-[50%]" />
@@ -45,7 +47,7 @@ function BookingScene() {
             <span className="rounded-full bg-white px-3 py-2 text-sm font-medium max-[470px]:hidden">11:00 AM</span>
           </div>
         </div>
-        <div className="absolute left-[6%] top-[31%] w-[70%] rounded-[22px] bg-[#20231f] p-5 text-[#faf9f2] shadow-[0_30px_50px_-24px_rgba(32,35,31,0.55)]">
+        <div data-card="hold" className={`absolute left-[6%] top-[31%] w-[70%] rounded-[22px] ${middle} p-5 text-[#faf9f2] shadow-[0_30px_50px_-24px_rgba(32,35,31,0.55)]`}>
           <p className="text-xs font-semibold tracking-[0.14em] text-(--home-accent-on-dark)">2 · WE HOLD IT FOR YOU</p>
           <p className="mt-2.5 text-5xl font-bold leading-none text-(--home-accent-on-dark)">01:58</p>
           <p className="mt-2 text-sm text-[#c9cbbf]">Confirm before the timer ends.</p>
@@ -112,7 +114,7 @@ export function HomeHero({booking, search, dark = false}: {booking: boolean; sea
       </div>
       {booking && (
         <div className="flex min-w-0 flex-[1_1_420px] justify-center">
-          <BookingScene />
+          <BookingScene dark={dark} />
         </div>
       )}
     </section>
