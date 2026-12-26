@@ -41,6 +41,7 @@ def create_plan(
         name=body.values.name,
         price=body.values.price,
         billing_interval=body.values.billing_interval,
+        description=body.values.description,
     )
 
 

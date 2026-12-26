@@ -17,6 +17,7 @@ def _plan_row(p) -> Row:
             "name": p.name,
             "price": str(p.price),
             "billing_interval": p.billing_interval,
+            "description": p.description,
             "active": bool(p.active),
             # How many salons are on this plan: a retired plan with salons still on it needs
             # those salons moved before the retirement means anything.
@@ -47,11 +48,12 @@ def list_plans(actor: Actor, *, include_inactive: bool = False) -> ModuleData:
 
 
 def create_plan(
-    actor: Actor, name: str, price: Decimal, billing_interval: str
+    actor: Actor, name: str, price: Decimal, billing_interval: str, description: str = ""
 ) -> dict:
     with actor.db.transaction() as session:
         plan_id = repository.add_plan(
-            session, name=name, price=price, billing_interval=billing_interval
+            session, name=name, price=price, billing_interval=billing_interval,
+            description=description,
         )
         actor.audit(session, "plan.created", "plan", plan_id)
     return {"id": str(plan_id)}
