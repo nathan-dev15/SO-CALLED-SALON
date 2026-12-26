@@ -193,3 +193,13 @@ describe('home page accent', () => {
     expect(document.querySelector('link[href="/home-theme.css?accent=%23ff8800"]')).not.toBeNull();
   });
 });
+
+describe('home page dark hero', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it.each([['dark', true], ['light', false]])('gives the middle booking card its own edge only on a %s hero', async (hero_style, edged) => {
+    vi.stubEnv('BOOKING_ENABLED', 'true');
+    stubBackend({API_MARKETPLACE_PATH: {body: []}, API_HOME_CONFIG_PATH: {body: {snow_enabled: false, theme: {accent: '#d9f76e', hero_style}, promo_banner_url: null}}});
+    const {container} = render(await Home());
+    expect(container.querySelector('[data-card=hold]')!.classList.contains('border')).toBe(edged);
+  });
+});
