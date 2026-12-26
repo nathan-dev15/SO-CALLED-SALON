@@ -3,10 +3,9 @@ import {describe, expect, it, vi} from 'vitest';
 import {Screen} from './screens';
 
 vi.mock('next/navigation', () => ({usePathname: () => '/dashboard'}));
-vi.mock('./actions', () => ({mutate: vi.fn()}));
 
 const render0 = (slug: string, rows: object[], extra: Partial<Parameters<typeof Screen>[0]> = {}) =>
-  render(<Screen role="SUPER_ADMIN" slug={slug} data={{rows: rows as never, metrics: extra.data?.metrics}} canWrite={false} basePath={`/dashboard/${slug}`} query={extra.query ?? {}} fields={[]} exportHref={extra.exportHref} />);
+  render(<Screen slug={slug} data={{rows: rows as never, metrics: extra.data?.metrics}} basePath={`/dashboard/${slug}`} query={extra.query ?? {}} exportHref={extra.exportHref} />);
 
 const appt = (id: string, status: string, customer: string) => ({id, values: {starts_at: '2026-12-10T09:30:00Z', salon_name: 'Lime Studio', stylist_name: 'Mia', customer_name: customer, services: 'Haircut', total: '450.00', status}});
 

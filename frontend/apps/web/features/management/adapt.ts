@@ -6,6 +6,8 @@
  * the two formats so the rest of the data-fetching layer stays unchanged.
  */
 
+import {termLabel} from '@salon/ui/format';
+
 const DASHBOARD_LABELS: Record<string, string> = {
   today_count: "Today's appointments",
   next_7_days_count: 'Upcoming (7 days)',
@@ -18,7 +20,7 @@ const DASHBOARD_LABELS: Record<string, string> = {
 const SUBSCRIPTION_LABELS: [key: string, label: string][] = [
   ['plan_name', 'Plan'],
   ['price', 'Price (₹)'],
-  ['billing_interval', 'Billing'],
+  ['billing_interval', 'Term'],
   ['subscription_status', 'Status'],
 ];
 
@@ -29,7 +31,8 @@ export function subscriptionMetrics(raw: unknown): unknown {
   const first: unknown = Array.isArray(rows) ? rows[0] : undefined;
   const values = first !== null && typeof first === 'object' ? (first as {values?: Record<string, unknown>}).values : undefined;
   if (!values) return raw;
-  const metrics = SUBSCRIPTION_LABELS.filter(([key]) => values[key] !== undefined && values[key] !== '').map(([key, label]) => ({label, value: values[key] as string | number}));
+  const metrics = SUBSCRIPTION_LABELS.filter(([key]) => values[key] !== undefined && values[key] !== '')
+    .map(([key, label]) => ({label: key === 'billing_interval' ? 'Term' : label, value: key === 'billing_interval' ? termLabel(String(values[key])) : (values[key] as string | number)}));
   return {...raw, metrics};
 }
 

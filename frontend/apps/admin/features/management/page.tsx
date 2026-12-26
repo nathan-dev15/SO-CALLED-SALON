@@ -1,4 +1,3 @@
-import type {Field} from '@salon/ui';
 import {mutate} from './actions';
 import {pathFor} from './nav';
 import {authorize, readModule, readOverview, readSettings} from './repository';
@@ -8,13 +7,14 @@ import {TenantsScreen} from '../salons/tenants-screen';
 import {CategoriesScreen} from '../categories/screen';
 import {UsersScreen} from '../users/screen';
 import {StylistsScreen} from '../stylists/screen';
+import {PlansScreen} from '../plans/screen';
 import {SettingsForm, SettingsMissing} from '../settings/settings-form';
 import {HomeSettings} from '../settings/home-settings';
 import {saveHomeSettings} from '../settings/home-actions';
 import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 
 /** The screens that draw their own page, header included, and check the session themselves. */
-const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen};
+const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen};
 
 const PREFIX = '/dashboard';
 const APPOINTMENT_STATUS = new Set(['confirmed', 'completed', 'cancelled', 'no_show']);
@@ -36,7 +36,7 @@ export async function ManagementPage({role, slug, query}: {role: string; slug: s
   const canWrite = mod.editable && mayWrite;
   const basePath = pathFor(slug);
 
-  const content = await renderSlug({role, slug, query, canWrite, basePath, fields: mod.fields});
+  const content = await renderSlug({role, slug, query, canWrite, basePath});
 
   return (
     <main className="min-w-0 p-6 max-md:p-4">
@@ -46,13 +46,12 @@ export async function ManagementPage({role, slug, query}: {role: string; slug: s
   );
 }
 
-async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
+async function renderSlug({role, slug, query, canWrite, basePath}: {
   role: string;
   slug: string;
   query: Record<string, string | string[] | undefined>;
   canWrite: boolean;
   basePath: string;
-  fields: readonly Field[];
 }) {
   const search = str(query.search, 80);
   const from = isoDate(query.from);
@@ -94,7 +93,7 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
     return <Subscriptions rows={data.rows} salons={salons} plans={plans} canWrite={canWrite} action={mutate.bind(null, role, slug, undefined)} />;
   }
 
-  // Generic DataTable screens: audit, reports, plans, appointments.
+  // Generic DataTable screens: audit, reports, appointments.
   const status = slug === 'appointments' && typeof query.status === 'string' && APPOINTMENT_STATUS.has(query.status) ? query.status : '';
   // One salon's rows, as the Manage tenants row links ask for.
   const salon = (slug === 'audit' || slug === 'appointments') && typeof query.salon === 'string' && UUID.test(query.salon) ? query.salon : '';
@@ -102,7 +101,6 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
   const filters =
     slug === 'audit' ? page({...dateFilters(), ...oneSalon})
     : slug === 'reports' ? dateFilters()
-    : slug === 'plans' ? {include_inactive: 'true'}
     : slug === 'appointments' ? page({...dateFilters(), ...oneSalon, ...(status ? {status} : {})})
     : page();
   const data = await readModule(role, slug, filters);
@@ -112,6 +110,6 @@ async function renderSlug({role, slug, query, canWrite, basePath, fields}: {
   const pagingQuery: Record<string, string> = {...dateFilters(), ...oneSalon};
   if (status) pagingQuery.status = status;
   return (
-    <Screen role={role} slug={slug} data={data} canWrite={canWrite} basePath={basePath} query={pagingQuery} fields={fields} exportHref={exportHref} />
+    <Screen slug={slug} data={data} basePath={basePath} query={pagingQuery} exportHref={exportHref} />
   );
 }

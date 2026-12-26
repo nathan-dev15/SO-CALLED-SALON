@@ -1,7 +1,5 @@
 import Link from 'next/link';
-import {BarChart, ButtonLink, DataTable, EmptyState, Metric, RecordEditor, StatusBadge, istDate, istDateTime, money, type Column, type Field, type RecordRow, type Tone} from '@salon/ui';
-import {mutate} from './actions';
-import {EditRowDrawer} from './editable';
+import {BarChart, ButtonLink, DataTable, EmptyState, Metric, StatusBadge, istDate, istDateTime, money, type Column, type RecordRow, type Tone} from '@salon/ui';
 
 export type ScreenData = {rows: RecordRow[]; metrics?: {label: string; value: string | number}[]; next_cursor?: string | null};
 
@@ -35,10 +33,6 @@ export function SubscriptionBadge({status}: {status: string}) {
   const label = status === 'trial' ? 'Trial' : titleCase(status);
   return <StatusBadge label={label} tone={subscriptionTones[status] ?? 'muted'} dot />;
 }
-export function BillingBadge({interval}: {interval: string}) {
-  return <StatusBadge label={interval === 'yearly' ? 'Yearly' : 'Monthly'} tone="muted" />;
-}
-
 // ── Audit action wording — an explicit map, never a regex (UX plan §3.7). Unknown actions fall back to a
 //    readable title-cased form rather than the raw dotted string. ──
 const auditActions: Record<string, string> = {
@@ -79,13 +73,6 @@ const columnsFor: Record<string, Column[]> = {
     {key: 'bookings', label: 'Bookings', align: 'right'},
     {key: 'new_salons', label: 'New salons', align: 'right'},
   ],
-  plans: [
-    {key: 'name', label: 'Plan'},
-    {key: 'price', label: 'Price', align: 'right', render: (r) => money(num(str(r, 'price')))},
-    {key: 'billing_interval', label: 'Billing', render: (r) => <BillingBadge interval={str(r, 'billing_interval')} />},
-    {key: 'active', label: 'Active', render: (r) => <StatusBadge label={r.values.active === false ? 'Retired' : 'Active'} tone={r.values.active === false ? 'muted' : 'ok'} dot />},
-    {key: 'salons', label: 'Salons', align: 'right'},
-  ],
   appointments: [
     {key: 'starts_at', label: 'When', render: (r) => istDateTime(str(r, 'starts_at'))},
     {key: 'salon_name', label: 'Salon', render: (r) => str(r, 'salon_name') || '—'},
@@ -100,7 +87,6 @@ const columnsFor: Record<string, Column[]> = {
 const emptyFor: Record<string, {title: string; body?: string}> = {
   audit: {title: 'No activity recorded yet.'},
   reports: {title: 'No bookings in the last 30 days.'},
-  plans: {title: 'No plans yet.', body: 'Add one before assigning a subscription.'},
   appointments: {title: 'No appointments match this view.', body: 'Nothing is booked in the selected range.'},
 };
 
@@ -143,18 +129,15 @@ function Pagination({basePath, query, nextCursor}: {basePath: string; query: Rec
 const allZero = (rows: RecordRow[]) => rows.every((r) => num(str(r, 'revenue')) === 0 && num(str(r, 'bookings')) === 0 && num(str(r, 'new_salons')) === 0);
 
 /**
- * The generic management screens — audit, reports, plans, appointments — on `DataTable` with real labels, IST dates,
+ * The generic management screens — audit, reports, appointments — on `DataTable` with real labels, IST dates,
  * `money`, status badges and a named empty state. Date range (audit, reports) and a CSV export
- * (reports) are GET forms. Plans gains a create form and a per-row edit drawer; the others are read-only today.
+ * (reports) are GET forms. All are read-only.
  */
-export function Screen({role, slug, data, canWrite, basePath, query, fields, exportHref}: {
-  role: string;
+export function Screen({slug, data, basePath, query, exportHref}: {
   slug: string;
   data: ScreenData;
-  canWrite: boolean;
   basePath: string;
   query: Record<string, string>;
-  fields: readonly Field[];
   exportHref?: string;
 }) {
   const columns = columnsFor[slug] ?? [];
@@ -162,16 +145,9 @@ export function Screen({role, slug, data, canWrite, basePath, query, fields, exp
   const rows = data.rows;
   const showReportsZero = slug === 'reports' && rows.length > 0 && allZero(rows);
 
-  const editFields = [...fields];
   const rowsOrEmpty = rows.length === 0
     ? <EmptyState title={empty.title} body={empty.body} />
-    : (
-      <DataTable
-        columns={canWrite && slug === 'plans' ? [...columns, {key: '_edit', label: 'Edit', render: (r) => <EditRowDrawer title={`Edit ${str(r, 'name')}`} fields={editFields} row={r} action={mutate.bind(null, role, slug, r.id)} />}] : columns}
-        rows={rows}
-        caption={`${slug} list`}
-      />
-    );
+    : <DataTable columns={columns} rows={rows} caption={`${slug} list`} />;
 
   return (
     <div className="grid gap-5">
@@ -197,13 +173,6 @@ export function Screen({role, slug, data, canWrite, basePath, query, fields, exp
 
       {rowsOrEmpty}
       <Pagination basePath={basePath} query={query} nextCursor={data.next_cursor} />
-
-      {canWrite && slug === 'plans' && (
-        <section aria-labelledby="plans-add" className="max-w-xl">
-          <h2 id="plans-add" className="ui-display mb-2 text-lg font-bold">Add a plan</h2>
-          <RecordEditor fields={editFields} action={mutate.bind(null, role, slug, undefined)} />
-        </section>
-      )}
     </div>
   );
 }

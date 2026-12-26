@@ -27,3 +27,12 @@ export function money(amount: number, currency = 'INR'): string {
 export function istDate(iso: string): string {const at = moment(iso); return at ? dateFormat.format(at) : BLANK;}
 /** `2026-12-25T18:45:00Z` → `26 Dec 2026, 12:15 am` (Asia/Kolkata). */
 export function istDateTime(iso: string): string {const at = moment(iso); return at ? dateTimeFormat.format(at) : BLANK;}
+
+const TERM_MONTHS: Record<string, number> = {monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12};
+/** How many months a plan's `billing_interval` runs for; 0 when it is not one the API sends. */
+export const termMonths = (interval: string): number => (Object.hasOwn(TERM_MONTHS, interval) ? TERM_MONTHS[interval]! : 0);
+/** `half_yearly` → `6 months`. Anything unknown is shown as it came. */
+export function termLabel(interval: string): string {
+  const months = termMonths(interval);
+  return months ? `${months} ${months === 1 ? 'month' : 'months'}` : interval;
+}

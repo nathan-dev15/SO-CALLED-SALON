@@ -231,7 +231,7 @@ describe('owner subscription (GET /api/v1/partner/subscriptions)', () => {
     expect(result.metrics).toEqual([
       {label: 'Plan', value: 'Starter'},
       {label: 'Price (₹)', value: '999.00'},
-      {label: 'Billing', value: 'monthly'},
+      {label: 'Term', value: '1 month'},
       {label: 'Status', value: 'active'},
     ]);
   });
