@@ -16,6 +16,7 @@ def _found(*, approved=None, rejected=None, closed=None, subscription="trial"):
         id=uuid4(), name="Studio", approved_at=approved, rejected_at=rejected, closed_at=closed,
         subscription_status=subscription, owner_name="Asha", owner_email="a@example.test",
         owner_status="active", city="Chennai", area="Adyar", created_at=NOW, plan_name=None,
+        address="", phone="", state="", postal_code="",
     )
 
 

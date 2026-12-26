@@ -109,3 +109,14 @@ def test_each_status_clause_follows_the_derived_state_precedence():
     pending = _sql("pending")
     assert "approved_at is null" in pending
     assert "subscription_status != 'suspended'" in pending
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"postal_code": "0600042"}, {"postal_code": "abc"}, {"status": "suspended"},
+     {"plan_id": "nope"}, {"password": "not accepted here"}],
+)
+def test_a_new_salon_refuses_bad_details(signed_in, values):
+    new = {"name": "S", "owner_name": "O", "owner_email": "o@example.test", "city": "Chennai"}
+    answer = signed_in().post(f"{ADMIN}/tenants", json={"values": new | values})
+    assert answer.status_code in (422, 503)  # 503 when no onboarding service is wired

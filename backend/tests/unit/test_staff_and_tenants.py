@@ -399,10 +399,13 @@ def salons(monkeypatch, accounts):
     )
     repository = tenants.repository
 
-    def add_tenant(session, *, name):
+    def add_tenant(session, *, name, address="", phone=""):
         assert session.role is DbRole.PLATFORM
         tenant_id = uuid4()
-        state.tenants[tenant_id] = {"name": name, "approved_at": None, "created_at": WHEN}
+        state.tenants[tenant_id] = {
+            "name": name, "address": address, "phone": phone,
+            "approved_at": None, "created_at": WHEN,
+        }
         return tenant_id
 
     def add_owner(session, tenant_id, user_id, email):
@@ -448,6 +451,8 @@ def salons(monkeypatch, accounts):
             **state.tenants[tenant_id],
             city=branch["city"],
             area=branch["area"],
+            state=branch.get("state"),
+            postal_code=branch.get("postal_code"),
         )
 
     monkeypatch.setattr(
@@ -476,7 +481,7 @@ def salons(monkeypatch, accounts):
     monkeypatch.setattr(repository, "invite_owner_again", invite_again)
     monkeypatch.setattr(repository, "tenant", get)
     monkeypatch.setattr(
-        repository, "rename", lambda s, t, name: state.tenants[t].update(name=name)
+        repository, "update_details", lambda s, t, **v: state.tenants[t].update(v)
     )
     monkeypatch.setattr(
         repository,
@@ -506,9 +511,11 @@ def test_creating_a_salon_invites_its_owner_in_one_transaction(salons):
     tenant_id = _onboarding(tokens).create_tenant(admin, NEW)
 
     assert salons.tenants[tenant_id] == {
-        "name": "Studio", "approved_at": None, "created_at": WHEN
+        "name": "Studio", "address": "", "phone": "", "approved_at": None, "created_at": WHEN
     }
-    assert salons.branches[tenant_id] == {"name": "Studio", "city": "Chennai", "area": ""}
+    assert salons.branches[tenant_id] == {
+        "name": "Studio", "city": "Chennai", "area": "", "state": "", "postal_code": "",
+    }
     [token] = tokens.issued
     assert token["user_id"] == salons.owners[tenant_id]
     assert salons.accounts.emails[0]["tenant_id"] == tenant_id
@@ -606,6 +613,10 @@ def test_approval_and_withdrawal_change_only_what_was_sent(salons):
         "owner_email": "priya@example.test",
         "city": "Chennai",
         "area": "",
+        "address": "",
+        "phone": "",
+        "state": "",
+        "postal_code": "",
         "status": "approved",
         "owner_status": "invited",
         "plan": "",
@@ -754,14 +765,14 @@ def _client(app, who, **services):
 def test_the_admin_route_answers_201_with_the_new_id(app, salons, audit_log):
     admin = actor(Role.SUPER_ADMIN)
     client = _client(app, admin, onboarding=_onboarding())
-    values = NEW.model_dump()
+    values = NEW.model_dump(exclude_unset=True)
 
     response = client.post("/api/v1/admin/tenants", json={"values": values})
 
     assert response.status_code == 201
     [tenant_id] = salons.tenants
     assert response.json() == {"id": str(tenant_id)}
-    for bad in ({"owner_email": "nobody"}, {"city": ""}, {"status": "approved"}):
+    for bad in ({"owner_email": "nobody"}, {"city": ""}, {"status": "suspended"}):
         refused = client.post("/api/v1/admin/tenants", json={"values": values | bad})
         assert refused.status_code == 422
     missing = client.patch(

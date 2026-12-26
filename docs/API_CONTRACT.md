@@ -317,8 +317,8 @@ The three dashboards and the appointment, customer and calendar lists answer wit
 
 | Endpoint | Role | Body | Answer and errors |
 |---|---|---|---|
-| `POST /api/v1/admin/tenants` | SUPER_ADMIN | `{"values": {"name", "owner_name", "owner_email", "city", "area"}}` | `201 {"id"}`; `409` when the owner email cannot be used for a new salon |
-| `PATCH /api/v1/admin/tenants` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `name`, `city`, `area`, `status` (`approved` or `pending`), `owner_email` | `200`; `409` when the owner has already accepted or the email already works at a business; `422` when the email cannot be invited. Suspending and rejecting use `PATCH /api/v1/admin/tenants/{id}/status` |
+| `POST /api/v1/admin/tenants` | SUPER_ADMIN | `{"values": {"name", "owner_name", "owner_email", "city", "area"}}`, optionally with `address`, `phone` (public), `state`, `postal_code` (6 digits or empty), `plan_id` and `status` (`pending`, the default, or `approved`) | `201 {"id"}`; `409` when the owner email cannot be used for a new salon; `422` for an unknown or retired plan |
+| `PATCH /api/v1/admin/tenants` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `name`, `address`, `phone`, `city`, `area`, `state`, `postal_code`, `status` (`approved` or `pending`), `owner_email` | `200`; `409` when the owner has already accepted or the email already works at a business; `422` when the email cannot be invited. Suspending and rejecting use `PATCH /api/v1/admin/tenants/{id}/status` |
 | `POST /api/v1/admin/tenants/{id}/invite` | SUPER_ADMIN | none | `202 {"accepted": true}`; `404` unknown salon; `409` when the owner has already accepted |
 | `POST /api/v1/partner/stylists/{id}/invite` | TENANT_ADMIN | none | `202 {"accepted": true}`; `404`; `409` when the stylist is not waiting for an invitation |
 

@@ -83,8 +83,8 @@ export function AdminShell({
     if (!next.delete(label)) next.add(label);
     return next;
   });
-  // A nav link is current when the path is exactly its href (so `/dashboard` does not light up on every child).
-  const isCurrent = (href: string) => pathname === href;
+  // A nav link is current on its own screen and the ones under it, except `/dashboard`, which everything is under.
+  const isCurrent = (href: string) => pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
   // Full literal class strings so Tailwind's source scan generates every variant (no dynamic prefix building).
   // When collapsed below `md`, the drawer is not only clipped to max-h-0 but made `invisible`, which takes its
   // links out of the tab order so keyboard focus cannot land on off-screen links; `md:visible` keeps the

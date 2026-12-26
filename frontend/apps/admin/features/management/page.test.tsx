@@ -122,7 +122,7 @@ describe('admin tenants screen (review cleanup)', () => {
       SUPER_ADMIN_TENANTS_PATH: {body: {rows: [salon('s1', 'pending')], total: 1}},
     });
     render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'tenants', query: {}}));
-    expect(screen.getByRole('button', {name: 'Add tenant'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Add tenant'})).toHaveAttribute('href', '/dashboard/tenants/new');
     expect(screen.getByRole('button', {name: 'Manage'})).toBeInTheDocument();
     expect(screen.getByText('Showing 1–1 of 1 records')).toBeInTheDocument();
   });

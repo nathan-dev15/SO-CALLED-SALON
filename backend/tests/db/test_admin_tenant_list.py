@@ -33,3 +33,20 @@ def test_the_audit_can_be_narrowed_to_one_salon(admin, data, su):
         nothing = admin_repository.audit_events(session, limit=10, offset=0, salon_id=uuid4())
     assert [event.entity_id for event in found] == [mine]
     assert nothing == []
+
+
+def test_the_platform_saves_a_salons_full_address(admin, su):
+    with admin.transaction(DbRole.PLATFORM) as session:
+        tenant_id = repository.add_tenant(session, name="Full", address="1 Main St", phone="98")
+        repository.add_primary_branch(
+            session, tenant_id, name="Full", city="Chennai", area="Adyar",
+            state="Tamil Nadu", postal_code="600020",
+        )
+    with admin.transaction(DbRole.PLATFORM) as session:
+        repository.update_primary_branch(session, tenant_id, postal_code="600041")
+        repository.update_details(session, tenant_id, address="2 Main St")
+    with admin.transaction(DbRole.PLATFORM) as session:
+        found = repository.tenant(session, tenant_id)
+    assert (found.address, found.phone, found.state, found.postal_code) == (
+        "2 Main St", "98", "Tamil Nadu", "600041",
+    )

@@ -140,7 +140,7 @@ OTHERS = [
     lambda s: tenants.invite_owner_again(s, ID),
     lambda s: tenants.owner_membership_of(s, T, ID),
     lambda s: tenants.disable_owner(s, ID),
-    lambda s: tenants.rename(s, T, "a"),
+    lambda s: tenants.update_details(s, T, name="a", address="b", phone="1"),
     lambda s: tenants.set_approved(s, T, True),
     lambda s: tenants.set_approved(s, T, False),
     lambda s: tenants.has_primary_branch(s, T),

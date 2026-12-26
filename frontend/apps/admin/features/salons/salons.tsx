@@ -1,16 +1,18 @@
 'use client';
 import Link from 'next/link';
-import {startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {startTransition, useActionState, useState, type ChangeEvent, type FormEvent} from 'react';
 import {ConfirmAction, DataTable, Drawer, EmptyState, StatusBadge, type ActionResult, type Column, type RecordRow, type Tone} from '@salon/ui';
-import {changeOwnerEmail, changeStatus, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
+import {changeOwnerEmail, changeStatus, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
 
 type SalonRow = RecordRow;
 const initial: SalonResult = {ok: false, message: ''};
 
-/** `[name, label, type]` */
-const editFields = [['name', 'Salon name', 'text'], ['city', 'City', 'text'], ['area', 'Area', 'text']] as const;
+/** `[name, label, type, optional]` */
+const editFields = [
+  ['name', 'Salon name', 'text'], ['address', 'Street / building address', 'text', true], ['area', 'Locality', 'text'], ['city', 'City', 'text'],
+  ['state', 'State', 'text', true], ['postal_code', 'PIN code', 'text', true], ['phone', 'Shop phone (public)', 'tel', true],
+] as const;
 const emailField = ['owner_email', 'Owner email', 'email'] as const;
-const createFields = [editFields[0], ['owner_name', 'Owner name', 'text'], emailField, editFields[1], editFields[2]] as const;
 
 const value = (row: SalonRow, key: string) => String(row.values[key] ?? '');
 const approvalLabels: Record<string, string> = {approved: 'Active', pending: 'Pending', suspended: 'Suspended', rejected: 'Rejected', closed: 'Closed'};
@@ -19,6 +21,7 @@ const ownerLabels: Record<string, string> = {invited: 'Invited, not yet accepted
 
 const STATUSES = ['all', 'pending', 'approved', 'suspended', 'rejected', 'closed'] as const;
 export const SALON_BASE = '/dashboard/tenants';
+export const NEW_SALON = '/dashboard/tenants/new';
 
 const PER_PAGE = [10, 25, 50];
 /** The first part of the salon's real id, short enough to read out. */
@@ -35,7 +38,7 @@ type Props = {rows: SalonRow[]; canWrite: boolean; total?: number; search?: stri
 export function Salons({rows, canWrite, total, search = '', status = 'all', perPage = 10, offset = 0, previousHref, nextHref}: Props) {
   const columns: Column[] = [
     {key: 'id', label: 'Tenant ID', render: (r) => <span className="font-mono">{shortId(r.id)}</span>},
-    {key: 'name', label: 'Shop / address', render: (r) => <><span className="block font-bold">{value(r, 'name')}</span><span className="ui-muted block">{[value(r, 'area'), value(r, 'city')].filter(Boolean).join(', ') || '—'}</span></>},
+    {key: 'name', label: 'Shop / address', render: (r) => <><span className="block font-bold">{value(r, 'name')}</span><span className="ui-muted block">{[value(r, 'area'), value(r, 'city')].filter(Boolean).join(', ') || '—'} · {value(r, 'postal_code') ? `PIN ${value(r, 'postal_code')}` : 'PIN pending'}</span></>},
     {key: 'owner_email', label: 'Owner email', render: (r) => <><span className="block break-all">{value(r, 'owner_email') || '—'}</span>{value(r, 'owner_status') === 'invited' && <span className="ui-muted block">{ownerLabels.invited}</span>}</>},
     {key: 'plan', label: 'Plan', render: (r) => value(r, 'plan') || '—'},
     {key: 'status', label: 'Status', render: (r) => <StatusBadge label={approvalLabels[value(r, 'status')] ?? value(r, 'status')} tone={approvalTones[value(r, 'status')] ?? 'muted'} />},
@@ -66,7 +69,7 @@ export function Salons({rows, canWrite, total, search = '', status = 'all', perP
           <h1 className="ui-display text-5xl font-extrabold tracking-tight max-md:text-3xl">Manage tenants</h1>
           <p className="mt-2 text-base text-[color:var(--muted)]">Shop address, owner access, subscriptions and salon activity.</p>
         </div>
-        {canWrite && <AddTenant />}
+        {canWrite && <Link className="ui-btn ui-btn-primary" href={NEW_SALON}><span aria-hidden="true">+</span>Add tenant</Link>}
       </div>
       <Toolbar search={search} status={status} perPage={perPage} />
       {rows.length === 0
@@ -120,18 +123,6 @@ function Verification({row}: {row: SalonRow}) {
         {['pending', 'approved', 'suspended'].includes(status)
           ? <StatusActions id={row.id} name={name} status={status} />
           : <p className="ui-muted">There is nothing to decide for this salon.</p>}
-      </Drawer>
-    </>
-  );
-}
-
-function AddTenant() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" className="ui-btn ui-btn-primary" onClick={() => setOpen(true)}><span aria-hidden="true">+</span>Add tenant</button>
-      <Drawer open={open} title="New tenant" onClose={() => setOpen(false)}>
-        <SalonForm title="Add tenant" fields={createFields} action={createSalon} submitLabel="Create salon" resetOnSuccess />
       </Drawer>
     </>
   );
@@ -223,19 +214,18 @@ function StatusActions({id, name, status}: {id: string; name: string; status: st
 type FormProps = {
   title: string;
   description?: string;
-  fields: readonly (readonly [string, string, string])[];
+  fields: readonly (readonly [string, string, string, boolean?])[];
   action: (previous: SalonResult, form: FormData) => Promise<SalonResult>;
   submitLabel: string;
   row?: SalonRow;
-  resetOnSuccess?: boolean;
 };
 
 /** The same limits as the server action. */
-const maxLength = (name: string) => (name === 'owner_email' ? 254 : name === 'name' || name === 'owner_name' ? 120 : 200);
+const limits: Record<string, number> = {owner_email: 254, name: 120, owner_name: 120, city: 200, area: 200, postal_code: 6, phone: 30};
+const maxLength = (name: string) => limits[name] ?? 500;
 
-function SalonForm({title, description, fields, action, submitLabel, row, resetOnSuccess}: FormProps) {
+function SalonForm({title, description, fields, action, submitLabel, row}: FormProps) {
   const [result, submit, pending] = useActionState(action, initial);
-  const form = useRef<HTMLFormElement>(null);
   // React resets a form after its `action` runs, even when the save failed. Submitting from onSubmit avoids
   // that, so the typed values are kept; `action` stays so the form still posts before hydration.
   const save = (event: FormEvent<HTMLFormElement>) => {
@@ -243,17 +233,14 @@ function SalonForm({title, description, fields, action, submitLabel, row, resetO
     const data = new FormData(event.currentTarget);
     startTransition(() => submit(data));
   };
-  useEffect(() => {
-    if (resetOnSuccess && !pending && result.ok) form.current?.reset();
-  }, [resetOnSuccess, pending, result]);
   return (
-    <form ref={form} action={submit} onSubmit={save} aria-label={title} className="mt-2 grid gap-2 rounded-xl border border-[color:var(--line)] p-4">
+    <form action={submit} onSubmit={save} aria-label={title} className="mt-2 grid gap-2 rounded-xl border border-[color:var(--line)] p-4">
       <h3 className="ui-display font-bold">{title}</h3>
       {description && <p className="text-sm">{description}</p>}
-      {fields.map(([name, label, type]) => (
+      {fields.map(([name, label, type, optional]) => (
         <label key={name} className="grid gap-1 text-sm">
           {label}
-          <input name={name} type={type} required maxLength={maxLength(name)} defaultValue={row ? value(row, name) : ''} className="ui-chip" />
+          <input name={name} type={type} required={!optional} maxLength={maxLength(name)} defaultValue={row ? value(row, name) : ''} className="ui-chip" />
         </label>
       ))}
       <button disabled={pending} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : submitLabel}</button>

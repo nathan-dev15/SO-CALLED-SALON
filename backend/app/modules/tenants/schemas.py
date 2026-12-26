@@ -1,9 +1,13 @@
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
-from app.core.schemas import Email, Input, Name, Text
+from app.core.schemas import Email, Input, Name, Phone, Text
+
+# An Indian PIN code, or empty when it is not known yet.
+PostalCode = Annotated[str, StringConstraints(pattern=r"^([1-9][0-9]{5})?$")]
 
 
 class TenantStatus(StrEnum):
@@ -22,12 +26,22 @@ class NewTenant(Input):
     owner_email: Email
     city: Name
     area: Text = ""
+    address: Text = ""  # street and building; this and `phone` belong to the business
+    phone: Phone = ""  # shown on the salon's public page
+    state: Text = ""
+    postal_code: PostalCode = ""
+    plan_id: UUID = None
+    status: Literal["approved", "pending"] = "pending"
 
 
 class TenantChanges(Input):
     name: Name = None
     city: Text = None
     area: Text = None
+    address: Text = None
+    phone: Phone = None
+    state: Text = None
+    postal_code: PostalCode = None
     status: Literal["approved", "pending"] = None
     owner_email: Email = None  # until the owner accepts
 

@@ -159,6 +159,8 @@ class Branch(Base):
     address: Mapped[str] = mapped_column(server_default=text("''"))
     city: Mapped[str] = mapped_column(server_default=text("''"))
     area: Mapped[str] = mapped_column(server_default=text("''"))
+    state: Mapped[str] = mapped_column(server_default=text("''"))
+    postal_code: Mapped[str] = mapped_column(server_default=text("''"))
     phone: Mapped[str] = mapped_column(server_default=text("''"))
     description: Mapped[str] = mapped_column(server_default=text("''"))
     location: Mapped[str | None] = mapped_column(Geography())
