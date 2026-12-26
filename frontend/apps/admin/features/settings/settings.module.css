@@ -1,0 +1,13 @@
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.card { display: grid; gap: 18px; padding: 24px 22px; border: 1px solid #e2e3da; border-radius: 18px; background: #fff; }
+.cardTitle { font-size: 1.15rem; font-weight: 800; }
+.footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 16px; border-top: 1px solid #e2e3da; }
+.save { margin-left: auto; }
+
+@media (max-width: 1000px) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Grid children and the file picker may not push the card wider than a phone. */
+.card > *, .card label { min-width: 0; }
+.card input { max-width: 100%; min-width: 0; }

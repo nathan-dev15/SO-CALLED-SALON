@@ -3,6 +3,7 @@ import {startTransition, useActionState, useState, type ChangeEvent, type FormEv
 import {StatusBadge, type Mutation, type RecordRow} from '@salon/ui';
 import {completeUpload, presignUpload} from '../uploads/actions';
 import {performUpload} from '../uploads/upload-client';
+import styles from './settings.module.css';
 
 const HEX = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -52,8 +53,11 @@ export function HomeSettings({row, action}: {row: RecordRow; action: Mutation}) 
   const heroValue = hero === 'light' || hero === 'dark' ? hero : '';
 
   return (
-    <form onSubmit={save} aria-label="Home page" className="grid max-w-xl gap-4">
-      <h2 className="ui-display text-lg font-bold">Home page</h2>
+    <form onSubmit={save} aria-label="Home page" className={styles.card}>
+      <div>
+        <h2 className={styles.cardTitle}>Home page</h2>
+        <p className="ui-muted">How your public home page looks to visitors.</p>
+      </div>
 
       <div className="grid gap-1">
         <label htmlFor="home_snow_enabled" className="flex items-center gap-3 font-bold">
@@ -97,8 +101,8 @@ export function HomeSettings({row, action}: {row: RecordRow; action: Mutation}) 
         {uploadStatus && <p role="status">{uploadStatus}</p>}
       </div>
 
-      <div className="flex items-center gap-3">
-        <button disabled={pending || uploading} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : 'Save home page'}</button>
+      <div className={styles.footer}>
+        <button disabled={pending || uploading} className={`ui-btn ui-btn-primary ${styles.save}`}>{pending ? 'Saving…' : 'Save home page'}</button>
       </div>
       <p role="status">{message}</p>
     </form>

@@ -1,6 +1,6 @@
 import {mutate} from './actions';
 import {pathFor} from './nav';
-import {authorize, readModule, readOverview, readSettings} from './repository';
+import {authorize, readModule, readOverview} from './repository';
 import {Screen} from './screens';
 import {Dashboard} from '../dashboard/dashboard';
 import {TenantsScreen} from '../salons/tenants-screen';
@@ -8,13 +8,11 @@ import {CategoriesScreen} from '../categories/screen';
 import {UsersScreen} from '../users/screen';
 import {StylistsScreen} from '../stylists/screen';
 import {PlansScreen} from '../plans/screen';
-import {SettingsForm, SettingsMissing} from '../settings/settings-form';
-import {HomeSettings} from '../settings/home-settings';
-import {saveHomeSettings} from '../settings/home-actions';
+import {SettingsScreen} from '../settings/screen';
 import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 
 /** The screens that draw their own page, header included, and check the session themselves. */
-const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen};
+const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen, settings: SettingsScreen};
 
 const PREFIX = '/dashboard';
 const APPOINTMENT_STATUS = new Set(['confirmed', 'completed', 'cancelled', 'no_show']);
@@ -70,18 +68,6 @@ async function renderSlug({role, slug, query, canWrite, basePath}: {
   };
 
   if (slug === 'dashboard') return <Dashboard overview={await readOverview(role)} />;
-
-  if (slug === 'settings') {
-    const result = await readSettings(role);
-    if (result.state === 'error') return unavailable;
-    if (result.state === 'missing' || !result.row) return <SettingsMissing />;
-    return (
-      <div className="grid gap-10">
-        <SettingsForm row={result.row} action={mutate.bind(null, role, slug, 'platform')} />
-        <HomeSettings row={result.row} action={saveHomeSettings} />
-      </div>
-    );
-  }
 
   if (slug === 'subscriptions') {
     // One row per salon with no Next-page control, so the read is bounded rather than left to the backend default.

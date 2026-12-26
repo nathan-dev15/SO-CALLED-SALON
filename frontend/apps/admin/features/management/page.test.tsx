@@ -167,3 +167,29 @@ describe('admin categories, users and stylists screens', () => {
     expect(screen.queryByRole('button', {name: /Add/})).not.toBeInTheDocument();
   });
 });
+
+describe('admin settings screen', () => {
+  async function openSettings(reply: {body: unknown; status?: number}) {
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.settings.read', 'super_admin.settings.write']}},
+      SUPER_ADMIN_SETTINGS_PATH: reply,
+    });
+    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'settings', query: {}}));
+  }
+
+  it('shows the two groups under one heading', async () => {
+    await openSettings({body: {rows: [{id: 'platform', values: {booking_hold_minutes: 15, max_sessions: 5, home_theme_accent: '#d9f76e', home_hero_style: 'light', home_snow_enabled: false}}]}});
+    expect(screen.getByRole('heading', {level: 1, name: 'Platform settings'})).toBeInTheDocument();
+    for (const name of ['Booking and sign-in', 'Home page']) expect(screen.getByRole('heading', {level: 2, name})).toBeInTheDocument();
+  });
+
+  it('tells a missing settings row from an outage', async () => {
+    await openSettings({body: {}, status: 404});
+    expect(screen.getByRole('alert')).toHaveTextContent('not been initialised');
+  });
+
+  it('says the service is unavailable when the read fails', async () => {
+    await openSettings({body: {}, status: 500});
+    expect(screen.getByRole('alert')).toHaveTextContent('Service unavailable');
+  });
+});
