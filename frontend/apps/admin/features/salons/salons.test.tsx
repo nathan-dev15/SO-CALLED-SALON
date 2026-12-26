@@ -220,6 +220,38 @@ describe('manage tenants layout', () => {
     expect(screen.getByRole('link', {name: 'Reset'})).toHaveAttribute('href', '/dashboard/tenants');
   });
 
+  it('folds the filters, still says how many are applied, and remembers the choice', async () => {
+    window.localStorage.clear();
+    const first = render(<Salons rows={listed} canWrite search="spa" status="pending" />);
+    const toggle = screen.getByRole('button', {name: /Filters/});
+    expect(toggle).toHaveTextContent('2 applied');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    first.unmount();
+    render(<Salons rows={listed} canWrite />);
+    expect(screen.getByRole('button', {name: /Filters/})).toHaveAttribute('aria-expanded', 'false');
+    window.localStorage.clear();
+  });
+
+  it('clears the search box, and takes an applied search off the list', async () => {
+    window.localStorage.clear();
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(() => {});
+    const applied = render(<Salons rows={listed} canWrite search="spa" />);
+    await userEvent.click(screen.getByRole('button', {name: 'Clear search'}));
+    expect(screen.getByRole('searchbox', {name: 'Search'})).toHaveValue('');
+    expect(submit).toHaveBeenCalledTimes(1);
+    applied.unmount();
+
+    render(<Salons rows={listed} canWrite />);
+    expect(screen.queryByRole('button', {name: 'Clear search'})).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole('searchbox', {name: 'Search'}), 'lime');
+    await userEvent.click(screen.getByRole('button', {name: 'Clear search'}));
+    expect(screen.getByRole('searchbox', {name: 'Search'})).toHaveValue('');
+    expect(submit).toHaveBeenCalledTimes(1);
+    submit.mockRestore();
+  });
+
   it('says which records are shown and links the pages either side', () => {
     render(<Salons rows={listed} canWrite offset={10} previousHref="/dashboard/tenants?a" nextHref="/dashboard/tenants?b" />);
     expect(screen.getByText('Showing 11–12')).toBeInTheDocument();
