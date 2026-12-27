@@ -26,6 +26,7 @@ def _plans():
         Plan.name,
         Plan.price,
         Plan.billing_interval,
+        Plan.description,
         Plan.active,
         salons.label("salons"),
     )
@@ -43,8 +44,12 @@ def plan_row(session: Session, plan_id: UUID) -> Row | None:
     return session.execute(_plans().where(Plan.id == plan_id)).first()
 
 
-def add_plan(session: Session, *, name: str, price: Decimal, billing_interval: str) -> UUID:
-    plan = Plan(name=name, price=price, billing_interval=billing_interval)
+def add_plan(
+    session: Session, *, name: str, price: Decimal, billing_interval: str, description: str = ""
+) -> UUID:
+    plan = Plan(
+        name=name, price=price, billing_interval=billing_interval, description=description
+    )
     session.add(plan)
     session.flush()
     return plan.id

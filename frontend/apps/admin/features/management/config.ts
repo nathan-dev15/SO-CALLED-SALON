@@ -38,7 +38,7 @@ export const modules = {
         {
           "name": "billing_interval",
           "type": "text",
-          "options": ["monthly", "yearly"],
+          "options": ["monthly", "quarterly", "half_yearly", "yearly"],
           "defaultValue": "monthly"
         }
       ],

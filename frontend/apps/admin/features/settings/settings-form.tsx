@@ -1,6 +1,7 @@
 'use client';
 import {startTransition, useActionState, type FormEvent} from 'react';
 import {istDateTime, type Mutation, type RecordRow} from '@salon/ui';
+import styles from './settings.module.css';
 
 /**
  * Platform settings as a described form, not a table (UX plan §3.9): one labelled field each with its range and
@@ -17,7 +18,11 @@ export function SettingsForm({row, action}: {row: RecordRow; action: Mutation}) 
     startTransition(() => submit(data));
   };
   return (
-    <form action={submit} onSubmit={save} aria-label="Platform settings" className="grid max-w-xl gap-4">
+    <form action={submit} onSubmit={save} aria-label="Platform settings" className={styles.card}>
+      <div>
+        <h2 className={styles.cardTitle}>Booking and sign-in</h2>
+        <p className="ui-muted">Rules that apply to every salon and account.</p>
+      </div>
       <div className="grid gap-1">
         <label htmlFor="booking_hold_minutes" className="font-bold">Booking hold (minutes)</label>
         <span id="hold-help" className="ui-muted">How long a customer&apos;s slot is held during checkout. 1–60.</span>
@@ -28,9 +33,9 @@ export function SettingsForm({row, action}: {row: RecordRow; action: Mutation}) 
         <span id="sessions-help" className="ui-muted">How many devices one person can stay signed in on. 1–20.</span>
         <input id="max_sessions" name="max_sessions" aria-describedby="sessions-help" type="number" min={1} max={20} step={1} required defaultValue={value('max_sessions')} className="ui-chip" />
       </div>
-      <div className="flex items-center gap-3">
-        <button disabled={pending} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : 'Save settings'}</button>
+      <div className={styles.footer}>
         {updatedAt && <span className="ui-muted">Last changed {istDateTime(updatedAt)}</span>}
+        <button disabled={pending} className={`ui-btn ui-btn-primary ${styles.save}`}>{pending ? 'Saving…' : 'Save settings'}</button>
       </div>
       <p role="status">{message}</p>
     </form>

@@ -51,6 +51,7 @@ class Plan(Base):
     name: Mapped[str]
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     billing_interval: Mapped[str]
+    description: Mapped[str] = mapped_column(server_default=text("''"))
     active: Mapped[bool] = mapped_column(server_default=text("true"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()

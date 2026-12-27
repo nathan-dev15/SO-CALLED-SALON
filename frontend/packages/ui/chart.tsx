@@ -7,7 +7,8 @@
  * Each chart is `role="img"` with an `aria-label` that says the same thing in words, because a picture of the
  * numbers is not the numbers.
  */
-export type Point = {label: string; value: number};
+/** `tick` is what is written under a bar when the full label is too long; an empty one writes nothing. */
+export type Point = {label: string; value: number; tick?: string};
 const round = (value: number) => Math.round(value * 100) / 100;
 const trend = (values: number[]) => {
   const [first, last] = [values[0] ?? 0, values[values.length - 1] ?? 0];
@@ -44,7 +45,7 @@ export function BarChart({data, label, format = String}: {data: Point[]; label: 
       const height = Math.max(2, round((Math.max(0, point.value) / high) * (floor - 6)));
       return <g key={point.label}>
         <rect className="ui-chart-bar" x={index * slot + (slot - bar) / 2} y={round(floor - height)} width={bar} height={height} rx="3" />
-        <text className="ui-chart-label" x={index * slot + slot / 2} y="94" textAnchor="middle">{point.label}</text>
+        <text className="ui-chart-label" x={index * slot + slot / 2} y="94" textAnchor="middle">{point.tick ?? point.label}</text>
       </g>;
     })}
   </svg>;

@@ -17,5 +17,5 @@ export {Drawer} from "./drawer";
 export {ConfirmAction} from "./confirm";
 export type {ActionResult,ConfirmMutation} from "./confirm";
 export {BarChart,Sparkline} from "./chart";
-export {BLANK,istDate,istDateTime,money} from "./format";
+export {BLANK,istDate,istDateTime,money,termLabel,termMonths} from "./format";
 export * from "./icons";

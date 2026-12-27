@@ -214,7 +214,7 @@ To edit a row, `values` must include every editable field name, or the form open
 | dashboard | `dashboard` | `DASHBOARD` | read only |
 | tenants | `tenants` | `TENANTS` | create: `name`, `owner_name`, `owner_email`, `city`, `area`; update: `name`, `city`, `area`, `status` (`approved` or `pending`), `owner_email` (until the owner accepts); see [Salon onboarding](#salon-onboarding-and-invitations) |
 | users | `users` | `USERS` | read only |
-| plans | `plans` | `PLANS` | `name`, `price` (number), `billing_interval` (`monthly` or `yearly`: a select, default `monthly`), `active` (update only: `false` retires the plan) |
+| plans | `plans` | `PLANS` | `name`, `price` (number), `description` (up to 500 characters, may be empty), `billing_interval` (`monthly`, `quarterly`, `half_yearly` or `yearly`: 1, 3, 6 or 12 months), `active` (update only: `false` retires the plan) |
 | subscriptions | `subscriptions` | `SUBSCRIPTIONS` | assign only: `tenant_id`, `plan_id` (UUIDs), `POST`; see [Sprint 6 endpoints](#sprint-6-endpoints) |
 | categories | `categories` | `CATEGORIES` | `name`, `description`, `active` (update only: `false` retires the category) |
 | audit | `audit` | `AUDIT` | read only |
@@ -231,7 +231,7 @@ Every value is a string unless marked otherwise. `ModuleData.values` holds no ob
 |---|---|
 | tenants | `name`, `owner_name`, `owner_email`, `city`, `area`, `status`, `owner_status`, `created_at` (the list is ordered by it, newest first) |
 | users | `name`, `email`, `role`, `status`, `created_at` |
-| plans | `name`, `price` (decimal string), `billing_interval`, `active` (boolean), `salons` (integer: how many salons are on the plan) |
+| plans | `name`, `price` (decimal string), `billing_interval`, `description`, `active` (boolean), `salons` (integer: how many salons are on the plan) |
 | subscriptions | `tenant_name`, `plan_name`, `subscription_status`, `plan_id` |
 | categories | `name`, `description`, `active` (boolean), `created_at`, `services` (integer: how many services are filed under it) |
 | audit | `actor`, `action`, `target`, `created_at`, `changes` (compact JSON text of the stored payload, `""` when there is none) |

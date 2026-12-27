@@ -30,63 +30,70 @@ beforeAll(() => {
   };
 });
 
-// A plan row as GET /api/v1/admin/plans sends it: the price is a text, the interval is "monthly" or "yearly".
-const plan = (id: string, billing_interval: string) => ({id, values: {name: `Plan ${id}`, price: '999.00', billing_interval, active: true, salons: 0}});
+// A plan row as GET /api/v1/admin/plans sends it: the price is a text.
+const plan = (id: string, billing_interval: string, price = '999.00', active = true) =>
+  ({id, values: {name: `Plan ${id}`, description: 'All core features', price, billing_interval, active, salons: 1}});
 
-async function openPlans(rows: object[]) {
-  stubBackend({
-    SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.plans.read', 'super_admin.plans.write']}},
+async function openPlans(rows: object[], permissions = ['super_admin.plans.read', 'super_admin.plans.write']) {
+  const fetchMock = stubBackend({
+    SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions}},
     SUPER_ADMIN_PLANS_PATH: {body: {rows}},
   });
   render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'plans', query: {}}));
+  return fetchMock;
 }
-
-const openEditDrawer = async (name: string) => {
-  const row = screen.getByRole('row', {name: new RegExp(name)});
-  await userEvent.click(within(row).getByRole('button', {name: 'Edit'}));
-  return within(screen.getByRole('dialog', {name: `Edit ${name}`}));
-};
+const card = (name: string) => within(screen.getByRole('heading', {name}).closest('li')!);
 
 beforeEach(() => {
   jar.get.mockReturnValue({value: 'test-token'});
 });
 
 describe('admin plans screen', () => {
-  it('offers only monthly and yearly for the billing interval of a new plan, starting on monthly', async () => {
+  const rows = [plan('max', 'yearly', '2499.00'), plan('basic', 'quarterly', '0.00'), plan('old', 'yearly', '10.00', false), plan('pro', 'half_yearly', '1499.00')];
+
+  it('shows each plan as a card, shortest first, and marks the longest term on offer', async () => {
+    await openPlans(rows);
+    expect(screen.getAllByRole('heading', {level: 2}).map((h) => h.textContent).filter((text) => text?.startsWith('Plan '))).toEqual(['Plan basic', 'Plan pro', 'Plan max', 'Plan old']);
+    expect(card('Plan basic').getByText('Free')).toBeInTheDocument();
+    expect(card('Plan basic').getByText('3 months')).toBeInTheDocument();
+    expect(card('Plan pro').getByText('₹1,499')).toBeInTheDocument();
+    expect(card('Plan pro').getByText('6 months · total price')).toBeInTheDocument();
+    expect(card('Plan max').getByText('Longest term')).toBeInTheDocument();
+    expect(card('Plan old').getByText('Retired')).toBeInTheDocument();
+    expect(card('Plan old').queryByText('Longest term')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'One platform. Three ways to get started.'})).toBeInTheDocument();
+  });
+
+  it('asks the backend for retired plans too', async () => {
+    const fetchMock = await openPlans(rows);
+    const urls = fetchMock.mock.calls.map(([input]) => new URL(input as string | URL));
+    expect(urls.find((url) => url.pathname === '/SUPER_ADMIN_PLANS_PATH')!.searchParams.get('include_inactive')).toBe('true');
+  });
+
+  it('opens a pop-up filled with the plan, and Cancel closes it', async () => {
+    await openPlans(rows);
+    await userEvent.click(screen.getByRole('button', {name: 'Edit plan: Plan pro'}));
+    const dialog = within(screen.getByRole('dialog', {name: 'Edit Plan pro'}));
+    expect(screen.getByRole('dialog', {name: 'Edit Plan pro'})).toHaveClass('ui-modal');
+    expect(dialog.getByLabelText('Term')).toHaveValue('half_yearly');
+    expect(dialog.getByLabelText('Short description')).toHaveValue('All core features');
+    expect(dialog.getByLabelText('Status')).toHaveValue('true');
+    await userEvent.click(dialog.getByRole('button', {name: 'Cancel'}));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('offers a new plan every term and no status', async () => {
     await openPlans([]);
-    const add = screen.getByRole('combobox', {name: 'billing interval'});
-    expect(
-      within(add)
-        .getAllByRole<HTMLOptionElement>('option')
-        .filter((option) => !option.disabled)
-        .map((option) => option.value),
-    ).toEqual(['monthly', 'yearly']);
-    expect(add).toHaveValue('monthly');
-    expect(add).toBeRequired();
+    expect(screen.getByRole('heading', {name: 'No plans yet.'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Add plan'}));
+    const dialog = within(screen.getByRole('dialog', {name: 'Add a plan'}));
+    expect(dialog.getAllByRole('option').map((option) => option.textContent)).toEqual(['1 month', '3 months', '6 months', '12 months']);
+    expect(dialog.queryByLabelText('Status')).not.toBeInTheDocument();
   });
 
-  it('keeps the new plan name free text', async () => {
-    await openPlans([]);
-    expect(screen.getByRole('textbox', {name: 'name'})).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', {name: 'name'})).not.toBeInTheDocument();
-  });
-
-  it('shows the stored interval on the edit drawer of each plan', async () => {
-    await openPlans([plan('p1', 'monthly'), plan('p2', 'yearly')]);
-    expect((await openEditDrawer('Plan p1')).getByRole('combobox', {name: 'billing interval'})).toHaveValue('monthly');
-    expect((await openEditDrawer('Plan p2')).getByRole('combobox', {name: 'billing interval'})).toHaveValue('yearly');
-  });
-
-  it('asks again on the edit drawer of a plan whose stored interval is neither (it is never replaced silently)', async () => {
-    await openPlans([plan('p1', 'month')]);
-    const edit = (await openEditDrawer('Plan p1')).getByRole('combobox', {name: 'billing interval'});
-    expect(edit).toHaveValue('');
-    expect(edit).toBeRequired();
-  });
-
-  it('shows a named empty state, not a bare row, when there are no plans', async () => {
-    await openPlans([]);
-    expect(screen.getByText('No plans yet.')).toBeInTheDocument();
+  it('shows a read-only admin no way to add or edit', async () => {
+    await openPlans(rows, ['super_admin.plans.read']);
+    expect(screen.queryByRole('button', {name: /Add plan|Edit plan/})).not.toBeInTheDocument();
   });
 });
 
@@ -158,5 +165,31 @@ describe('admin categories, users and stylists screens', () => {
     expect(url!.searchParams.get('salon')).toBe('Lime Studio');
     expect(screen.getByRole('heading', {name: 'No stylists yet.'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Add/})).not.toBeInTheDocument();
+  });
+});
+
+describe('admin settings screen', () => {
+  async function openSettings(reply: {body: unknown; status?: number}) {
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.settings.read', 'super_admin.settings.write']}},
+      SUPER_ADMIN_SETTINGS_PATH: reply,
+    });
+    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'settings', query: {}}));
+  }
+
+  it('shows the two groups under one heading', async () => {
+    await openSettings({body: {rows: [{id: 'platform', values: {booking_hold_minutes: 15, max_sessions: 5, home_theme_accent: '#d9f76e', home_hero_style: 'light', home_snow_enabled: false}}]}});
+    expect(screen.getByRole('heading', {level: 1, name: 'Platform settings'})).toBeInTheDocument();
+    for (const name of ['Booking and sign-in', 'Home page']) expect(screen.getByRole('heading', {level: 2, name})).toBeInTheDocument();
+  });
+
+  it('tells a missing settings row from an outage', async () => {
+    await openSettings({body: {}, status: 404});
+    expect(screen.getByRole('alert')).toHaveTextContent('not been initialised');
+  });
+
+  it('says the service is unavailable when the read fails', async () => {
+    await openSettings({body: {}, status: 500});
+    expect(screen.getByRole('alert')).toHaveTextContent('Service unavailable');
   });
 });

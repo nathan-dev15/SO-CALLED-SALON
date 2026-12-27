@@ -7,7 +7,8 @@ import {CloseIcon} from './icons';
  * does not promise once the sheet is opened from an effect. Position and backdrop are in tokens.css, because
  * `style-src 'self'` allows no style attribute.
  */
-export function Drawer({open, title, onClose, children}: {open: boolean; title: string; onClose: () => void; children: ReactNode}) {
+/** `className="ui-modal"` shows the same dialog centred, as a pop-up. */
+export function Drawer({open, title, onClose, children, className = 'ui-drawer'}: {open: boolean; title: string; onClose: () => void; children: ReactNode; className?: string}) {
   const sheet = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -26,7 +27,7 @@ export function Drawer({open, title, onClose, children}: {open: boolean; title: 
     back?.focus?.();
     onClose();
   };
-  return <dialog ref={sheet} aria-label={title} className="ui-drawer" onClose={closed}>
+  return <dialog ref={sheet} aria-label={title} className={className} onClose={closed}>
     <div className="ui-drawer-head">
       <h2 className="ui-display text-lg font-bold">{title}</h2>
       <button type="button" onClick={() => sheet.current?.close()} aria-label={`Close ${title}`} className="ui-drawer-close"><CloseIcon /></button>

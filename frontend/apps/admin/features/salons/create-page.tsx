@@ -1,10 +1,11 @@
 import {notFound} from 'next/navigation';
+import {termLabel} from '@salon/ui';
 import {authorize, readModule} from '../management/repository';
 import {CreateTenant} from './create-tenant';
 
-/** "Starter · ₹499.00 monthly" */
+/** "Starter · ₹499.00 for 1 month" */
 const planLabel = ({name, price, billing_interval}: Record<string, unknown>) =>
-  price === undefined ? String(name) : `${name} · ₹${price} ${billing_interval}`;
+  price === undefined ? String(name) : `${name} · ₹${price} for ${termLabel(String(billing_interval))}`;
 
 export async function CreateTenantPage() {
   const {mod, session} = await authorize('SUPER_ADMIN', 'tenants');

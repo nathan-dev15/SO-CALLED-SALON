@@ -186,6 +186,11 @@ a.ui-metric:focus-visible { outline: 3px solid var(--sage); outline-offset: 3px 
   padding: 0; background: var(--white); color: var(--ink); overflow: auto;
 }
 .ui-drawer::backdrop { background: #171c19a0 }
+.ui-modal {
+  margin: auto; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
+  border: 0; border-radius: 18px; padding: 0; background: var(--white); color: var(--ink);
+}
+.ui-modal::backdrop { background: #171c19a0 }
 .ui-drawer-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding: 20px; border-bottom: 1px solid var(--line) }
 .ui-drawer-body { display: grid; gap: 14px; padding: 20px }
 .ui-drawer-close { min-height: 44px; min-width: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted) }

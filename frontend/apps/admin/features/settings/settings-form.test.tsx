@@ -32,4 +32,14 @@ describe('settings form', () => {
     render(<SettingsMissing />);
     expect(screen.getByRole('alert')).toHaveTextContent(/not been initialised/);
   });
+
+  // Last: React holds every later action behind one that never answers.
+  it('saves once however often the button is clicked', async () => {
+    const action = vi.fn((_previous: string, _form: FormData) => new Promise<string>(() => {}));
+    render(<SettingsForm row={row} action={action} />);
+    const button = screen.getByRole('button', {name: 'Save settings'});
+    for (let i = 0; i < 3; i++) await userEvent.click(button);
+    expect(button).toBeDisabled();
+    expect(action).toHaveBeenCalledTimes(1);
+  });
 });

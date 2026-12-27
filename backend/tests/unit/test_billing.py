@@ -38,7 +38,7 @@ def signed_in(app, monkeypatch):
 
 def plan(**values) -> Found:
     """A plan row as the repository sends it: `active` and the salon count included."""
-    return Found(**{"active": True, "salons": 0} | values)
+    return Found(**{"active": True, "salons": 0, "description": ""} | values)
 
 
 @pytest.fixture
@@ -50,10 +50,11 @@ def plans(monkeypatch):
         rows = list(store.values())
         return rows if include_inactive else [p for p in rows if p.active]
 
-    def _add(session, *, name, price, billing_interval):
+    def _add(session, *, name, price, billing_interval, description=""):
         pid = uuid4()
         store[pid] = plan(
-            id=pid, name=name, price=price, billing_interval=billing_interval
+            id=pid, name=name, price=price, billing_interval=billing_interval,
+            description=description,
         )
         return pid
 
@@ -267,6 +268,28 @@ def test_only_the_super_admin_may_change_a_plan(signed_in, plans, role):
     r = signed_in(role).patch(f"{ADMIN}/plans", json={"id": str(pid), "values": {"name": "New"}})
     assert r.status_code == 403
     assert plans[pid].name == "Old"
+
+
+@pytest.mark.parametrize("interval", ["monthly", "quarterly", "half_yearly", "yearly"])
+def test_a_plan_keeps_its_term_and_description(signed_in, plans, interval):
+    client = signed_in()
+    values = {
+        "name": "Pro", "price": "1499", "billing_interval": interval,
+        "description": " All core features ",
+    }
+    assert client.post(f"{ADMIN}/plans", json={"values": values}).status_code == 201
+    stored = next(iter(plans.values()))
+    assert (stored.billing_interval, stored.description) == (interval, "All core features")
+
+
+def test_a_description_can_be_emptied(signed_in, plans):
+    pid = uuid4()
+    plans[pid] = plan(
+        id=pid, name="Old", price=Decimal("5"), billing_interval="monthly", description="Was here"
+    )
+    r = signed_in().patch(f"{ADMIN}/plans", json={"id": str(pid), "values": {"description": ""}})
+    assert r.status_code == 200
+    assert plans[pid].description == ""
 
 
 # ── GET /admin/subscriptions ───────────────────────────────────────────────

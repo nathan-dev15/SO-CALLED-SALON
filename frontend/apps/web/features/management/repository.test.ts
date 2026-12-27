@@ -129,7 +129,7 @@ describe('owner subscription screen', () => {
     stubSubscription({body: {rows}});
     const data = await readModule('TENANT_ADMIN', 'subscriptions');
     expect(data?.rows).toEqual(rows);
-    expect(data?.metrics.map((m) => m.label)).toEqual(['Plan', 'Price (\u20b9)', 'Billing', 'Status']);
+    expect(data?.metrics.map((m) => m.label)).toEqual(['Plan', 'Price (\u20b9)', 'Term', 'Status']);
   });
 
   it('shows an empty screen, not a failure, when the salon has no subscription yet (404)', async () => {
