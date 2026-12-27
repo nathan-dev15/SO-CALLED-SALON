@@ -154,3 +154,21 @@
 - [ ] **Step 1:** Record the decision, the five routes and the new email kind.
 - [ ] **Step 2:** Run `ruff check .`, both full test suites and the secret scan. Expected: PASS, no leaks.
 - [ ] **Step 3: Commit** `docs: owner onboarding with a temporary password`.
+
+### Task 8: Tenant categories (run before Task 4)
+
+**Spec:** `docs/superpowers/specs/2026-12-27-tenant-categories-design.md` (approved 2026-12-27).
+
+**Files:**
+- Create: `backend/migrations/versions/0038_tenant_categories.py`, `backend/app/modules/tenant_categories/{__init__,router,service,repository,schemas}.py`, `backend/tests/unit/test_tenant_categories.py`, `backend/tests/db/test_tenant_categories.py`, `frontend/apps/admin/features/tenant-categories/*`, `frontend/apps/admin/app/dashboard/tenant-categories/page.tsx`
+- Modify: `app/db/models/platform_pages.py`, the Tenant model, `app/main.py`, `app/core/permissions.py`, `tests/db/test_migrations.py`, `features/management/{config.ts,page.tsx}`, `components/console/console-shell.tsx`, `docs/API_CONTRACT.md`
+- Pattern to follow: the `menus` module and `features/menus/`.
+
+**Interfaces — produces:**
+- `platform.tenant_categories(id, name, position int 0..9999, active, created_at, updated_at)`, unique on `lower(name)`, seeded from the spec; `salon.tenants.category_id uuid NULL` referencing it (no cascade).
+- `GET/POST/PATCH /api/v1/admin/tenant-categories`, `DELETE /api/v1/admin/tenant-categories/{id}`; permissions `super_admin.tenant_categories.read|write`; row values `name, position, active, tenants` (count); filter `status=active|inactive`; sorts `order|name|tenants|status`; 409 for a taken name and for deleting a used category; POST without `position` takes the largest plus 10.
+- Module slug `tenant-categories`, page `/dashboard/tenant-categories`, under Platform in the menu.
+
+Tests: success, 401, 403, another role, duplicate name whatever the capitals, delete used → 409, delete unused → 204, default position, audit entry.
+
+Task 4 takes `NewTenant.category_id: UUID` (required; 422 for an unknown or inactive one) and `TenantChanges.category_id` (optional). Task 6 adds the Category dropdown to Create tenant and the edit pop-up, filled from the active categories in order.
