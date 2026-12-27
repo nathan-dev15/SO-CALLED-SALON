@@ -9,11 +9,19 @@ import {CategoriesScreen} from '../categories/screen';
 import {UsersScreen} from '../users/screen';
 import {StylistsScreen} from '../stylists/screen';
 import {PlansScreen} from '../plans/screen';
+import {FeesScreen} from '../fees/screen';
+import {RewardsScreen} from '../rewards/screen';
+import {MembershipsScreen} from '../memberships/screen';
+import {OffersScreen} from '../offers/screen';
+import {SalonOffersScreen} from '../salon-offers/screen';
+import {CampaignsScreen} from '../campaigns/screen';
+import {ReviewsScreen} from '../reviews/screen';
 import {SettingsScreen} from '../settings/screen';
 import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 
 /** The screens that draw their own page, header included, and check the session themselves. */
-const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen, settings: SettingsScreen};
+const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen, settings: SettingsScreen,
+  fees: FeesScreen, rewards: RewardsScreen, memberships: MembershipsScreen, offers: OffersScreen, 'salon-offers': SalonOffersScreen, campaigns: CampaignsScreen, reviews: ReviewsScreen};
 
 const LEADS: Record<string, string> = {
   dashboard: 'What needs your attention today.',

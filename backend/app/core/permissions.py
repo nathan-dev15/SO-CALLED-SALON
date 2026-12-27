@@ -24,6 +24,10 @@ def _grant(prefix: str, *, read: Iterable[str], write: Iterable[str]) -> frozens
 
 
 _OWNER_WRITES = ("salon", "branches", "services", "stylists", "working-hours", "holidays")
+# Super Admin configuration and moderation screens, each read and write.
+_COMMERCIAL = (
+    "fees", "rewards", "memberships", "offers", "salon_offers", "campaigns", "reviews",
+)
 
 ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
     {
@@ -59,8 +63,9 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
                 "audit",
                 "reports",
                 "settings",
+                *_COMMERCIAL,
             ),
-            write=("tenants", "plans", "subscriptions", "categories", "settings"),
+            write=("tenants", "plans", "subscriptions", "categories", "settings", *_COMMERCIAL),
         ),
     }
 )
