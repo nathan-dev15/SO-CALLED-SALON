@@ -89,7 +89,7 @@ const publicScreens: Screen[] = [
   {name: 'admin-signed-out', path: `${ADMIN_URL}/signed-out`, reach: () => []},
   {name: 'admin-signed-out-unconfirmed', path: `${ADMIN_URL}/signed-out/unconfirmed`, reach: () => []},
   {name: 'admin-not-found', path: `${ADMIN_URL}/no-such-page`, reach: () => []},
-  {name: 'admin-sign-in', path: adminSignInUrl, reach: all(button('Sign in'))},
+  {name: 'admin-sign-in', path: adminSignInUrl, reach: all(button('Continue to security code'))},
 ];
 
 /** A signed-in screen: the main action, plus the navigation and sign-out of the dashboard frame. */
