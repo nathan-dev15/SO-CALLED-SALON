@@ -35,6 +35,7 @@ TABLES = {
     "platform.fee_slabs",
     "platform.membership_plans",
     "platform.menu_items",
+    "platform.tenant_categories",
     "platform.notification_reads",
     "platform.plans",
     "platform.reward_policies",
@@ -71,7 +72,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0037",
+                "0038",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -102,7 +103,8 @@ def test_each_step_up_and_down(empty_db):
                                ("0027", "0026"), ("0028", "0027"),
                                ("0029", "0028"), ("0030", "0029"), ("0031", "0030"),
                                ("0032", "0031"), ("0033", "0032"), ("0034", "0033"),
-                               ("0035", "0034"), ("0036", "0035"), ("0037", "0036")):
+                               ("0035", "0034"), ("0036", "0035"), ("0037", "0036"),
+                               ("0038", "0037")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -212,6 +214,7 @@ PRIVILEGES = {
     "platform.membership_plans": {"platform": "SIUD"},
     "platform.campaign_drafts": {"platform": "SIUD"},
     "platform.menu_items": {"platform": "SIUD"},
+    "platform.tenant_categories": {"platform": "SIUD"},
     "platform.notification_reads": {"platform": "SI"},
     # Moderated by Super Admin, who changes `status` only (0034).
     "salon.reviews": {"tenant": "S", "platform": "SU"},

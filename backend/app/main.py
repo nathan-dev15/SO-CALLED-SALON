@@ -45,6 +45,7 @@ from app.modules.salon_offers import router as salon_offers_router
 from app.modules.salons import public_router
 from app.modules.salons import router as salons_router
 from app.modules.staff import router as staff_router
+from app.modules.tenant_categories import router as tenant_categories_router
 from app.modules.tenants import router as tenants_router
 from app.modules.uploads import router as uploads_router
 
@@ -111,6 +112,7 @@ def create_app(
         campaigns_router,
         reviews_router,
         menus_router,
+        tenant_categories_router,
         notifications_router,
     ):
         app.include_router(module.router)

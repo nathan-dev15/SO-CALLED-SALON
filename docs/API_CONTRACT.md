@@ -331,6 +331,17 @@ Admin audience, permission `super_admin.tenants.write`.
 
 The code has six digits and lasts 10 minutes from when the email worker sends it. A new send ends the earlier one.
 
+## Super Admin: Tenant categories
+
+Admin audience, permissions `super_admin.tenant_categories.read` and `.write`. A row's values are `name`, `position`, `active` and `tenants` (how many businesses use it).
+
+| Endpoint | Body or query | Answer and errors |
+|---|---|---|
+| `GET /api/v1/admin/tenant-categories` | `search`, `status=active` or `inactive`, `sort=order`, `name`, `tenants` or `status`, `desc` | The usual filtered list |
+| `POST /api/v1/admin/tenant-categories` | `{"values": {"name", "position", "active"}}`; only `name` is required | `201`; `409` when the name is taken |
+| `PATCH /api/v1/admin/tenant-categories` | `{"id", "values"}` | `200`; `404`; `409` |
+| `DELETE /api/v1/admin/tenant-categories/{category_id}` | | `204`; `404`; `409` while a business uses it |
+
 ## Salon onboarding and invitations
 
 | Endpoint | Role | Body | Answer and errors |

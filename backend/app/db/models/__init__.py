@@ -42,7 +42,7 @@ from app.db.models.marketing import (
     OfferStatus,
 )
 from app.db.models.messaging import EmailKind, EmailOutbox, EmailStatus
-from app.db.models.platform_pages import MenuItem, NotificationRead
+from app.db.models.platform_pages import MenuItem, NotificationRead, TenantCategory
 from app.db.models.salon import (
     Branch,
     Closure,
@@ -63,6 +63,7 @@ from app.db.models.uploads import Upload, UploadStatus
 __all__ = [
     "MenuItem",
     "NotificationRead",
+    "TenantCategory",
     "CampaignDraft",
     "CampaignKind",
     "FeeSettings",
