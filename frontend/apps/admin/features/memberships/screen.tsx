@@ -1,13 +1,14 @@
 import {ListPage} from '../list/page';
-import listStyles from '../list/list.module.css';
-import {authorize} from '../management/repository';
+import {authorize, readModule} from '../management/repository';
+import {MembershipsView} from './view';
 
-/** Placeholder. `query` is the address's search parameters, for the list to read. */
-export async function MembershipsScreen(_props: {query: Record<string, string | string[] | undefined>}) {
-  await authorize('SUPER_ADMIN', 'memberships');
+export async function MembershipsScreen() {
+  const {mod, session} = await authorize('SUPER_ADMIN', 'memberships');
+  const canWrite = session.permissions.includes(mod.writePermission);
+  const data = await readModule('SUPER_ADMIN', 'memberships');
   return (
-    <ListPage title="Customer memberships" lead="The annual pass offered to customers.">
-      <p className={listStyles.card}>This page is not built yet.</p>
+    <ListPage title="Customer memberships" lead="Configure the annual platform fee credit pass.">
+      {data && <MembershipsView rows={data.rows} canWrite={canWrite} />}
     </ListPage>
   );
 }
