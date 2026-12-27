@@ -95,6 +95,14 @@ describe('salon writes', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/dashboard', 'layout');
   });
 
+  it('treats a phone left as only the country code as blank, and keeps a number typed after it', async () => {
+    const fetchMock = backendWith(201);
+    await createSalon(none, data({...details, ...ids, phone: '+91 '}));
+    await createSalon(none, data({...details, ...ids, phone: '+91 98765 43210'}));
+    const phones = writes(fetchMock).map(({body}) => body.values.phone);
+    expect(phones).toEqual(['', '+91 98765 43210']);
+  });
+
   it('edit sends only name, city and area', async () => {
     const fetchMock = backendWith();
     await expect(updateSalon('tenant-1', none, data({...details, status: 'approved'}))).resolves.toEqual({ok: true, message: 'Saved.'});

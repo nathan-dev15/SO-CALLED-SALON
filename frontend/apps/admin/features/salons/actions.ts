@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {backend} from '../../lib/backend';
 import {moduleFor} from '../management/config';
 import {authorize} from '../management/repository';
+import {PHONE_PREFIX} from './phone';
 // Salon onboarding and approval (BACKEND_API_DESIGN.md 8). The generic editor cannot do this: create and edit
 // take different fields, and resending an invitation is a separate call.
 
@@ -18,7 +19,8 @@ const personOrSalonName = text.max(120);
 const optional = z.string().trim().max(500).optional();
 const placeInput = {
   address: optional,
-  phone: z.string().trim().max(30).optional(),
+  // The field starts with the country code; with no number after it, there is no phone.
+  phone: z.string().trim().max(30).transform((value) => (value === PHONE_PREFIX.trim() ? '' : value)).optional(),
   state: optional,
   postal_code: z.string().trim().regex(/^([1-9]\d{5})?$/).optional(),
 };

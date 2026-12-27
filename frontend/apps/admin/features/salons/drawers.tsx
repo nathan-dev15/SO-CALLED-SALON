@@ -5,6 +5,7 @@ import {AccessCard} from './access-card';
 import {changeOwnerEmail, changeStatus, newTemporaryPassword, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
 import {STATUS_LABELS} from './query';
 import styles from './drawers.module.css';
+import {PHONE_PREFIX} from './phone';
 
 type SalonRow = RecordRow;
 const initial: SalonResult = {ok: false, message: ''};
@@ -185,7 +186,7 @@ function SalonForm({title, description, fields, action, submitLabel, row, catego
       {fields.map(([name, label, type, optional]) => (
         <label key={name} className={WIDE.has(name) ? styles.wide : undefined}>
           {label}
-          <input name={name} type={type} required={!optional} maxLength={maxLength(name)} defaultValue={row ? value(row, name) : ''} className="ui-chip" />
+          <input name={name} type={type} required={!optional} maxLength={maxLength(name)} defaultValue={(row ? value(row, name) : '') || (name === 'phone' ? PHONE_PREFIX : '')} className="ui-chip" />
         </label>
       ))}
       <div className={styles.footer}>

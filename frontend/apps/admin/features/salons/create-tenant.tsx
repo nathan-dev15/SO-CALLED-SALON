@@ -4,6 +4,7 @@ import {startTransition, useActionState, useEffect, useRef, useState, type FormE
 import {AccessCard} from './access-card';
 import {createSalon, type SalonResult} from './actions';
 import {EmailVerify} from './email-verify';
+import {PHONE_PREFIX} from './phone';
 
 const initial: SalonResult = {ok: false, message: ''};
 const input = 'w-full min-h-11 rounded-xl border border-[color:var(--line)] bg-[color:var(--white)] px-3 font-normal';
@@ -60,7 +61,7 @@ export function CreateTenant({plans, categories}: {plans: PlanOption[] | null; c
             <Field label="City"><input name="city" required maxLength={200} defaultValue="Chennai" className={input} /></Field>
             <Field label="State"><input name="state" maxLength={500} defaultValue="Tamil Nadu" className={input} /></Field>
             <Field label="PIN code"><input name="postal_code" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} data-error="Enter a 6-digit PIN code." className={input} /></Field>
-            <Field label="Shop phone" hint="Shown on the salon's public page."><input name="phone" type="tel" maxLength={30} className={input} /></Field>
+            <Field label="Shop phone" hint="Shown on the salon's public page."><input name="phone" type="tel" maxLength={30} defaultValue={PHONE_PREFIX} className={input} /></Field>
           </Card>
           <Card title="Owner account">
             <EmailVerify key={round} onVerified={setCodeId} />

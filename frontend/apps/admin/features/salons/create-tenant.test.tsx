@@ -37,6 +37,7 @@ describe('create tenant', () => {
     expect(container.querySelector('input[type=password]')).toBeNull();
     expect(container.querySelector('[style]')).toBeNull();
     expect(screen.getByLabelText('City')).toHaveValue('Chennai');
+    expect(screen.getByLabelText('Shop phone')).toHaveValue('+91 ');
     expect(screen.getByLabelText('Tenant status')).toHaveValue('pending');
     expect(screen.getByRole('link', {name: 'Back to tenants'})).toHaveAttribute('href', '/dashboard/tenants');
   });
