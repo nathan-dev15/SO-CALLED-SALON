@@ -19,6 +19,7 @@ TABLES = {
     "booking.holds",
     "booking.stylist_claims",
     "identity.credentials",
+    "identity.email_codes",
     "identity.mfa_factors",
     "identity.one_time_tokens",
     "identity.platform_admins",
@@ -70,7 +71,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0036",
+                "0037",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -101,7 +102,7 @@ def test_each_step_up_and_down(empty_db):
                                ("0027", "0026"), ("0028", "0027"),
                                ("0029", "0028"), ("0030", "0029"), ("0031", "0030"),
                                ("0032", "0031"), ("0033", "0032"), ("0034", "0033"),
-                               ("0035", "0034"), ("0036", "0035")):
+                               ("0035", "0034"), ("0036", "0035"), ("0037", "0036")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -188,6 +189,7 @@ PRIVILEGES = {
         "worker": "S", "operator": "SIU",
     },
     "identity.credentials": {"auth": "SIUD", "operator": "SIUD", "platform": "SU"},
+    "identity.email_codes": {"auth": "SIU", "worker": "SU"},
     "identity.platform_admins": {"platform": "S", "operator": "SID"},
     "identity.mfa_factors": {"platform": "SU", "operator": "SIUD"},
     "identity.sessions": {"auth": "SIU", "platform": "SIU", "worker": "SD", "operator": "SUD"},

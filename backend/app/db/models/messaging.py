@@ -24,6 +24,7 @@ class EmailKind(StrEnum):
     ACCOUNT_EXISTS = "account_exists"
     SALON_REJECTED = "salon_rejected"
     SALON_APPROVED = "salon_approved"
+    OWNER_EMAIL_CODE = "owner_email_code"
 
 
 class EmailStatus(StrEnum):

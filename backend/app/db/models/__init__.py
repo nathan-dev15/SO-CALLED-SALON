@@ -24,6 +24,7 @@ from app.db.models.commercial import (
 )
 from app.db.models.identity import (
     Credential,
+    EmailCode,
     MfaFactor,
     OneTimeToken,
     PlatformAdmin,
@@ -83,6 +84,7 @@ __all__ = [
     "Category",
     "Closure",
     "Credential",
+    "EmailCode",
     "EmailKind",
     "EmailOutbox",
     "EmailStatus",
