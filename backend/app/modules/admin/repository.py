@@ -118,6 +118,42 @@ def user_counts(session: Session, filters: UserFilters) -> tuple[int, list[tuple
     return _total(session, User), _grouped(session, matching.c.role, matching.c.status)
 
 
+def _audit_matches(
+    action: str | None,
+    actor: str | None,
+    since: date | None,
+    until: date | None,
+    salon_id: UUID | None,
+) -> list:
+    """What an audit page and its total have in common. Needs `User` joined."""
+    matches = list(_india_days(AuditEvent.occurred_at, since, until))
+    if action:
+        matches.append(contains(action, AuditEvent.action))
+    if actor:
+        matches.append(contains(actor, User.name, AuditEvent.actor_role))
+    if salon_id is not None:
+        matches.append(AuditEvent.tenant_id == salon_id)
+    return matches
+
+
+def audit_count(
+    session: Session,
+    *,
+    action: str | None = None,
+    actor: str | None = None,
+    since: date | None = None,
+    until: date | None = None,
+    salon_id: UUID | None = None,
+) -> int:
+    """How many events `audit_events` pages through with the same filters."""
+    return session.execute(
+        select(func.count())
+        .select_from(AuditEvent)
+        .outerjoin(User, User.id == AuditEvent.actor_user_id)
+        .where(*_audit_matches(action, actor, since, until, salon_id))
+    ).scalar_one()
+
+
 def audit_events(
     session: Session,
     *,
@@ -147,13 +183,7 @@ def audit_events(
         )
         .outerjoin(User, User.id == AuditEvent.actor_user_id)
     )
-    if action:
-        query = query.where(contains(action, AuditEvent.action))
-    if actor:
-        query = query.where(contains(actor, User.name, AuditEvent.actor_role))
-    if salon_id is not None:
-        query = query.where(AuditEvent.tenant_id == salon_id)
-    query = query.where(*_india_days(AuditEvent.occurred_at, since, until))
+    query = query.where(*_audit_matches(action, actor, since, until, salon_id))
     return session.execute(
         query.order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc())
         .limit(limit)

@@ -309,6 +309,14 @@ def test_like_wildcards_in_a_search_term_are_literal(term, expected):
 # -- audit ----------------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def audit_total(monkeypatch):
+    """Records the filters each audit count was asked with."""
+    asked: list = []
+    monkeypatch.setattr(repository, "audit_count", lambda s, **f: asked.append(f) or 137)
+    return asked
+
+
 def _event(**values):
     defaults = {
         "id": 1, "occurred_at": WHEN, "action": "tenant.created", "entity_type": "tenant",
@@ -345,6 +353,15 @@ def test_the_audit_filters_reach_the_query(signed_in, monkeypatch):
             "limit": 51, "offset": 0, "action": "tenant.", "actor": "Root",
             "since": date(2026, 12, 1), "until": date(2026, 12, 20), "salon_id": None,
         }
+    ]
+
+
+def test_the_audit_says_how_many_events_match_the_filters(signed_in, monkeypatch, audit_total):
+    monkeypatch.setattr(repository, "audit_events", lambda s, **f: [_event()])
+    body = signed_in().get(f"{ADMIN}/audit?action=tenant.").json()
+    assert body["total"] == 137
+    assert audit_total == [
+        {"action": "tenant.", "actor": None, "since": None, "until": None, "salon_id": None}
     ]
 
 

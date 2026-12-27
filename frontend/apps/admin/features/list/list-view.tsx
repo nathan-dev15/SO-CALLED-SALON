@@ -5,7 +5,7 @@ import {useEffect, useOptimistic, useRef, useState, useTransition, type ReactNod
 import {FilterSelect} from './filter-select';
 import {Chevron, Cross, Search, SortArrow} from './icons';
 import styles from './list.module.css';
-import {PAGE_SIZES, listSearch, noFilters, type Item, type ListConfig, type ListQuery, type ListResult} from './query';
+import {PAGE_SIZES, listSearch, noFilters, pageList, type Item, type ListConfig, type ListQuery, type ListResult} from './query';
 
 export type Column = {label: string; sort?: string; className?: string | undefined};
 type Props = {
@@ -190,13 +190,4 @@ export function ListView({config, query, result, columns, row, empty}: Props) {
       )}
     </>
   );
-}
-
-/** 1 … 4 5 6 … 20 (0 marks a gap) */
-function pageList(page: number, pages: number): number[] {
-  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
-  const start = Math.max(2, Math.min(page - 1, pages - 4));
-  const end = Math.min(pages - 1, Math.max(page + 1, 5));
-  const middle = Array.from({ length: end - start + 1 }, (_, i) => start + i);
-  return [1, ...(start > 2 ? [0] : []), ...middle, ...(end < pages - 1 ? [0] : []), pages];
 }

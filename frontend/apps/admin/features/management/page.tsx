@@ -2,7 +2,9 @@ import {mutate} from './actions';
 import {pathFor} from './nav';
 import {authorize, readModule, readOverview} from './repository';
 import {Screen} from './screens';
+import {LinkPager} from '../list/link-pager';
 import {ListPage} from '../list/page';
+import {PAGE_SIZES} from '../list/query';
 import {Dashboard} from '../dashboard/dashboard';
 import {TenantsScreen} from '../salons/tenants-screen';
 import {CategoriesScreen} from '../categories/screen';
@@ -29,6 +31,36 @@ const str = (value: string | string[] | undefined, max: number) => (typeof value
 const isoDate = (value: string | string[] | undefined) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unavailable = <p role="alert" className="ui-card ui-pill-bad">Service unavailable or invalid response. No live data displayed.</p>;
+
+// One salon's rows, as the Manage tenants row links ask for.
+const salonOf = (query: Record<string, string | string[] | undefined>) => (typeof query.salon === 'string' && UUID.test(query.salon) ? query.salon : '');
+
+/** The audit log, newest first, in numbered pages. */
+async function AuditLogView({role, query, basePath}: {role: string; query: Record<string, string | string[] | undefined>; basePath: string}) {
+  const kept: Record<string, string> = {};
+  const from = isoDate(query.from);
+  const to = isoDate(query.to);
+  const salon = salonOf(query);
+  if (from) kept.from = from;
+  if (to) kept.to = to;
+  if (salon) kept.salon = salon;
+  const size = Number(str(query.per, 3));
+  const per = PAGE_SIZES.includes(size) ? size : PAGE_SIZES[0]!;
+  const asked = Math.floor(Number(str(query.page, 7)));
+  let page = asked > 0 ? asked : 1;
+  // The API's cursor is the row offset.
+  const read = () => readModule(role, 'audit', {...kept, limit: String(per), ...(page > 1 ? {cursor: Buffer.from(String((page - 1) * per)).toString('base64url')} : {})});
+  let data = await read();
+  // A page past the end (an old address) shows the last page instead of nothing.
+  if (data?.total && data.rows.length === 0 && page > 1) {
+    page = Math.ceil(data.total / per);
+    data = await read();
+  }
+  if (!data) return unavailable;
+  const total = data.total ?? data.rows.length;
+  const pager = total > 0 ? <LinkPager basePath={basePath} query={kept} page={page} per={per} total={total} count={data.rows.length} /> : null;
+  return <Screen slug="audit" data={data} basePath={basePath} query={kept} pager={pager} />;
+}
 
 /**
  * The Super Admin screens, dispatched by slug. The side menu and header come from `app/dashboard/layout.tsx`.
@@ -82,14 +114,15 @@ async function renderSlug({role, slug, query, canWrite, basePath}: {
     return <Subscriptions rows={data.rows} salons={salons} plans={plans} canWrite={canWrite} action={mutate.bind(null, role, slug, undefined)} />;
   }
 
-  // Generic DataTable screens: audit, reports, appointments.
+  if (slug === 'audit') return AuditLogView({role, query, basePath});
+
+  // Generic DataTable screens: reports, appointments.
   const status = slug === 'appointments' && typeof query.status === 'string' && APPOINTMENT_STATUS.has(query.status) ? query.status : '';
   // One salon's rows, as the Manage tenants row links ask for.
-  const salon = (slug === 'audit' || slug === 'appointments') && typeof query.salon === 'string' && UUID.test(query.salon) ? query.salon : '';
+  const salon = slug === 'appointments' ? salonOf(query) : '';
   const oneSalon: Record<string, string> = salon ? {salon} : {};
   const filters =
-    slug === 'audit' ? page({...dateFilters(), ...oneSalon})
-    : slug === 'reports' ? dateFilters()
+    slug === 'reports' ? dateFilters()
     : slug === 'appointments' ? page({...dateFilters(), ...oneSalon, ...(status ? {status} : {})})
     : page();
   const data = await readModule(role, slug, filters);

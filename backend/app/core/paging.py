@@ -31,7 +31,9 @@ def page(
     if cursor is None:
         return Page(limit)
     try:
-        text = base64.urlsafe_b64decode(cursor.encode()).decode("ascii")
+        # Padding is optional: the web apps encode without it.
+        padded = cursor + "=" * (-len(cursor) % 4)
+        text = base64.urlsafe_b64decode(padded.encode()).decode("ascii")
     except (binascii.Error, ValueError):
         text = ""
     if not (text.isdigit() and len(text) <= 9):
