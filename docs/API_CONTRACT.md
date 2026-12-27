@@ -398,3 +398,31 @@ authenticator code, is limited to 5 tries in 15 minutes, and ends every other se
 | `PATCH /api/v1/admin/account` | SUPER_ADMIN | `{name, phone}` | 204 |
 | `PUT /api/v1/admin/account/picture` | SUPER_ADMIN | `{upload_id}` or `{upload_id: null}` | 204; 422 `invalid_picture` |
 | `POST /api/v1/admin/account/password` | SUPER_ADMIN | `{current_password, new_password, otp}` | 204; 422 `wrong_credentials`, `same_password` |
+
+## Super Admin: Platform fees
+
+Permissions `super_admin.fees.read` and `super_admin.fees.write`. No endpoints yet.
+
+## Super Admin: Reward policy
+
+Permissions `super_admin.rewards.read` and `super_admin.rewards.write`. No endpoints yet.
+
+## Super Admin: Customer memberships
+
+Permissions `super_admin.memberships.read` and `super_admin.memberships.write`. No endpoints yet.
+
+## Super Admin: Offers and promotions
+
+Permissions `super_admin.offers.read` and `super_admin.offers.write`. No endpoints yet.
+
+## Super Admin: Salon service offers
+
+Permissions `super_admin.salon_offers.read` and `super_admin.salon_offers.write`. No endpoints yet.
+
+## Super Admin: Growth and campaigns
+
+Permissions `super_admin.campaigns.read` and `super_admin.campaigns.write`. No endpoints yet.
+
+## Super Admin: Review moderation
+
+Permissions `super_admin.reviews.read` and `super_admin.reviews.write`. No endpoints yet.
