@@ -70,6 +70,8 @@ describe('create tenant', () => {
     expect(await screen.findByText('Abcd2345Abcd2345')).toBeInTheDocument();
     expect(screen.getByText('https://salon.example/partner/login')).toBeInTheDocument();
     for (const label of ['Login URL', 'Email', 'Temporary password']) expect(screen.getByRole('button', {name: `Copy ${label}`})).toBeInTheDocument();
+    // The button that saves is at the bottom; the password must not appear out of sight above it.
+    expect(screen.getByRole('region', {name: 'Owner sign-in details'})).toHaveFocus();
   });
 
   it('says the owner keeps their password when none is returned', async () => {
