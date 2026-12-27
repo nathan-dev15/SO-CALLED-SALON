@@ -33,7 +33,11 @@ def test_super_admin_permissions():
     assert ROLE_PERMISSIONS[Role.SUPER_ADMIN] == expected(
         "super_admin",
         ["dashboard", "users", "audit", "reports"],
-        ["tenants", "plans", "subscriptions", "categories", "settings"],
+        [
+            "tenants", "plans", "subscriptions", "categories", "settings",
+            "fees", "rewards", "memberships", "offers", "salon_offers", "campaigns", "reviews",
+            "menus", "notifications",
+        ],
     )
 
 

@@ -11,6 +11,17 @@ from app.db.models.booking import (
     StylistClaim,
 )
 from app.db.models.catalogue import Category, Plan
+from app.db.models.commercial import (
+    CampaignDraft,
+    CampaignKind,
+    FeeSettings,
+    FeeSlab,
+    MembershipPlan,
+    PolicyStatus,
+    Review,
+    ReviewStatus,
+    RewardPolicy,
+)
 from app.db.models.identity import (
     Credential,
     MfaFactor,
@@ -30,6 +41,7 @@ from app.db.models.marketing import (
     OfferStatus,
 )
 from app.db.models.messaging import EmailKind, EmailOutbox, EmailStatus
+from app.db.models.platform_pages import MenuItem, NotificationRead
 from app.db.models.salon import (
     Branch,
     Closure,
@@ -48,6 +60,17 @@ from app.db.models.salon import (
 from app.db.models.uploads import Upload, UploadStatus
 
 __all__ = [
+    "MenuItem",
+    "NotificationRead",
+    "CampaignDraft",
+    "CampaignKind",
+    "FeeSettings",
+    "FeeSlab",
+    "MembershipPlan",
+    "PolicyStatus",
+    "Review",
+    "ReviewStatus",
+    "RewardPolicy",
     "Appointment",
     "AppointmentItem",
     "AppointmentStatus",

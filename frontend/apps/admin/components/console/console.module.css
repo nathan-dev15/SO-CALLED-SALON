@@ -42,6 +42,9 @@
 .section::after { content: ''; position: absolute; left: 14px; bottom: 14px; width: 20px; height: 1px; background: #434b45; opacity: 0; transition: opacity 0.15s; }
 .link { height: 46px; display: flex; align-items: center; gap: 12px; margin-bottom: 2px; padding: 0 14px; border-radius: 12px; overflow: hidden; color: #e9ece6; font-size: 15px; font-weight: 600; white-space: nowrap; text-decoration: none; transition: background-color 0.15s; }
 .link svg { flex: none; }
+.opening { flex: none; width: 14px; height: 14px; margin-left: auto; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: opening 700ms linear infinite; }
+@keyframes opening { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .opening { animation: none; } }
 .link:hover { background: #262c28; }
 .link[aria-current] { background: #d6ed94; color: #161a17; }
 .link:focus-visible { outline: 2px solid #d6ed94; outline-offset: -2px; }

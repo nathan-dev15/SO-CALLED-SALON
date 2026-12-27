@@ -100,6 +100,11 @@ def test_the_new_lists_add_no_permission_names():
         for screen, verbs in {
             "tenants": "rw", "plans": "rw", "subscriptions": "rw", "categories": "rw",
             "settings": "rw", "dashboard": "r", "users": "r", "audit": "r", "reports": "r",
+            # The commercial and moderation screens (migrations 0029 to 0034).
+            "fees": "rw", "rewards": "rw", "memberships": "rw", "offers": "rw",
+            "salon_offers": "rw", "campaigns": "rw", "reviews": "rw",
+            # The Platform screens (migrations 0035 and 0036).
+            "menus": "rw", "notifications": "rw",
         }.items()
         for verb in {"r": ["read"], "rw": ["read", "write"]}[verbs]
     )

@@ -27,12 +27,21 @@ from app.modules.booking.dashboard_router import (
 from app.modules.booking.owner_router import owner_router
 from app.modules.booking.owner_router import stylist_router as booking_stylist_router
 from app.modules.booking.router import customer_router
+from app.modules.campaigns import router as campaigns_router
 from app.modules.catalog import router as catalog_router
 from app.modules.customer import router as customer_account_router
+from app.modules.fees import router as fees_router
 from app.modules.home import public_router as home_public_router
 from app.modules.identity import admin_account_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
+from app.modules.memberships import router as memberships_router
+from app.modules.menus import router as menus_router
+from app.modules.notifications import router as notifications_router
+from app.modules.offers import router as offers_router
+from app.modules.reviews import router as reviews_router
+from app.modules.rewards import router as rewards_router
+from app.modules.salon_offers import router as salon_offers_router
 from app.modules.salons import public_router
 from app.modules.salons import router as salons_router
 from app.modules.staff import router as staff_router
@@ -94,6 +103,15 @@ def create_app(
         admin_router,
         booking_router,
         uploads_router,
+        fees_router,
+        rewards_router,
+        memberships_router,
+        offers_router,
+        salon_offers_router,
+        campaigns_router,
+        reviews_router,
+        menus_router,
+        notifications_router,
     ):
         app.include_router(module.router)
 

@@ -54,6 +54,7 @@ const view = ({query = {}, result = {}, canWrite = true}: Extra = {}) => {
   const rows = result.rows ?? [lime, ivory];
   return render(<TenantsView query={parseQuery(query)} result={{rows, total: rows.length, all: rows.length, page: 1, options, ...result}} canWrite={canWrite} />);
 };
+const tab = (sheet: Awaited<ReturnType<typeof manage>>, name: string) => userEvent.click(sheet.getByRole('tab', {name}));
 const manage = async (name: string) => {
   await userEvent.click(screen.getByRole('button', {name: `Manage ${name}`}));
   return within(screen.getByRole('dialog', {name}));
@@ -183,13 +184,14 @@ describe('managing one salon', () => {
     expect(approved.getByRole('button', {name: 'Suspend'})).toBeInTheDocument();
     expect(approved.getByRole('button', {name: 'Withdraw approval'})).toBeInTheDocument();
     expect(approved.queryByRole('button', {name: 'Resend invitation'})).not.toBeInTheDocument();
-    expect(approved.queryByRole('form', {name: /Change owner email/})).not.toBeInTheDocument();
+    expect(approved.queryByRole('tab', {name: 'Owner email'})).not.toBeInTheDocument();
   });
 
   it('keeps the edited values when saving fails', async () => {
     vi.mocked(updateSalon).mockResolvedValue({ok: false, message: 'Service unavailable. Try again.'});
     view();
     const sheet = await manage('Lime Studio');
+    await tab(sheet, 'Edit details');
     const form = within(sheet.getByRole('form', {name: 'Edit Lime Studio'}));
     await userEvent.clear(form.getByLabelText('City'));
     await userEvent.type(form.getByLabelText('City'), 'Salem');
@@ -211,6 +213,7 @@ describe('managing one salon', () => {
   it('sends a new owner email for an unaccepted invitation', async () => {
     view();
     const sheet = await manage('Lime Studio');
+    await tab(sheet, 'Owner email');
     const form = within(sheet.getByRole('form', {name: 'Change owner email for Lime Studio'}));
     fireEvent.change(form.getByLabelText('Owner email'), {target: {value: 'right@example.test'}});
     await userEvent.click(form.getByRole('button', {name: 'Change email'}));

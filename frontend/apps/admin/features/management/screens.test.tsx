@@ -5,7 +5,7 @@ import {Screen} from './screens';
 vi.mock('next/navigation', () => ({usePathname: () => '/dashboard'}));
 
 const render0 = (slug: string, rows: object[], extra: Partial<Parameters<typeof Screen>[0]> = {}) =>
-  render(<Screen slug={slug} data={{rows: rows as never, metrics: extra.data?.metrics}} basePath={`/dashboard/${slug}`} query={extra.query ?? {}} exportHref={extra.exportHref} />);
+  render(<Screen slug={slug} data={{rows: rows as never}} basePath={`/dashboard/${slug}`} query={extra.query ?? {}} exportHref={extra.exportHref} />);
 
 const appt = (id: string, status: string, customer: string) => ({id, values: {starts_at: '2026-12-10T09:30:00Z', salon_name: 'Lime Studio', stylist_name: 'Mia', customer_name: customer, services: 'Haircut', total: '450.00', status}});
 
@@ -25,21 +25,9 @@ describe('generic screens', () => {
     expect(screen.getByText('No appointments match this view.')).toBeInTheDocument();
   });
 
-  it('reports: shows the summary cards and export link, and suppresses the chart when every row is zero (only the note)', () => {
-    render0('reports', [{id: 'd1', values: {period: '2026-12-01', revenue: '0.00', bookings: 0, new_salons: 0}}], {
-      exportHref: '/dashboard/reports/export',
-      data: {rows: [], metrics: [{label: 'Revenue (30 days)', value: '0.00'}, {label: 'Bookings (30 days)', value: 0}, {label: 'New salons (30 days)', value: 0}]},
-    });
-    expect(screen.getByText('Bookings (30 days)')).toBeInTheDocument();
+  it('reports: offers the date range and CSV export, with the daily table', () => {
+    render0('reports', [{id: 'd1', values: {period: '2026-12-01', revenue: '450.00', bookings: 2, new_salons: 1}}], {exportHref: '/dashboard/reports/export'});
     expect(screen.getByRole('link', {name: 'Export CSV'})).toHaveAttribute('href', '/dashboard/reports/export');
-    expect(screen.getByText('No bookings in the last 30 days.')).toBeInTheDocument();
-    // The contradictory pair is resolved: with all-zero rows the bar chart does not also render.
-    expect(screen.queryByText('Bookings per day')).not.toBeInTheDocument();
-  });
-
-  it('reports: shows the chart and no zero-note when some rows have bookings', () => {
-    render0('reports', [{id: 'd1', values: {period: '2026-12-01', revenue: '450.00', bookings: 2, new_salons: 1}}]);
-    expect(screen.getByText('Bookings per day')).toBeInTheDocument();
-    expect(screen.queryByText('No bookings in the last 30 days.')).not.toBeInTheDocument();
+    expect(screen.getByRole('row', {name: /1 Dec 2026/})).toHaveTextContent('₹450');
   });
 });

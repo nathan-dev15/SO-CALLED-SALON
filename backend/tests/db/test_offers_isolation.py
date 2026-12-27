@@ -139,13 +139,20 @@ def test_a_salon_cannot_approve_or_unblock_its_own_offer(api, data, world):
 @pytest.mark.parametrize(
     "role", [DbRole.PUBLIC, DbRole.CUSTOMER, DbRole.STYLIST, DbRole.TENANT, DbRole.PLATFORM]
 )
-def test_nobody_deletes_an_offer(api, admin, world, role, table):
+def test_nobody_deletes_an_offer(api, admin, data, world, role, table):
     database = admin if role is DbRole.PLATFORM else api
     scope = world[0].owner_scope if role is DbRole.TENANT else Scope()
     statement = f"DELETE FROM marketing.{table}"
     if (role, table) == (DbRole.TENANT, "offer_services"):
         # The owner may replace its own service list, but not reach another tenant's.
         assert run(api, role, statement, scope) == 1
+        return
+    if (role, table) == (DbRole.PLATFORM, "offers"):
+        # Migration 0032: Super Admin discards its own drafts only. The live offers and a
+        # salon's draft stay.
+        offer(data, None, name="Unused draft", status="draft")
+        offer(data, world[0].tenant, name="Salon draft", status="draft")
+        assert run(database, role, statement, scope) == 1
         return
     refused(database, role, statement, scope)
 

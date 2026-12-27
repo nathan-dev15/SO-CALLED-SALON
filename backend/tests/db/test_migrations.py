@@ -28,12 +28,20 @@ TABLES = {
     "marketing.offer_services",
     "marketing.offers",
     "messaging.email_outbox",
+    "platform.campaign_drafts",
     "platform.categories",
+    "platform.fee_settings",
+    "platform.fee_slabs",
+    "platform.membership_plans",
+    "platform.menu_items",
+    "platform.notification_reads",
     "platform.plans",
+    "platform.reward_policies",
     "platform.settings",
     "salon.branches",
     "salon.closures",
     "salon.memberships",
+    "salon.reviews",
     "salon.services",
     "salon.stylist_branches",
     "salon.stylist_days_off",
@@ -62,7 +70,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0028",
+                "0036",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -90,7 +98,10 @@ def test_each_step_up_and_down(empty_db):
                                ("0019", "0018"), ("0020", "0019"),
                                ("0021", "0020"), ("0022", "0021"), ("0023", "0022"),
                                ("0024", "0023"), ("0025", "0024"), ("0026", "0025"),
-                               ("0027", "0026"), ("0028", "0027")):
+                               ("0027", "0026"), ("0028", "0027"),
+                               ("0029", "0028"), ("0030", "0029"), ("0031", "0030"),
+                               ("0032", "0031"), ("0033", "0032"), ("0034", "0033"),
+                               ("0035", "0034"), ("0036", "0035")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -192,6 +203,16 @@ PRIVILEGES = {
     "platform.categories": {"public": "S", "tenant": "S", "customer": "S", "platform": "SIU"},
     "platform.plans": {"tenant": "S", "platform": "SIU"},
     "platform.settings": {"public": "S", "platform": "SU"},
+    # Super Admin's commercial configuration (0029-0031, 0033). Nobody else reads it yet.
+    "platform.fee_slabs": {"platform": "SIUD"},
+    "platform.fee_settings": {"platform": "SU"},
+    "platform.reward_policies": {"platform": "SIUD"},
+    "platform.membership_plans": {"platform": "SIUD"},
+    "platform.campaign_drafts": {"platform": "SIUD"},
+    "platform.menu_items": {"platform": "SIUD"},
+    "platform.notification_reads": {"platform": "SI"},
+    # Moderated by Super Admin, who changes `status` only (0034).
+    "salon.reviews": {"tenant": "S", "platform": "SU"},
     "salon.tenants": {
         "public": "S", "customer": "S", "tenant": "SU", "stylist": "S", "platform": "SIU",
         "worker": "S",
@@ -227,9 +248,10 @@ PRIVILEGES = {
         "customer": "SIU", "tenant": "SIU", "stylist": "SIU", "platform": "SIU",
     },
     # Offers are marketing copy: salon_public reads live, in-window rows of listed
-    # salons so the public salon page can show them (0022). Nobody deletes an offer.
+    # salons so the public salon page can show them (0022).
+    # Super Admin deletes only its own draft campaigns (0032).
     "marketing.offers": {
-        "public": "S", "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "SIU",
+        "public": "S", "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "SIUD",
     },
     "marketing.offer_services": {
         "public": "S", "customer": "S", "tenant": "SID", "stylist": "S", "platform": "S",

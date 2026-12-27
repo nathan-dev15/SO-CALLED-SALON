@@ -20,7 +20,7 @@ const roles = {
 const screens = {
   TENANT_ADMIN: ['dashboard', 'salon', 'branches', 'categories', 'services', 'stylists', 'staff', 'working-hours', 'holidays', 'stylist-day-off', 'customers', 'subscriptions', 'appointments', 'calendar', 'stylist-calendar'],
   STYLIST: ['dashboard', 'appointments', 'calendar', 'availability', 'day-off', 'profile'],
-  SUPER_ADMIN: ['dashboard', 'tenants', 'users', 'plans', 'subscriptions', 'categories', 'audit', 'reports', 'settings'],
+  SUPER_ADMIN: ['dashboard', 'tenants', 'users', 'plans', 'subscriptions', 'categories', 'audit', 'reports', 'settings', 'fees', 'rewards', 'memberships', 'offers', 'salon_offers', 'campaigns', 'reviews'],
   CUSTOMER: [],
 };
 const salons = [

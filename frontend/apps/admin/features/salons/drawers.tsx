@@ -1,8 +1,9 @@
 'use client';
-import {startTransition, useActionState, type FormEvent} from 'react';
+import {startTransition, useActionState, useState, type FormEvent} from 'react';
 import {ConfirmAction, Drawer, StatusBadge, type RecordRow, type Tone} from '@salon/ui';
 import {changeOwnerEmail, changeStatus, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
 import {STATUS_LABELS} from './query';
+import styles from './drawers.module.css';
 
 type SalonRow = RecordRow;
 const initial: SalonResult = {ok: false, message: ''};
@@ -20,39 +21,88 @@ const ownerLabels: Record<string, string> = {invited: 'Invited, not yet accepted
 
 type DrawerProps = {row: SalonRow; open: boolean; onClose: () => void};
 
+const SHEET = `ui-modal ${styles.sheet}`;
+
+/** Who this salon is, at the top of both pop-ups. */
+function Summary({row}: {row: SalonRow}) {
+  const status = value(row, 'status');
+  const owner = value(row, 'owner_status');
+  return (
+    <div className={styles.summary}>
+      <span className={styles.avatar} aria-hidden="true">{value(row, 'name').slice(0, 1).toUpperCase()}</span>
+      <div className={styles.who}>
+        <strong>{value(row, 'owner_name')}</strong>
+        <span>{value(row, 'owner_email')}</span>
+        <span>{[value(row, 'area'), value(row, 'city')].filter(Boolean).join(', ') || 'No address yet'}</span>
+      </div>
+      <dl className={styles.badges}>
+        <dt>Salon</dt><dd><StatusBadge label={STATUS_LABELS[status] ?? status} tone={approvalTones[status] ?? 'muted'} dot /></dd>
+        {owner && <><dt>Owner account</dt><dd><StatusBadge label={ownerLabels[owner] ?? owner} tone={owner === 'active' ? 'ok' : 'warn'} /></dd></>}
+      </dl>
+    </div>
+  );
+}
+
+/** What each status means for the salon, so the decision is made knowing it. */
+const EXPLAIN: Record<string, string> = {
+  pending: 'This salon is waiting for your decision. Approving lists it publicly. Rejecting stops the owner from using it.',
+  approved: 'This salon is listed publicly. Suspending or withdrawing approval hides it.',
+  suspended: 'This salon is hidden from the public. Reactivating lists it again.',
+};
+
 /** Approval on its own: approve or reject a new salon, suspend or reactivate a listed one. */
 export function VerificationDrawer({row, open, onClose}: DrawerProps) {
   const status = value(row, 'status');
   const name = value(row, 'name');
   return (
-      <Drawer open={open} title={`Verification: ${name}`} onClose={onClose}>
-        <p className="mb-3"><StatusBadge label={STATUS_LABELS[status] ?? status} tone={approvalTones[status] ?? 'muted'} dot /></p>
-        {['pending', 'approved', 'suspended'].includes(status)
-          ? <StatusActions id={row.id} name={name} status={status} />
-          : <p className="ui-muted">There is nothing to decide for this salon.</p>}
-      </Drawer>
+    <Drawer className={SHEET} open={open} title={`Verification: ${name}`} onClose={onClose}>
+      <Summary row={row} />
+      {EXPLAIN[status]
+        ? <><p className={styles.note}>{EXPLAIN[status]}</p><StatusActions id={row.id} name={name} status={status} /></>
+        : <p className={styles.note}>There is nothing to decide for this salon.</p>}
+    </Drawer>
   );
 }
 
 export function ManageDrawer({row, open, onClose}: DrawerProps) {
+  return (
+    <Drawer className={SHEET} open={open} title={value(row, 'name')} onClose={onClose}>
+      <ManageTabs row={row} />
+    </Drawer>
+  );
+}
+
+/** Drawn only while the pop-up is open, so it opens on Overview each time. */
+function ManageTabs({row}: {row: SalonRow}) {
   const status = value(row, 'status');
   const owner = value(row, 'owner_status');
   const name = value(row, 'name');
+  const [tab, setTab] = useState('overview');
+  const tabs = [['overview', 'Overview'], ['details', 'Edit details'], ...(owner === 'invited' ? [['owner', 'Owner email']] : [])] as string[][];
+  // Every panel stays in the page, so switching tabs keeps what was typed.
+  const panel = (key: string) => ({role: 'tabpanel', id: `${row.id}-${key}`, 'aria-labelledby': `${row.id}-${key}-tab`, hidden: tab !== key, className: styles.panel});
   return (
-      <Drawer open={open} title={name} onClose={onClose}>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          <dt className="ui-muted">Place</dt><dd>{[value(row, 'area'), value(row, 'city')].filter(Boolean).join(', ') || '—'}</dd>
-          <dt className="ui-muted">Owner</dt><dd className="break-all">{value(row, 'owner_name')} ({value(row, 'owner_email')})</dd>
-          <dt className="ui-muted">Salon</dt><dd><StatusBadge label={STATUS_LABELS[status] ?? status} tone={approvalTones[status] ?? 'muted'} dot /></dd>
-          <dt className="ui-muted">Owner account</dt><dd><StatusBadge label={ownerLabels[owner] ?? owner} tone={owner === 'active' ? 'ok' : 'warn'} /></dd>
-        </dl>
+    <>
+      <Summary row={row} />
+      <div role="tablist" aria-label={`Manage ${name}`} className={styles.tabs}>
+        {tabs.map(([key, label]) => (
+          <button key={key} type="button" role="tab" id={`${row.id}-${key}-tab`} aria-controls={`${row.id}-${key}`} aria-selected={tab === key} onClick={() => setTab(key!)}>{label}</button>
+        ))}
+      </div>
+      <div {...panel('overview')}>
+        <p className={styles.note}>{EXPLAIN[status] ?? 'There is nothing to decide for this salon.'}</p>
         <StatusActions id={row.id} name={name} status={status} />
         {owner === 'invited' && <SalonButton action={resendInvitation.bind(null, row.id)} label="Resend invitation" />}
+      </div>
+      <div {...panel('details')}>
         <SalonForm title={`Edit ${name}`} fields={editFields} row={row} action={updateSalon.bind(null, row.id)} submitLabel="Save" />
-        {owner === 'invited' && (
+      </div>
+      {owner === 'invited' && (
+        <div {...panel('owner')}>
           <SalonForm title={`Change owner email for ${name}`} description="Changing the address replaces the previous invitation and sends a new one." fields={[emailField]} row={row} action={changeOwnerEmail.bind(null, row.id)} submitLabel="Change email" />
-        )}
-      </Drawer>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -70,7 +120,7 @@ function SalonButton({action, label}: {action: (previous: SalonResult) => Promis
     destructive (they hide the salon) and go through ConfirmAction, which asks and restores focus on cancel. */
 function StatusActions({id, name, status}: {id: string; name: string; status: string}) {
   return (
-    <div className="grid justify-items-start gap-2">
+    <div className={styles.actions}>
       {status === 'pending' && (
         <>
           <SalonButton action={changeStatus.bind(null, id, 'active')} label="Approve" />
@@ -97,6 +147,9 @@ type FormProps = {
   row?: SalonRow;
 };
 
+/** Fields that take the full width of the form. */
+const WIDE = new Set(['name', 'address', 'owner_email']);
+
 /** The same limits as the server action. */
 const limits: Record<string, number> = {owner_email: 254, name: 120, owner_name: 120, city: 200, area: 200, postal_code: 6, phone: 30};
 const maxLength = (name: string) => limits[name] ?? 500;
@@ -111,17 +164,18 @@ function SalonForm({title, description, fields, action, submitLabel, row}: FormP
     startTransition(() => submit(data));
   };
   return (
-    <form action={submit} onSubmit={save} aria-label={title} className="mt-2 grid gap-2 rounded-xl border border-[color:var(--line)] p-4">
-      <h3 className="ui-display font-bold">{title}</h3>
-      {description && <p className="text-sm">{description}</p>}
+    <form action={submit} onSubmit={save} aria-label={title} className={styles.form}>
+      {description && <p className={styles.note}>{description}</p>}
       {fields.map(([name, label, type, optional]) => (
-        <label key={name} className="grid gap-1 text-sm">
+        <label key={name} className={WIDE.has(name) ? styles.wide : undefined}>
           {label}
           <input name={name} type={type} required={!optional} maxLength={maxLength(name)} defaultValue={row ? value(row, name) : ''} className="ui-chip" />
         </label>
       ))}
-      <button disabled={pending} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : submitLabel}</button>
-      <p role="status">{result.message}</p>
+      <div className={styles.footer}>
+        <p role="status">{result.message}</p>
+        <button disabled={pending} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : submitLabel}</button>
+      </div>
     </form>
   );
 }

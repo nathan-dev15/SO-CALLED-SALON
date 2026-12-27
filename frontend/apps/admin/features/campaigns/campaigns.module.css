@@ -1,0 +1,25 @@
+.referral { display: flex; flex-direction: column; gap: 14px; padding: 26px 28px; border-radius: 20px; background: #171c19; color: #fff; }
+.referralHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.referralHead h2 { margin: 4px 0 0; font-size: 1.55rem; font-weight: 800; }
+.kicker { margin: 0; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #d7ee93; }
+.badge { padding: 4px 12px; border-radius: 999px; background: #ffffff1f; font-size: 0.78rem; font-weight: 700; }
+.lead { margin: 0; font-size: 0.9rem; color: #d5dbd3; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0; }
+.stats div { padding: 16px; border-radius: 14px; background: #ffffff12; }
+.stats dt { font-size: 0.8rem; font-weight: 600; color: #d5dbd3; }
+.stats dd { margin: 4px 0 0; font-size: 2rem; font-weight: 800; }
+.referralFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.referralFoot p { flex: 1; min-width: 220px; margin: 0; font-size: 0.82rem; color: #b9c1b6; }
+
+.sectionTitle { margin: 8px 0 0; font-size: 1.2rem; font-weight: 800; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px; border: 1px solid #e2e3da; border-radius: 18px; background: #fff; }
+.card > h3 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.card > p { flex: 1; margin: 0; font-size: 0.85rem; color: #555d56; }
+.action, .link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.action { border: 0; background: #d7ee93; color: #171c19; }
+.link { border: 1px solid #c9ccc1; background: #fff; color: #161a17; }
+.card .action, .card .link { margin-top: 8px; }
+.config { overflow-wrap: anywhere; }
+
+.dialogButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

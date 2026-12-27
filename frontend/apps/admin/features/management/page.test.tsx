@@ -5,12 +5,13 @@ import {stubBackend} from '../../../../test/stub-backend';
 import {ManagementPage} from './page';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next/headers', () => ({cookies: async () => jar, headers: async () => new Headers()}));
 vi.mock('next/cache', () => ({revalidatePath: vi.fn()}));
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
   usePathname: () => '/dashboard/plans',
-  useRouter: () => ({push: vi.fn(), replace: vi.fn()}),
+  useRouter: () => ({push, replace: vi.fn()}),
   notFound: () => {
     throw new Error('NOT_FOUND');
   },
@@ -179,7 +180,7 @@ describe('admin settings screen', () => {
 
   it('shows the two groups under one heading', async () => {
     await openSettings({body: {rows: [{id: 'platform', values: {booking_hold_minutes: 15, max_sessions: 5, home_theme_accent: '#d9f76e', home_hero_style: 'light', home_snow_enabled: false}}]}});
-    expect(screen.getByRole('heading', {level: 1, name: 'Platform settings'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {level: 1, name: 'System configuration'})).toBeInTheDocument();
     for (const name of ['Booking and sign-in', 'Home page']) expect(screen.getByRole('heading', {level: 2, name})).toBeInTheDocument();
   });
 
@@ -223,7 +224,8 @@ describe('admin audit logs pages', () => {
     expect(offset(url!)).toBe('40');
     expect(url!.searchParams.get('from')).toBe('2026-12-01');
     expect(pages().getByRole('link', {name: 'Previous'})).toHaveAttribute('href', '/dashboard/audit?from=2026-12-01&per=20&page=2');
-    expect(pages().getByRole('link', {name: '50 rows per page'})).toHaveAttribute('href', '/dashboard/audit?from=2026-12-01&per=50');
+    await userEvent.selectOptions(pages().getByRole('combobox', {name: 'Rows per page'}), '50');
+    expect(push).toHaveBeenCalledWith('/dashboard/audit?from=2026-12-01&per=50', {scroll: false});
   });
 
   it('shows the last page when asked for one past the end', async () => {

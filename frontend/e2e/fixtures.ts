@@ -39,8 +39,11 @@ export async function submitSignIn(page: Page, url: string, email: string, {pass
   await page.goto(url);
   await hydrated(page);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  if (otp !== undefined) await page.getByLabel('Authenticator code').fill(otp);
+  await page.locator('input[name="password"]').fill(password);
+  if (otp !== undefined) {
+    await page.getByRole('button', {name: 'Continue to security code'}).click();
+    await page.getByLabel('Authenticator code').fill(otp);
+  }
   await page.getByRole('button', {name: 'Sign in'}).click();
 }
 

@@ -398,3 +398,116 @@ authenticator code, is limited to 5 tries in 15 minutes, and ends every other se
 | `PATCH /api/v1/admin/account` | SUPER_ADMIN | `{name, phone}` | 204 |
 | `PUT /api/v1/admin/account/picture` | SUPER_ADMIN | `{upload_id}` or `{upload_id: null}` | 204; 422 `invalid_picture` |
 | `POST /api/v1/admin/account/password` | SUPER_ADMIN | `{current_password, new_password, otp}` | 204; 422 `wrong_credentials`, `same_password` |
+
+## Super Admin: Platform fees
+
+Permissions `super_admin.fees.read` and `super_admin.fees.write`. Configuration only: nothing is charged. A slab applies from its `from_amount` up to the next slab's, so only the lower bound is stored. Amounts are decimal text with up to 2 places, 0 or more. Every change is written to the audit log.
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/fees` | SUPER_ADMIN | none | `ModuleData` rows `{from_amount, fee}`, lowest first, plus `launch_waiver` (boolean) |
+| `POST /api/v1/admin/fees` | SUPER_ADMIN | `{values: {from_amount, fee}}` | 201 `{id}`; 409 when a slab already starts there |
+| `PATCH /api/v1/admin/fees` | SUPER_ADMIN | `{id, values: {from_amount?, fee?}}` | `ModuleData`; 404; 409 when the amount is taken or the 0 slab would move |
+| `DELETE /api/v1/admin/fees/{id}` | SUPER_ADMIN | none | 204; 404; 409 for the 0 slab |
+| `PATCH /api/v1/admin/fees/waiver` | SUPER_ADMIN | `{values: {launch_waiver}}` | 204 |
+
+## Super Admin: Reward policy
+
+Permissions `super_admin.rewards.read` and `super_admin.rewards.write`. Variable `SUPER_ADMIN_REWARDS_PATH`. Configuration only: no points are granted or redeemed. A version is saved as a `draft`, at most one is `active`, and activating another makes the previous one `retired`. Only drafts can be edited, activated or deleted. Every change is audited. Each answer row is `{"id", "values": {"joining_points", "max_redemption", "point_value" (decimal string), "validity_days", "status"}}`.
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/rewards` | SUPER_ADMIN | none | `200` `ModuleData`: the active version first, then drafts, then retired ones |
+| `POST /api/v1/admin/rewards` | SUPER_ADMIN | `{"values": {"joining_points", "max_redemption", "point_value", "validity_days"}}`, all required. Points are whole numbers from 0; `max_redemption` is points per booking; `point_value` is rupees per point, above 0; `validity_days` at least 1 | `201` with the new draft; `422` for a bad value |
+| `PATCH /api/v1/admin/rewards` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `joining_points`, `max_redemption`, `point_value`, `validity_days` | `200` with the row; `404` unknown id; `409` not a draft |
+| `POST /api/v1/admin/rewards/{id}/activate` | SUPER_ADMIN | none | `200` with the row; `404` unknown id; `409` not a draft |
+| `DELETE /api/v1/admin/rewards/{id}` | SUPER_ADMIN | none | `204`; `404` unknown id; `409` not a draft |
+
+## Super Admin: Customer memberships
+
+Permissions `super_admin.memberships.read` and `super_admin.memberships.write`. Variable `SUPER_ADMIN_MEMBERSHIPS_PATH`. Configuration only: nothing is sold and no credit is issued. A version is saved as a `draft`, at most one is `active`, and activating another makes the previous one `retired`. Only drafts can be edited, activated or deleted. Every change is audited. Each answer row is `{"id", "values": {"price" (decimal string), "credit_value" (decimal string), "duration_months", "status"}}`.
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/memberships` | SUPER_ADMIN | none | `200` `ModuleData`: the active version first, then drafts, then retired ones |
+| `POST /api/v1/admin/memberships` | SUPER_ADMIN | `{"values": {"price", "credit_value", "duration_months"}}`, all required. Amounts are rupees, 0 or more, at most two decimals; `duration_months` is 1 to 120 | `201` with the new draft; `422` for a bad value |
+| `PATCH /api/v1/admin/memberships` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `price`, `credit_value`, `duration_months` | `200` with the row; `404` unknown id; `409` not a draft |
+| `POST /api/v1/admin/memberships/{id}/activate` | SUPER_ADMIN | none | `200` with the row; `404` unknown id; `409` not a draft |
+| `DELETE /api/v1/admin/memberships/{id}` | SUPER_ADMIN | none | `204`; `404` unknown id; `409` not a draft |
+
+## Super Admin: Offers and promotions
+
+Permissions `super_admin.offers.read` and `super_admin.offers.write`. Platform-funded campaigns only (`marketing.offers` rows with no tenant). Nothing is applied to a booking. Every change is audited (`offer.created`, `offer.updated`, `offer.deleted`).
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/offers` | SUPER_ADMIN | none; query `limit`, `cursor`, `search` (name or eligibility), `status` (`draft`, `active`, `paused`), `sort` (`recent`, `name`, `eligibility`, `benefit`, `status`), `desc` | rows with `total`, `all_total`, `options.status` |
+| `POST /api/v1/admin/offers` | SUPER_ADMIN | `{values: {name, eligibility, discount_type, value, starts_on, ends_on, status}}`; `status` is `draft` or `active` | 201, the new row |
+| `PATCH /api/v1/admin/offers` | SUPER_ADMIN | `{id, values}`, only the fields to change; `status` also takes `paused` | the row; 404 for an unknown id or a salon's offer; 422 for a move back to `draft` or from `draft` to `paused` |
+| `DELETE /api/v1/admin/offers/{offer_id}` | SUPER_ADMIN | none | 204; 404 unknown id; 409 unless the offer is a draft |
+
+Row `values`: `name`, `eligibility`, `discount_type` (`amount`, `percent`, `fixed_price`), `value` (decimal string), `starts_on`, `ends_on` (dates), `status`. `value` is more than 0 (a `fixed_price` may be 0) and a percentage is at most 100.
+
+## Super Admin: Salon service offers
+
+Permissions `super_admin.salon_offers.read` and `super_admin.salon_offers.write`. Salons' own offers: listed, blocked and unblocked, never created, edited or deleted here. Salons have no screen to create one yet. Every change is audited (`salon_offer.blocked`, `salon_offer.unblocked`).
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/salon-offers` | SUPER_ADMIN | none; query `limit`, `cursor`, `search` (offer or salon name), `status` (`draft`, `active`, `paused`, `blocked`), `salon` (a salon's name), `validity` (`running`, `upcoming`, `expired`, by India date), `sort` (`recent`, `name`, `salon`, `price`, `validity`, `status`), `desc` | rows with `total`, `all_total`, `options` for `status`, `salon` and `validity` |
+| `PATCH /api/v1/admin/salon-offers` | SUPER_ADMIN | `{id, values: {moderation}}`, `blocked` or `approved` | the row; 404 for an unknown id or a platform campaign |
+
+Row `values`: `name`, `salon_name`, `services` (names, comma separated), `discount_type`, `value` (decimal string), `starts_on`, `ends_on`, `status` (the salon's own), `moderation`. A blocked offer counts as `blocked` in the `status` filter whatever its own status.
+
+## Super Admin: Growth and campaigns
+
+Permissions `super_admin.campaigns.read` and `super_admin.campaigns.write`. Drafts only: nothing is
+sent, granted, placed or sold. Every write is audited (`campaign.created`, `campaign.updated`,
+`campaign.deleted`).
+
+| Method and path | Role | Body or query | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/campaigns` | SUPER_ADMIN | `limit`, `cursor`, `search` (name), `kind`, `sort` (`recent`, `name`, `kind`), `desc` | `FilteredList`; `options.kind` |
+| `POST /api/v1/admin/campaigns` | SUPER_ADMIN | `{values: {kind, name, config}}` | 201 `ModuleData`; 409 for a second referral draft |
+| `PATCH /api/v1/admin/campaigns` | SUPER_ADMIN | `{id, values: {kind, name, config}}`, the whole draft | `ModuleData`; 404; 422 if `kind` differs |
+| `DELETE /api/v1/admin/campaigns/{id}` | SUPER_ADMIN | none | 204; 404 |
+
+A row's values are `kind`, `name`, `updated_at` and the keys of its `config`:
+
+| `kind` | `config` |
+|---|---|
+| `referral` (`name` optional, "Referral policy") | `referrer_points`, `friend_points` (0 to 1000000), `invite_limit` (1 to 10000) |
+| `sponsored` | `placement_note` (1 to 500 characters), `starts_on`, `ends_on` (dates, end not before start) |
+| `package` | `services` (1 to 500 characters), `visits` (2 to 1000), `price` (decimal string above 0) |
+
+## Super Admin: Review moderation
+
+Permissions `super_admin.reviews.read` and `super_admin.reviews.write`. Super Admin changes a
+review's status only. Nothing writes reviews yet. A change is audited against the salon
+(`review.hidden`, `review.restored`).
+
+| Method and path | Role | Body or query | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/reviews` | SUPER_ADMIN | `limit`, `cursor`, `search` (text, customer or salon), `status` (`visible`, `hidden`), `rating` (1 to 5), `salon` (name), `sort` (`recent`, `rating`, `salon`, `customer`, `status`), `desc` | `FilteredList`; rows carry `body`, `customer_name`, `salon_name`, `rating`, `status`, `created_at` |
+| `PATCH /api/v1/admin/reviews` | SUPER_ADMIN | `{id, values: {status}}` | `ModuleData`; 404 |
+
+## Super Admin: Notifications
+
+Nothing is sent. The list is worked out from salons and reviews (newest 200); only the read mark is stored, per admin. Permissions `super_admin.notifications.read` and `.write`.
+
+| Endpoint | Role | Parameters or body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/notifications` | SUPER_ADMIN | `limit`, `cursor`, `state` (`unread`, `read`), `category` (`salons`, `reviews`) | `FilteredList` with `unread`; rows carry `category`, `title`, `body`, `href`, `at`, `read` |
+| `POST /api/v1/admin/notifications/read` | SUPER_ADMIN | `{values: {key}}` or `{values: {all: true}}` | 204; 404 for an unknown key |
+
+## Super Admin: Dynamic menus
+
+A record of each portal's menu. **No portal reads it yet.** Permissions `super_admin.menus.read` and `.write`. Every change is audited.
+
+| Endpoint | Role | Parameters or body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/menus` | SUPER_ADMIN | `limit`, `cursor`, `search` (label or route), `portal` (`customer`, `salon`, `stylist`, `admin`), `status` (`active`, `hidden`), `sort` (`order`, `label`, `portal`, `route`), `desc` | `FilteredList`; rows carry `portal`, `label`, `route`, `position`, `active` |
+| `POST /api/v1/admin/menus` | SUPER_ADMIN | `{values: {portal, label, route, position?, active?}}` | 201 `ModuleData`; 409 when the portal already has that route |
+| `PATCH /api/v1/admin/menus` | SUPER_ADMIN | `{id, values}`, any of the fields above | `ModuleData`; 404, 409 |
+| `DELETE /api/v1/admin/menus/{id}` | SUPER_ADMIN | | 204; 404 |
+

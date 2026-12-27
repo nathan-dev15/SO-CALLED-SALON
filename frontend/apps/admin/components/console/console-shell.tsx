@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link, {useLinkStatus} from 'next/link';
 import {usePathname} from 'next/navigation';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import styles from './console.module.css';
@@ -16,7 +16,16 @@ const ICONS: Record<string, string> = {
   users: 'M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7M3 20v-1.5a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5V20M16 4.3a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 3 4.5V20',
   stylists: 'M6 9a3 3 0 1 0 0-6a3 3 0 0 0 0 6M6 21a3 3 0 1 0 0-6a3 3 0 0 0 0 6M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12',
   plans: 'M3 6h18v12H3zM3 10.5h18M6.5 15h4',
+  fees: 'M7 5h10M7 9h10M7 5c7 0 7 9 0 9l7 6',
+  rewards: 'M4 9h16v4H4zM5 13v8h14v-8M12 9v12M12 9C7 9 6 3 9 3s3 6 3 6s0-6 3-6s2 6-3 6',
+  memberships: 'M3 5h18v14H3zM8.5 11a2 2 0 1 0 0-4a2 2 0 0 0 0 4M5.5 16a3 3 0 0 1 6 0M14 10h4M14 14h4',
+  offers: 'M19 5L5 19M7.5 9.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4M16.5 18.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4',
+  'salon-offers': 'M5 3h14v18l-2.3-1.5L14.3 21L12 19.5L9.7 21l-2.4-1.5L5 21zM8.5 8h7M8.5 12h7',
+  campaigns: 'M3 10v4h4l9 5V5L7 10zM19.5 9a4 4 0 0 1 0 6M7 14l1.5 6H11',
+  reviews: 'M12 3l2.7 5.6l6.1.9l-4.4 4.3l1 6.1L12 17l-5.4 2.9l1-6.1L3.2 9.5l6.1-.9z',
   reports: 'M5 20v-8M12 20V5M19 20v-5M3 20h18',
+  notifications: 'M18 9a6 6 0 0 0-12 0c0 6-3 7-3 7h18s-3-1-3-7M10 20h4',
+  menus: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   audit: 'M12 3L5 5.6v5.8c0 4.2 2.9 7.9 7 9.1c4.1-1.2 7-4.9 7-9.1V5.6zM9 12l2.2 2.3L15.3 10',
   settings: 'M12 15.2a3.2 3.2 0 1 0 0-6.4a3.2 3.2 0 0 0 0 6.4M12 2.5v2.8M12 18.7v2.8M21.5 12h-2.8M5.3 12H2.5M18.7 5.3l-2 2M7.3 16.7l-2 2M18.7 18.7l-2-2M7.3 7.3l-2-2',
 };
@@ -30,6 +39,12 @@ type Props = {
 };
 
 /** The Super Admin frame: side menu, header and the open screen. No inline `style` anywhere: the CSP forbids it. */
+/** A small spinner on the menu entry that was clicked, until its screen arrives. */
+function Opening() {
+  const {pending} = useLinkStatus();
+  return pending ? <span className={styles.opening} role="status" aria-label="Opening" /> : null;
+}
+
 export function ConsoleShell({defaultCollapsed, groups, user, signOut, children}: Props) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
@@ -99,6 +114,7 @@ export function ConsoleShell({defaultCollapsed, groups, user, signOut, children}
                     <path d={ICONS[slug] ?? ICONS.tenants} />
                   </svg>
                   <span className={styles.fade}>{label}</span>
+                  <Opening />
                 </Link>
               ))}
             </div>

@@ -1,0 +1,34 @@
+/* The Super Admin sign-in: a console bar, a gridded ground and one squared card with two steps. */
+.page{min-height:100vh;display:flex;flex-direction:column;background-color:#e9ebe5;background-image:linear-gradient(#d9ddd3 1px,transparent 1px),linear-gradient(90deg,#d9ddd3 1px,transparent 1px);background-size:32px 32px}
+.bar{background:var(--ink,#171c19);color:#fff;display:flex;align-items:center;gap:10px;padding:14px 20px;font-size:13px;font-weight:650}
+.restricted{margin-left:auto;border:1px solid #6d7a70;border-radius:4px;padding:3px 8px;font-size:11px}
+.main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px 16px}
+.foot{font-size:13px;color:#4b4e46;text-align:center;margin:0}
+.icon{width:16px;height:16px;flex:none}
+
+.card{background:#fff;border:1px solid #c3c9bd;border-top:5px solid var(--ink,#171c19);border-radius:6px;width:min(100%,460px)}
+.steps{display:grid;grid-template-columns:1fr 1fr;list-style:none;margin:0;padding:0;border-bottom:1px solid #dfe2d9;font-size:12px;font-weight:700;color:#58665b}
+.steps li{padding:13px 16px}
+.steps li[aria-current]{color:var(--ink,#171c19);box-shadow:inset 0 -3px var(--ink,#171c19)}
+.steps li[data-done]{color:#18754d}
+.body{padding:28px clamp(18px,5vw,34px) 32px}
+.badge{display:inline-flex;align-items:center;gap:7px;margin:0;border-radius:4px;padding:7px 13px;font-size:12px;font-weight:750;background:var(--ink,#171c19);color:#fff}
+.title{font-size:30px;line-height:1.1;font-weight:800;margin:14px 0 10px}
+.lead{margin:0 0 24px;color:#58665b}
+
+.form{display:grid;gap:16px}
+.fields{display:grid;gap:16px}
+.fields[hidden]{display:none}
+.field{display:grid;gap:6px;min-width:0}
+.field label{font-weight:650}
+.input{width:100%;min-width:0;min-height:48px;border:1px solid #dfe2d9;border-radius:4px;padding:12px 14px;background:#fff}
+.password{display:flex;gap:8px;min-width:0}
+.show{border:1px solid #dfe2d9;border-radius:4px;background:#f4f3ed;padding:0 14px;min-width:68px;flex:none;white-space:nowrap}
+.code{letter-spacing:.35em;font-size:22px;font-weight:650;text-align:center}
+.help{font-size:13px;color:#4b4e46}
+.alert{border:1px solid #a3261b;border-radius:4px;background:#fdecea;padding:12px;font-size:15px;color:#8a1f16}
+.alert p{margin:0}
+.reference{margin-top:4px;font-size:13px}
+.submit{min-height:49px;border-radius:4px;background:var(--ink,#171c19);color:#fff;font-weight:700}
+.submit:disabled{opacity:.6;cursor:default}
+.back{justify-self:start;min-height:36px;font-weight:650;color:#365b32;text-decoration:underline;text-underline-offset:3px}

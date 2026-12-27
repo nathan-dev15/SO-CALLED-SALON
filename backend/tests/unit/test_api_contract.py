@@ -28,6 +28,13 @@ from fastapi.routing import iter_route_contexts
 
 from app.api.access import access_rules, public
 from app.core.permissions import Role
+from app.modules.campaigns import router as campaigns
+from app.modules.fees import router as fees
+from app.modules.memberships import router as memberships
+from app.modules.offers import router as offers
+from app.modules.reviews import router as reviews
+from app.modules.rewards import router as rewards
+from app.modules.salon_offers import router as salon_offers
 
 ROOT = Path(__file__).parents[3]
 CONTRACT = ROOT / "docs" / "API_CONTRACT.md"
@@ -71,6 +78,14 @@ FRONTEND_PREFIXES = {
     ("frontend/apps/admin/.env.example", "UPLOADS_PATH"): "/{id}/complete",
     ("frontend/apps/admin/.env.example", "PUBLIC_UPLOADS_PATH"): "/{id}",
 }
+
+# Screens whose API is not built yet. The exemption lapses by itself with the first route of the
+# module, so whoever builds it has nothing to remove here.
+_STUBS = {
+    "fees": fees, "rewards": rewards, "memberships": memberships, "offers": offers,
+    "salon-offers": salon_offers, "campaigns": campaigns, "reviews": reviews,
+}
+NOT_BUILT = {f"/api/v1/admin/{slug}" for slug, module in _STUBS.items() if not module.router.routes}
 
 # Sections whose role the contract states in prose and not in a heading or a Role column.
 SECTION_ROLES = {"Customer booking": Role.CUSTOMER.value}
@@ -351,7 +366,7 @@ def test_every_path_the_frontend_is_configured_with_exists(app):
         f"  {name}={path}    ({where})"
         for name, path, where in configured
         if shape(path + FRONTEND_PREFIXES.get((where.rsplit(":", 1)[0], name), ""))
-        not in served | gaps
+        not in served | gaps | NOT_BUILT
         and name not in UNUSED_FRONTEND_PATHS
     ]
     assert not absent, "The frontend is configured with paths the API does not serve:\n" + (
