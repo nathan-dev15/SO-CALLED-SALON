@@ -14,8 +14,10 @@ def invitation(
     return link_notice(
         to=to,
         subject=f"Your invitation to {salon}",
+        heading="You are invited",
+        why="You received this because this address was invited to join a salon.",
         name=name,
-        intro=f"You have been invited to join {salon} on SO-CALLED SALON.",
+        intro=f"You have been invited to join {salon} on SO-CALLED PRO.",
         action="Set your password and accept the invitation",
         url=url,
         closing=(

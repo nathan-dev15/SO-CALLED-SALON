@@ -1,5 +1,7 @@
 """The three booking mails read well for a customer: local time, no dead link, safe markup."""
 
+import re
+
 import pytest
 
 from app.integrations.mail import templates
@@ -79,15 +81,14 @@ def test_a_time_that_cannot_be_read_is_shown_as_it_is_not_dropped(stored):
     assert f"When: {stored}\n" in mail.text
 
 
-def test_the_html_keeps_each_detail_on_its_own_line():
+def test_the_html_keeps_each_detail_on_its_own_row():
     html = build("confirmed").html
-    details = (
-        "Service: Haircut, Beard trim<br>\n"
-        "When: Sun 20 Dec 2026, 10:00 AM IST<br>\n"
-        "Total: 500.00"
-    )
-    assert details in html
-    assert html.count("<p>") == 4  # greeting, intro, details, closing
+    for label, value in (
+        ("Service", "Haircut, Beard trim"),
+        ("When", "Sun 20 Dec 2026, 10:00 AM IST"),
+        ("Total", "500.00"),
+    ):
+        assert re.search(rf">{label}</td><td[^>]*>{value}</td>", html)
 
 
 @pytest.mark.parametrize("kind", BUILDERS)

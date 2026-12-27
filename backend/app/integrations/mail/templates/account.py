@@ -11,8 +11,10 @@ def password_reset(*, to: str, name: str, url: str, valid_for: timedelta) -> Out
     return link_notice(
         to=to,
         subject="Reset your password",
+        heading="Reset your password",
+        why="You received this because someone asked to reset the password for this address.",
         name=name,
-        intro="We received a request to reset your SO-CALLED SALON password.",
+        intro="We received a request to reset your SO-CALLED PRO password.",
         action="Choose a new password",
         url=url,
         closing=(

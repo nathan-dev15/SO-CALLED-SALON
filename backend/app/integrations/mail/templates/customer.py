@@ -17,8 +17,10 @@ def email_verification(*, to: str, name: str, url: str, valid_for: timedelta) ->
     return link_notice(
         to=to,
         subject="Verify your email",
+        heading="Verify your email",
+        why="You received this because this address was used to register.",
         name=name,
-        intro="Welcome to SO-CALLED SALON. Please verify your email to activate your account.",
+        intro="Welcome to SO-CALLED PRO. Please verify your email to activate your account.",
         action="Verify your email",
         url=url,
         closing=(
@@ -32,9 +34,11 @@ def account_exists(*, to: str, name: str) -> OutgoingEmail:
     return notice(
         to=to,
         subject="Someone tried to register with your email",
+        heading="You already have an account",
+        why="You received this because this address was used to register.",
         name=name,
         body=(
-            "Someone just tried to create a SO-CALLED SALON account with this email "
+            "Someone just tried to create a SO-CALLED PRO account with this email "
             "address. You already have one, so nothing was changed."
         ),
         closing=(
@@ -55,13 +59,11 @@ def booking_confirmed(
     return notice(
         to=to,
         subject=f"Your booking at {salon} is confirmed",
+        heading="Booking confirmed",
+        why="You received this because you booked through SO-CALLED PRO.",
         name=name,
-        body=(
-            f"Your appointment at {salon} is confirmed.\n\n"
-            f"Service: {service_list}\n"
-            f"When: {starts_at}\n"
-            f"Total: {total}"
-        ),
+        body=f"Your appointment at {salon} is confirmed.",
+        details=[("Service", service_list), ("When", starts_at), ("Total", str(total))],
         closing="If you need to cancel or reschedule, please contact the salon.",
     )
 
@@ -75,17 +77,18 @@ def booking_rescheduled(
     services = snapshot.get("services", [])
     total = snapshot.get("total", "")
     service_list = ", ".join(services) if services else "your service"
-    previous_line = f"\nPrevious time: {previous}" if previous else ""
+    details = [("Service", service_list), ("New time", starts_at)]
+    if previous:
+        details.append(("Previous time", previous))
+    details.append(("Total", str(total)))
     return notice(
         to=to,
         subject=f"Your booking at {salon} has been rescheduled",
+        heading="Booking rescheduled",
+        why="You received this because you booked through SO-CALLED PRO.",
         name=name,
-        body=(
-            f"Your appointment at {salon} has been rescheduled.\n\n"
-            f"Service: {service_list}\n"
-            f"New time: {starts_at}{previous_line}\n"
-            f"Total: {total}"
-        ),
+        body=f"Your appointment at {salon} has been rescheduled.",
+        details=details,
         closing="If you need to cancel or reschedule again, please contact the salon.",
     )
 
@@ -100,12 +103,11 @@ def booking_cancelled(
     return notice(
         to=to,
         subject=f"Your booking at {salon} has been cancelled",
+        heading="Booking cancelled",
+        why="You received this because you booked through SO-CALLED PRO.",
         name=name,
-        body=(
-            f"Your appointment at {salon} has been cancelled.\n\n"
-            f"Service: {service_list}\n"
-            f"Was scheduled for: {starts_at}"
-        ),
+        body=f"Your appointment at {salon} has been cancelled.",
+        details=[("Service", service_list), ("Was scheduled for", starts_at)],
         closing="We hope to see you again soon.",
     )
 
