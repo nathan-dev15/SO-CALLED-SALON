@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
 
 const none: SalonResult = {ok: false, message: ''};
 const details = {name: ' Lime Studio ', owner_name: 'Test Owner', owner_email: 'owner@example.test', city: 'Chennai', area: 'Adyar'};
+const ids = {category_id: '11111111-1111-4111-8111-111111111111', email_code_id: '22222222-2222-4222-8222-222222222222'};
 const data = (values: Record<string, string> = details) => {
   const form = new FormData();
   for (const [name, value] of Object.entries(values)) form.set(name, value);
@@ -37,7 +38,7 @@ const writes = (fetchMock: ReturnType<typeof backendWith>) =>
     .map(([url, init]) => ({method: init.method, path: url.pathname, body: init.body ? JSON.parse(String(init.body)) : undefined}));
 
 const every = {
-  create: () => createSalon(none, data()),
+  create: () => createSalon(none, data({...details, ...ids})),
   update: () => updateSalon('tenant-1', none, data()),
   approve: () => setApproval('tenant-1', true, none),
   resend: () => resendInvitation('tenant-1', none),
@@ -90,7 +91,7 @@ describe('salon writes', () => {
   it('create sends the trimmed values', async () => {
     const fetchMock = backendWith(201);
     await expect(every.create()).resolves.toMatchObject({ok: true});
-    expect(writes(fetchMock)).toEqual([{method: 'POST', path: '/api/v1/admin/tenants', body: {values: {...details, name: 'Lime Studio'}}}]);
+    expect(writes(fetchMock)).toEqual([{method: 'POST', path: '/api/v1/admin/tenants', body: {values: {...details, ...ids, name: 'Lime Studio'}}}]);
     expect(revalidatePath).toHaveBeenCalledWith('/dashboard', 'layout');
   });
 
@@ -159,13 +160,13 @@ describe('salon writes', () => {
     ['an owner name over 120 characters', {...details, owner_name: 'n'.repeat(121)}, 'Check all fields.'],
   ])('refuses %s before the backend', async (_label, values, message) => {
     const fetchMock = backendWith();
-    await expect(createSalon(none, data(values))).resolves.toEqual({ok: false, message});
+    await expect(createSalon(none, data({...ids, ...values}))).resolves.toEqual({ok: false, message});
     expect(writes(fetchMock)).toEqual([]);
   });
 
   it('accepts salon and owner names of 120 characters', async () => {
     backendWith(201);
-    await expect(createSalon(none, data({...details, name: 'n'.repeat(120), owner_name: 'o'.repeat(120)}))).resolves.toMatchObject({ok: true});
+    await expect(createSalon(none, data({...details, ...ids, name: 'n'.repeat(120), owner_name: 'o'.repeat(120)}))).resolves.toMatchObject({ok: true});
   });
 
   it('refuses an edited name over 120 characters before the backend', async () => {

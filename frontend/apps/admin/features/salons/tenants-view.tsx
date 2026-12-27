@@ -7,7 +7,7 @@ import {Dots} from '../list/icons';
 import styles from '../list/list.module.css';
 import {ListView, type Column} from '../list/list-view';
 import type {Item, ListQuery, ListResult} from '../list/query';
-import {ManageDrawer, VerificationDrawer} from './drawers';
+import {ManageDrawer, VerificationDrawer, type CategoryOption} from './drawers';
 import {STATUS_LABELS, TENANTS} from './query';
 
 const COLUMNS: Column[] = [
@@ -19,15 +19,15 @@ const COLUMNS: Column[] = [
   {label: 'Actions'},
 ];
 
-export function TenantsView({query, result, canWrite}: {query: ListQuery; result: ListResult; canWrite: boolean}) {
+export function TenantsView({query, result, canWrite, categories = []}: {query: ListQuery; result: ListResult; canWrite: boolean; categories?: CategoryOption[]}) {
   return (
     <ListView config={TENANTS} query={query} result={result} columns={COLUMNS}
       empty={{title: 'No salons yet.', body: 'Create the first one to invite its owner.'}}
-      row={(tenant: Item) => <Row key={tenant.id} tenant={tenant} canWrite={canWrite} />} />
+      row={(tenant: Item) => <Row key={tenant.id} tenant={tenant} canWrite={canWrite} categories={categories} />} />
   );
 }
 
-function Row({ tenant, canWrite }: { tenant: Item; canWrite: boolean }) {
+function Row({ tenant, canWrite, categories }: { tenant: Item; canWrite: boolean; categories: CategoryOption[] }) {
   // Kept here, not in the menu: the menu's contents are removed when it closes.
   const [drawer, setDrawer] = useState<'manage' | 'verification' | null>(null);
   const value = (key: string) => String(tenant.values[key] ?? '');
@@ -45,6 +45,7 @@ function Row({ tenant, canWrite }: { tenant: Item; canWrite: boolean }) {
       <td>
         {value('owner_email') || '—'}
         {value('owner_status') === 'invited' && <small>Invited, not yet accepted</small>}
+        {value('owner_status') === 'temporary' && <small>Temporary password, not yet changed</small>}
       </td>
       <td>{value('plan') || 'No plan'}</td>
       <td><span className={styles.status} data-status={label}>{label}</span></td>
@@ -65,7 +66,7 @@ function Row({ tenant, canWrite }: { tenant: Item; canWrite: boolean }) {
         </div>
         {canWrite && (
           <>
-            <ManageDrawer row={tenant} open={drawer === 'manage'} onClose={() => setDrawer(null)} />
+            <ManageDrawer categories={categories} row={tenant} open={drawer === 'manage'} onClose={() => setDrawer(null)} />
             <VerificationDrawer row={tenant} open={drawer === 'verification'} onClose={() => setDrawer(null)} />
           </>
         )}
