@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The ui-* classes, fonts and tones the owner portal is drawn with. */
+@import "../../../packages/ui/tokens.css";
 @import "../../../packages/ui/responsive.css";
 @source "../../../packages/ui";
 :root{color-scheme:light;background:#faf9f2;color:#20231f}body{margin:0;font-family:Arial,sans-serif}button,a{cursor:pointer}a{text-decoration:none}input{color:#20231f}
@@ -20,3 +22,6 @@
 .home-faq>summary::-webkit-details-marker{display:none}
 .home-faq[open] .home-plus{transform:rotate(45deg)}
 @media (prefers-reduced-motion:reduce){.home-drift{animation:none}}
+/* The ground beside the owner's side menu, as in the admin app. */
+html:has([data-collapsed]){background:#f4f3ee}
+html:has([data-collapsed]) body{font-family:var(--font-body,Inter,system-ui,sans-serif)}

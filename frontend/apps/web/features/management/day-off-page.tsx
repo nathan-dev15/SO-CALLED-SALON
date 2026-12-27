@@ -55,12 +55,20 @@ export async function DayOffPage({role, query}: {role: 'STYLIST' | 'TENANT_ADMIN
     }
   }
 
-  return (
-    <DashboardShell title={shellTitle(role)} name={session.display_name} items={navItems(role, session.permissions)} signOut={signOut}>
+  const content = (
+    <>
       {suspended && <SuspendedBanner />}
       {stylistSalonSuspended(session) && <SuspendedBanner audience="stylist" />}
       <h1 className="mb-5 text-3xl font-bold">{mod.label}</h1>
       {body}
+    </>
+  );
+  // The owner's menu comes from app/partner/(console)/layout.tsx.
+  return owner ? (
+    <main className="p-5 md:p-8">{content}</main>
+  ) : (
+    <DashboardShell title={shellTitle(role)} name={session.display_name} items={navItems(role, session.permissions)} signOut={signOut}>
+      {content}
     </DashboardShell>
   );
 }
