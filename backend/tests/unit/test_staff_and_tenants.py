@@ -397,6 +397,7 @@ def salons(monkeypatch, accounts):
         deleted=[],
         accounts=accounts,
         locks=locks,
+        names={},
     )
     repository = tenants.repository
 
@@ -464,6 +465,7 @@ def salons(monkeypatch, accounts):
 
     identity = tenants.identity
     monkeypatch.setattr(identity, "set_temporary_password", lambda s, u, h, t: None)
+    monkeypatch.setattr(identity, "set_name", lambda s, u, name: state.names.update({u: name}))
     monkeypatch.setattr(identity, "revoke_all_sessions", lambda s, u: None)
     monkeypatch.setattr(identity, "mark_email_verified", lambda s, u: None)
     monkeypatch.setattr(identity, "activate_account", lambda s, u: None)
@@ -577,6 +579,7 @@ def test_creating_a_salon_hands_its_owner_a_temporary_password(salons, monkeypat
     assert not set("0O1lI") & set(access.temporary_password)
     assert salons.memberships[tenant_id].status == "active"
     assert tokens.issued == [] and salons.accounts.emails == []
+    assert salons.names == {user_id: NEW.owner_name}  # not proven before, so the form wins
     assert [(e[0], e[2]) for e in admin.events] == [("tenant.created", tenant_id)]
     assert access.temporary_password not in repr(admin.events)
     assert admin.db.committed == 1
@@ -589,6 +592,7 @@ def test_an_owner_with_a_proven_password_keeps_it(salons, monkeypatch):
     )
     access = _onboarding(salons).create_tenant(actor(Role.SUPER_ADMIN), NEW)
     assert access.temporary_password is None
+    assert salons.names == {}  # an account already in use keeps its name
 
 
 def test_a_password_set_before_the_address_was_proven_is_replaced(salons, monkeypatch):

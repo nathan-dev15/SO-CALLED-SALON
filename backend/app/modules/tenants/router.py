@@ -59,7 +59,7 @@ def send_email_code(
 ) -> Created:
     """Emails a code to a business owner. 409 when the address already works at a business."""
     code_id = codes.request(
-        actor.principal.user_id, email=body.values.owner_email, name=body.values.owner_name
+        actor, email=body.values.owner_email, name=body.values.owner_name
     )
     return Created(id=str(code_id))
 
@@ -75,7 +75,7 @@ def verify_email_code(
     actor: Actor = Depends(get_actor),
     codes: EmailCodes = Depends(get_email_codes),
 ) -> Response:
-    codes.verify(actor.principal.user_id, code_id, body.values.code)
+    codes.verify(actor, code_id, body.values.code)
     return Response(status_code=204)
 
 

@@ -1,16 +1,19 @@
 """Migration 0037: email codes, temporary passwords and the two functions around them."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from psycopg.errors import CheckViolation
 
 from app.core.errors import AppError
+from app.core.permissions import Role
 from app.db import tokens as token_storage
 from app.db.outbox import claim_due_email
 from app.db.roles import DbRole
 from app.modules.identity import repository
+from app.modules.identity.actor import Actor
 from app.modules.identity.email_codes import EmailCodes
 from app.modules.identity.invitations import Invitations
 from tests.unit.fakes import Limiter
@@ -139,8 +142,14 @@ class _Codes:
         )
         return user
 
+    def actor(self, admin_id=None):
+        principal = SimpleNamespace(
+            user_id=admin_id or self.admin_id, role=Role.SUPER_ADMIN, tenant_id=None
+        )
+        return Actor(None, principal, SimpleNamespace(request_id=None, source_ip=None))
+
     def ask(self, email):
-        return self.service.request(self.admin_id, email=email, name="Asha")
+        return self.service.request(self.actor(), email=email, name="Asha")
 
     def send(self, code="246810"):
         """What the worker does to the newest queued code."""
@@ -187,7 +196,7 @@ def test_the_emailed_code_verifies_the_address_once(codes, admin):
     assert (claimed.kind, claimed.token_used, claimed.recipient) == (
         "owner_email_code", False, email,
     )
-    codes.service.verify(codes.admin_id, code_id, "246810")
+    codes.service.verify(codes.actor(), code_id, "246810")
     assert codes.state(code_id) == (1, True, False)
     assert codes.use(admin, code_id, email) == claimed.user_id
     assert _refusal(lambda: codes.use(admin, code_id, email)) == 422
@@ -197,14 +206,14 @@ def test_wrong_tries_are_kept_and_the_sixth_is_refused(codes):
     code_id = codes.ask(_email())
     codes.send("246810")
     for _ in range(5):
-        assert _refusal(lambda: codes.service.verify(codes.admin_id, code_id, "000000")) == 422
+        assert _refusal(lambda: codes.service.verify(codes.actor(), code_id, "000000")) == 422
     assert codes.state(code_id) == (5, False, False)
-    assert _refusal(lambda: codes.service.verify(codes.admin_id, code_id, "246810")) == 429
+    assert _refusal(lambda: codes.service.verify(codes.actor(), code_id, "246810")) == 429
 
 
 def test_an_expired_or_unsent_code_is_refused(codes):
     code_id = codes.ask(_email())
-    verify = lambda: codes.service.verify(codes.admin_id, code_id, "246810")  # noqa: E731
+    verify = lambda: codes.service.verify(codes.actor(), code_id, "246810")  # noqa: E731
     assert _refusal(verify) == 422  # the worker has not sent it
     codes.send("246810")
     codes.su.execute(
@@ -220,8 +229,8 @@ def test_a_new_send_replaces_the_earlier_code(codes):
     codes.send("111111")
     second = codes.ask(email)
     codes.send("222222")
-    assert _refusal(lambda: codes.service.verify(codes.admin_id, first, "111111")) == 422
-    codes.service.verify(codes.admin_id, second, "222222")
+    assert _refusal(lambda: codes.service.verify(codes.actor(), first, "111111")) == 422
+    codes.service.verify(codes.actor(), second, "222222")
 
 
 def test_another_admin_and_another_address_are_refused(codes, admin):
@@ -229,8 +238,8 @@ def test_another_admin_and_another_address_are_refused(codes, admin):
     code_id = codes.ask(email)
     codes.send("246810")
     other = codes._admin()
-    assert _refusal(lambda: codes.service.verify(other, code_id, "246810")) == 404
-    codes.service.verify(codes.admin_id, code_id, "246810")
+    assert _refusal(lambda: codes.service.verify(codes.actor(other), code_id, "246810")) == 404
+    codes.service.verify(codes.actor(), code_id, "246810")
     assert _refusal(lambda: codes.use(admin, code_id, _email())) == 422
     assert _refusal(lambda: codes.use(admin, code_id, email, requested_by=other)) == 422
 
@@ -239,7 +248,7 @@ def test_a_verification_lasts_thirty_minutes(codes, admin):
     email = _email()
     code_id = codes.ask(email)
     codes.send("246810")
-    codes.service.verify(codes.admin_id, code_id, "246810")
+    codes.service.verify(codes.actor(), code_id, "246810")
     codes.su.execute(
         "UPDATE identity.email_codes SET verified_at = now() - interval '31 minutes'"
         " WHERE id = %s",

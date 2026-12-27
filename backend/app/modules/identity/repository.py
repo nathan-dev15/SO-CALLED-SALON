@@ -182,6 +182,10 @@ def revoke_session(session: Session, token_hash: bytes) -> tuple[UUID, str] | No
 # Invitations and password reset, as `salon_auth`.
 
 
+def set_name(session: Session, user_id: UUID, name: str) -> None:
+    session.execute(update(User).where(User.id == user_id).values(name=name))
+
+
 def add_invited_account(session: Session, *, email: str, name: str) -> UUID:
     """No password and not verified, so it cannot sign in before a link is used."""
     user_id = uuid4()

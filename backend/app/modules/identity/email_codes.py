@@ -18,6 +18,7 @@ from app.db.models.messaging import EmailKind
 from app.db.outbox import enqueue_email
 from app.db.roles import DbRole
 from app.db.session import Database, switch_role
+from app.modules.identity.actor import Actor
 from app.modules.identity.invitations import Invitations
 from app.modules.tenants import repository as tenants
 
@@ -36,8 +37,9 @@ class EmailCodes:
         self._invitations = invitations
         self._limiter = limiter
 
-    def request(self, admin_id: UUID, *, email: str, name: str) -> UUID:
+    def request(self, actor: Actor, *, email: str, name: str) -> UUID:
         """Queue a new code; earlier unused ones of this admin and address stop working."""
+        admin_id = actor.principal.user_id
         self._limiter.count([(EMAIL_CODE_SEND, email)])
         code_id = uuid4()
         with self._database.transaction(DbRole.PLATFORM) as session:
@@ -63,13 +65,15 @@ class EmailCodes:
             enqueue_email(
                 session, kind=EmailKind.OWNER_EMAIL_CODE, event_id=code_id, user_id=user_id
             )
+            switch_role(session, DbRole.PLATFORM)
+            actor.audit(session, "tenant.email_code_requested", "email_code", code_id)
         return code_id
 
-    def verify(self, admin_id: UUID, code_id: UUID, code: str) -> None:
+    def verify(self, actor: Actor, code_id: UUID, code: str) -> None:
         """Every try is counted and kept, also when it is refused: the refusal is raised
         after the transaction has committed.
         """
-        mine = (EmailCode.id == code_id) & (EmailCode.requested_by == admin_id)
+        mine = (EmailCode.id == code_id) & (EmailCode.requested_by == actor.principal.user_id)
         with self._database.transaction(DbRole.AUTH) as session:
             found = session.execute(
                 update(EmailCode)
@@ -92,6 +96,11 @@ class EmailCodes:
                         .where(mine)
                         .values(verified_at=func.clock_timestamp())
                     )
+            # Someone else's id, or one that does not exist, is not this administrator's step.
+            if found is not None or tries is not None:
+                switch_role(session, DbRole.PLATFORM)
+                outcome = "verified" if found is not None and right else "refused"
+                actor.audit(session, f"tenant.email_code_{outcome}", "email_code", code_id)
         if found is None:
             if tries is None:
                 raise AppError(404)

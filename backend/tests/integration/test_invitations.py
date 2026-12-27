@@ -665,3 +665,71 @@ def test_a_new_owner_signs_in_with_the_temporary_password_and_replaces_it(
     assert _row(client, admin, access["id"])["owner_status"] == "active"
     late = client.post(f"{TENANTS}/{access['id']}/temporary-password", headers=admin)
     assert late.status_code == 409
+
+
+def _audited(su, *actions: str) -> list[str]:
+    rows = su.execute(
+        "SELECT action FROM audit.events WHERE action = ANY(%s) ORDER BY action", (list(actions),)
+    ).fetchall()
+    return [action for (action,) in rows]
+
+
+def test_the_owner_name_corrected_after_the_code_was_sent_is_the_one_stored(client, su, admin):
+    email = _email()
+    code_id = _verified_code(client, su, admin, email)  # asked for as "Priya"
+    values = {
+        "name": "Studio", "owner_name": "Priya Raman", "owner_email": email, "city": "Chennai",
+        "category_id": _category(su), "email_code_id": code_id,
+    }
+    assert client.post(TENANTS, json={"values": values}, headers=admin).status_code == 201
+    stored = su.execute("SELECT name FROM identity.users WHERE email = %s", (email,)).fetchone()
+    assert stored == ("Priya Raman",)
+    again = client.post(TENANTS, json={"values": values}, headers=admin)
+    assert again.status_code == 422 and "temporary_password" not in again.text
+
+
+def test_asking_for_and_checking_a_code_is_audited_without_the_code(client, su, admin):
+    email = _email()
+    sent = client.post(
+        f"{TENANTS}/email-code",
+        json={"values": {"owner_email": email, "owner_name": "Priya"}},
+        headers=admin,
+    )
+    code_id = sent.json()["id"]
+    su.execute(
+        "UPDATE identity.email_codes SET code_hash = %s,"
+        " expires_at = clock_timestamp() + interval '10 minutes' WHERE id = %s",
+        (hash_email_code(code_id, "246810"), code_id),
+    )
+    verify = f"{TENANTS}/email-code/{code_id}/verify"
+    for code, status in (("000000", 422), ("246810", 204)):
+        reply = client.post(verify, json={"values": {"code": code}}, headers=admin)
+        assert reply.status_code == status
+    rows = su.execute(
+        "SELECT action, coalesce(changes::text, '') FROM audit.events"
+        " WHERE entity_id = %s ORDER BY action",
+        (code_id,),
+    ).fetchall()
+    assert [action for action, _ in rows] == [
+        "tenant.email_code_refused",
+        "tenant.email_code_requested",
+        "tenant.email_code_verified",
+    ]
+    assert not any("246810" in changes or email in changes for _, changes in rows)
+
+
+def test_who_may_ask_for_a_temporary_password_and_change_one(client, su, admin):
+    email = _email()
+    access = _create(client, su, admin, email).json()
+    path = f"{TENANTS}/{access['id']}/temporary-password"
+    temporary = access["temporary_password"]
+    owner = bearer(token_for(client, email, Role.TENANT_ADMIN, password=temporary))
+    body = {"current_password": ADMIN_PASSWORD, "new_password": CHOSEN}
+    assert client.post(path).status_code == 401
+    assert client.post(path, headers={**admin, **owner}).status_code == 403
+    missing = f"{TENANTS}/{uuid.uuid4()}/temporary-password"
+    assert client.post(missing, headers=admin).status_code == 404
+    assert client.post("/api/v1/auth/password/change", json=body).status_code == 401
+    refused = client.post("/api/v1/auth/password/change", json=body, headers=admin)
+    assert refused.status_code == 403
+    assert client.post(path, headers=admin).status_code == 200

@@ -21,11 +21,11 @@ class Codes:
         self.calls = []
         self.id = uuid4()
 
-    def request(self, admin_id, *, email, name):
+    def request(self, actor, *, email, name):
         self.calls.append((email, name))
         return self.id
 
-    def verify(self, admin_id, code_id, code):
+    def verify(self, actor, code_id, code):
         self.calls.append((code_id, code))
 
 

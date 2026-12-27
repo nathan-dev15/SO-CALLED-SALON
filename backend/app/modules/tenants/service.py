@@ -159,6 +159,9 @@ class Onboarding:
                 session, email=new.owner_email, name=new.owner_name
             ) != user_id:
                 raise _owner_taken()
+            if not account.verified:
+                # The account was made when the code was asked for, with the name typed then.
+                identity.set_name(session, user_id, new.owner_name)
             switch_role(session, actor.db.role)
             # Two requests for one address must not both see it free.
             advisory_lock(session, "owner", user_id)
