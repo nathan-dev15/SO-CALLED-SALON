@@ -1,13 +1,23 @@
+import {getList} from '../list/get-list';
 import {ListPage} from '../list/page';
-import listStyles from '../list/list.module.css';
-import {authorize} from '../management/repository';
+import {parseList, type RawSearchParams} from '../list/query';
+import {CampaignsView} from './campaigns';
+import {CAMPAIGNS} from './query';
 
-/** Placeholder. `query` is the address's search parameters, for the list to read. */
-export async function CampaignsScreen(_props: {query: Record<string, string | string[] | undefined>}) {
-  await authorize('SUPER_ADMIN', 'campaigns');
+export const CAMPAIGNS_HEADING = {title: 'Growth & campaigns', lead: 'Approved commercial features. Draft configurations only during pilot.'};
+
+export async function CampaignsScreen({query: raw}: {query: RawSearchParams}) {
+  const query = parseList(CAMPAIGNS, raw);
+  // The referral settings are shown whatever the list is searched or filtered by.
+  const [list, referral] = await Promise.all([
+    getList('campaigns', CAMPAIGNS, query),
+    getList('campaigns', CAMPAIGNS, parseList(CAMPAIGNS, {kind: 'referral'})),
+  ]);
   return (
-    <ListPage title="Growth & campaigns" lead="Referral, sponsored and package drafts.">
-      <p className={listStyles.card}>This page is not built yet.</p>
+    <ListPage {...CAMPAIGNS_HEADING}>
+      {list.result && referral.result && (
+        <CampaignsView query={query} result={list.result} referral={referral.result.rows[0] ?? null} canWrite={list.canWrite} />
+      )}
     </ListPage>
   );
 }
