@@ -34,10 +34,10 @@ export const stylistsScreen: Descriptor = {
   editTitle: 'Edit stylist',
   empty: {title: 'No stylists yet', body: 'Invite a stylist so they can take appointments.'},
   // The redesigned actions column (Edit, resend, deactivate) only appears with write permission.
-  actions: (row) => (
-    <div className="grid justify-items-end gap-2">
+  actions: (row, canWrite) => (
+    canWrite ? <div className="grid justify-items-end gap-2">
       <EditDrawer buttonLabel="Edit" title="Edit stylist" fields={[...modules.TENANT_ADMIN.stylists.fields]} action={mutate.bind(null, 'TENANT_ADMIN', 'stylists', row.id)} row={row} />
       <StylistActions id={row.id} name={String(row.values.name)} status={row.values.status} />
-    </div>
+    </div> : null
   ),
 };
