@@ -11,6 +11,21 @@ from app.db.models.booking import (
     StylistClaim,
 )
 from app.db.models.catalogue import Category, Plan
+from app.db.models.commercial import (
+    CampaignDraft,
+    CampaignKind,
+    FeeSettings,
+    FeeSlab,
+    MembershipPlan,
+    PlatformOffer,
+    PlatformOfferStatus,
+    PolicyStatus,
+    Review,
+    ReviewStatus,
+    RewardPolicy,
+    ServiceOffer,
+    ServiceOfferStatus,
+)
 from app.db.models.identity import (
     Credential,
     MfaFactor,
@@ -48,6 +63,19 @@ from app.db.models.salon import (
 from app.db.models.uploads import Upload, UploadStatus
 
 __all__ = [
+    "CampaignDraft",
+    "CampaignKind",
+    "FeeSettings",
+    "FeeSlab",
+    "MembershipPlan",
+    "PlatformOffer",
+    "PlatformOfferStatus",
+    "PolicyStatus",
+    "Review",
+    "ReviewStatus",
+    "RewardPolicy",
+    "ServiceOffer",
+    "ServiceOfferStatus",
     "Appointment",
     "AppointmentItem",
     "AppointmentStatus",
