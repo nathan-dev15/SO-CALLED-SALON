@@ -1,13 +1,17 @@
+import {getList} from '../list/get-list';
 import {ListPage} from '../list/page';
-import listStyles from '../list/list.module.css';
-import {authorize} from '../management/repository';
+import {parseList, type RawSearchParams} from '../list/query';
+import {REVIEWS} from './query';
+import {ReviewsView} from './reviews';
 
-/** Placeholder. `query` is the address's search parameters, for the list to read. */
-export async function ReviewsScreen(_props: {query: Record<string, string | string[] | undefined>}) {
-  await authorize('SUPER_ADMIN', 'reviews');
+export const REVIEWS_HEADING = {title: 'Review moderation', lead: 'Hide or restore customer reviews.'};
+
+export async function ReviewsScreen({query: raw}: {query: RawSearchParams}) {
+  const query = parseList(REVIEWS, raw);
+  const {result, canWrite} = await getList('reviews', REVIEWS, query);
   return (
-    <ListPage title="Review moderation" lead="Hide or restore published reviews.">
-      <p className={listStyles.card}>This page is not built yet.</p>
+    <ListPage {...REVIEWS_HEADING}>
+      {result && <ReviewsView query={query} result={result} canWrite={canWrite} />}
     </ListPage>
   );
 }
