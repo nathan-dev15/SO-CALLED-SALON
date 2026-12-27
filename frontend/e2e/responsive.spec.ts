@@ -103,7 +103,7 @@ const framed = (name: string, path: string, items: string[], primary: ((page: Pa
 const customerMenu = ['Dashboard', 'My appointments', 'Profile', 'Discover salons'];
 const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays', 'Stylist day off'];
 const stylistMenu = ['Availability', 'Day off', 'My profile'];
-const adminMenu = ['Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Reports', 'Platform settings'];
+const adminMenu = ['Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Notifications', 'Dynamic menus', 'System configuration', 'Reports & insights'];
 const save = [button('Save')];
 const addDayOff = [button('Add day off'), button(/^Remove day off on/)];
 

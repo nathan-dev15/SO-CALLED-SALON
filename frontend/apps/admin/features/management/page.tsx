@@ -18,17 +18,20 @@ import {OffersScreen} from '../offers/screen';
 import {SalonOffersScreen} from '../salon-offers/screen';
 import {CampaignsScreen} from '../campaigns/screen';
 import {ReviewsScreen} from '../reviews/screen';
+import {NotificationsScreen} from '../notifications/screen';
+import {MenusScreen} from '../menus/screen';
+import {ReportsScreen} from '../reports/screen';
 import {SettingsScreen} from '../settings/screen';
 import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 
 /** The screens that draw their own page, header included, and check the session themselves. */
 const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen, settings: SettingsScreen,
-  fees: FeesScreen, rewards: RewardsScreen, memberships: MembershipsScreen, offers: OffersScreen, 'salon-offers': SalonOffersScreen, campaigns: CampaignsScreen, reviews: ReviewsScreen};
+  fees: FeesScreen, rewards: RewardsScreen, memberships: MembershipsScreen, offers: OffersScreen, 'salon-offers': SalonOffersScreen, campaigns: CampaignsScreen, reviews: ReviewsScreen,
+  notifications: NotificationsScreen, menus: MenusScreen, reports: ReportsScreen};
 
 const LEADS: Record<string, string> = {
   dashboard: 'What needs your attention today.',
   appointments: 'Every booking across your salons.',
-  reports: 'Revenue, bookings and new salons by day.',
   audit: 'Who changed what, and when.',
   subscriptions: 'The plan each salon is on.',
 };
@@ -124,22 +127,17 @@ async function renderSlug({role, slug, query, canWrite, basePath}: {
 
   if (slug === 'audit') return AuditLogView({role, query, basePath});
 
-  // Generic DataTable screens: reports, appointments.
+  // The generic DataTable screen: appointments.
   const status = slug === 'appointments' && typeof query.status === 'string' && APPOINTMENT_STATUS.has(query.status) ? query.status : '';
   // One salon's rows, as the Manage tenants row links ask for.
   const salon = slug === 'appointments' ? salonOf(query) : '';
   const oneSalon: Record<string, string> = salon ? {salon} : {};
-  const filters =
-    slug === 'reports' ? dateFilters()
-    : slug === 'appointments' ? page({...dateFilters(), ...oneSalon, ...(status ? {status} : {})})
-    : page();
+  const filters = slug === 'appointments' ? page({...dateFilters(), ...oneSalon, ...(status ? {status} : {})}) : page();
   const data = await readModule(role, slug, filters);
   if (!data) return unavailable;
-  const exportParams = new URLSearchParams(dateFilters());
-  const exportHref = `${PREFIX}/reports/export${exportParams.toString() ? `?${exportParams.toString()}` : ''}`;
   const pagingQuery: Record<string, string> = {...dateFilters(), ...oneSalon};
   if (status) pagingQuery.status = status;
   return (
-    <Screen slug={slug} data={data} basePath={basePath} query={pagingQuery} exportHref={exportHref} />
+    <Screen slug={slug} data={data} basePath={basePath} query={pagingQuery} />
   );
 }

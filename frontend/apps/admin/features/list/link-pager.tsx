@@ -1,4 +1,6 @@
+'use client';
 import Link from 'next/link';
+import {useRouter} from 'next/navigation';
 import styles from './list.module.css';
 import {PAGE_SIZES, pageList} from './query';
 
@@ -6,6 +8,7 @@ type Props = {basePath: string; query: Record<string, string>; page: number; per
 
 /** Numbered pages as plain links, for a list the server draws. */
 export function LinkPager({basePath, query, page, per, total, count}: Props) {
+  const router = useRouter();
   const pages = Math.max(1, Math.ceil(total / per));
   const first = (page - 1) * per;
   const href = (nextPage: number, nextPer = per) => {
@@ -23,12 +26,12 @@ export function LinkPager({basePath, query, page, per, total, count}: Props) {
   return (
     <nav className={styles.pager} aria-label="Pages">
       <p>Showing {first + 1}–{first + count} of {total}</p>
-      <div className={styles.perPage}>
+      <label className={styles.perPage}>
         Rows per page
-        {PAGE_SIZES.map((size) => (
-          <Link key={size} href={href(1, size)} className={styles.pageNumber} aria-label={`${size} rows per page`} aria-current={size === per ? 'true' : undefined}>{size}</Link>
-        ))}
-      </div>
+        <select value={per} onChange={(event) => router.push(href(1, Number(event.target.value)), {scroll: false})}>
+          {PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}
+        </select>
+      </label>
       <div className={styles.pages}>
         {step('Previous', page - 1)}
         {pageList(page, pages).map((item, i) =>

@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import {BarChart, StatusBadge, istDate, istDateTime, money, type Column, type RecordRow, type Tone} from '@salon/ui';
+import {StatusBadge, istDate, istDateTime, money, type Column, type RecordRow, type Tone} from '@salon/ui';
 import styles from './screens.module.css';
 
-export type ScreenData = {rows: RecordRow[]; metrics?: {label: string; value: string | number}[]; next_cursor?: string | null};
+export type ScreenData = {rows: RecordRow[]; next_cursor?: string | null};
 
 const str = (row: RecordRow, key: string) => String(row.values[key] ?? '');
 const titleCase = (text: string) => text.replaceAll(/[._]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
@@ -126,24 +126,12 @@ function Pagination({basePath, query, nextCursor}: {basePath: string; query: Rec
   return <Link className={`${styles.outline} ${styles.next}`} href={`${basePath}?${params.toString()}`}>Next page</Link>;
 }
 
-/** Oldest first for the chart, with a short date under every few bars so they do not run together. */
-function chartDays(rows: RecordRow[]) {
-  const days = [...rows].sort((a, b) => str(a, 'period').localeCompare(str(b, 'period')));
-  const every = Math.ceil(days.length / 6);
-  return days.map((row, index) => {
-    const label = istDate(str(row, 'period'));
-    return {label, value: num(str(row, 'bookings')), tick: index % every === 0 ? label.replace(/ \d{4}$/, '') : ''};
-  });
-}
-
-const allZero = (rows: RecordRow[]) => rows.every((r) => num(str(r, 'revenue')) === 0 && num(str(r, 'bookings')) === 0 && num(str(r, 'new_salons')) === 0);
-
 /**
  * The generic management screens — audit, reports, appointments — on `DataTable` with real labels, IST dates,
  * `money`, status badges and a named empty state. Date range (audit, reports) and a CSV export
  * (reports) are GET forms. All are read-only.
  */
-export function Screen({slug, data, basePath, query, exportHref, pager}: {
+export function Screen({slug, data, basePath, query, exportHref, pager, children}: {
   slug: string;
   data: ScreenData;
   basePath: string;
@@ -151,11 +139,12 @@ export function Screen({slug, data, basePath, query, exportHref, pager}: {
   exportHref?: string;
   /** Numbered pages, for a list that knows its total. Others offer "Next page". */
   pager?: React.ReactNode;
+  /** Shown between the filters and the table. */
+  children?: React.ReactNode;
 }) {
   const columns = columnsFor[slug] ?? [];
   const empty = emptyFor[slug] ?? {title: 'No records found.'};
   const rows = data.rows;
-  const showReportsZero = slug === 'reports' && rows.length > 0 && allZero(rows);
 
   const align = (column: Column) => (column.align === 'right' ? styles.right : undefined);
   const rowsOrEmpty = rows.length === 0
@@ -184,23 +173,7 @@ export function Screen({slug, data, basePath, query, exportHref, pager}: {
       )}
       {slug === 'appointments' && <StatusChips basePath={basePath} status={query.status ?? ''} carry={{...(query.from ? {from: query.from} : {}), ...(query.to ? {to: query.to} : {})}} />}
 
-      {slug === 'reports' && data.metrics && (
-        <div className={styles.stats}>
-          {data.metrics.map((m) => (
-            <div key={m.label} className={styles.stat}>
-              <span>{m.label}</span>
-              <strong>{m.label.startsWith('Revenue') ? money(num(String(m.value))) : m.value}</strong>
-            </div>
-          ))}
-        </div>
-      )}
-      {slug === 'reports' && rows.some((r) => num(str(r, 'bookings')) > 0) && (
-        <section aria-labelledby="reports-chart" className={styles.panel}>
-          <h2 id="reports-chart">Bookings per day</h2>
-          <div className="mt-3"><BarChart data={chartDays(rows)} label="Bookings per day over the reported range" /></div>
-        </section>
-      )}
-      {showReportsZero && <p className="ui-muted" role="status">No bookings in the last 30 days.</p>}
+      {children}
 
       {rowsOrEmpty}
       {pager === undefined ? <Pagination basePath={basePath} query={query} nextCursor={data.next_cursor} /> : pager}

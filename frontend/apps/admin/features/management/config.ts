@@ -91,7 +91,7 @@ export const modules = {
       "writePermission": "super_admin.audit.write"
     },
     "reports": {
-      "label": "Reports",
+      "label": "Reports & insights",
       "fields": [],
       "editable": false,
       "endpoint": "SUPER_ADMIN_REPORTS_PATH",
@@ -99,7 +99,7 @@ export const modules = {
       "writePermission": "super_admin.reports.write"
     },
     "settings": {
-      "label": "Platform settings",
+      "label": "System configuration",
       "fields": [
         {
           "name": "booking_hold_minutes",
@@ -203,6 +203,22 @@ export const modules = {
       "endpoint": "SUPER_ADMIN_REVIEWS_PATH",
       "permission": "super_admin.reviews.read",
       "writePermission": "super_admin.reviews.write"
+    },
+    "notifications": {
+      "label": "Notifications",
+      "fields": [],
+      "editable": true,
+      "endpoint": "SUPER_ADMIN_NOTIFICATIONS_PATH",
+      "permission": "super_admin.notifications.read",
+      "writePermission": "super_admin.notifications.write"
+    },
+    "menus": {
+      "label": "Dynamic menus",
+      "fields": [],
+      "editable": true,
+      "endpoint": "SUPER_ADMIN_MENUS_PATH",
+      "permission": "super_admin.menus.read",
+      "writePermission": "super_admin.menus.write"
     }
   }
 } as const;
@@ -214,8 +230,7 @@ export const navGroups = [
   {label: 'People', slugs: ['users', 'stylists']},
   {label: 'Commercial', slugs: ['plans', 'fees', 'rewards', 'memberships', 'offers', 'salon-offers', 'campaigns']},
   {label: 'Trust & support', slugs: ['reviews']},
-  {label: 'Insights', slugs: ['reports', 'audit']},
-  {label: 'System', slugs: ['settings']},
+  {label: 'Platform', slugs: ['notifications', 'menus', 'settings', 'reports', 'audit']},
 ] as const;
 
 /** `options` limits the field to a list, which the form shows as a select and the save checks; `defaultValue` fills the add form. */
@@ -223,6 +238,6 @@ type Field={name:string;type:string;options?:readonly string[];defaultValue?:str
 export type Module={label:string;fields:readonly Field[];editable:boolean;create?:boolean;edit?:boolean;endpoint:string;permission:string;writePermission:string};
 // The Overview's endpoint arrives in a later phase: it is neither linked nor served until then.
 const released:Record<string,readonly string[]>={
-  SUPER_ADMIN:['dashboard','tenants','users','plans','subscriptions','categories','audit','reports','settings','appointments','stylists','sessions','files','fees','rewards','memberships','offers','salon-offers','campaigns','reviews'],
+  SUPER_ADMIN:['dashboard','tenants','users','plans','subscriptions','categories','audit','reports','settings','appointments','stylists','sessions','files','fees','rewards','memberships','offers','salon-offers','campaigns','reviews','notifications','menus'],
 };
 export function moduleFor(role:string,slug:string):Module|undefined {if(!Object.hasOwn(released,role)||!released[role].includes(slug))return undefined;const groups=modules as unknown as Record<string,Record<string,Module>>;const group=Object.hasOwn(groups,role)?groups[role]:undefined;return group&&Object.hasOwn(group,slug)?group[slug]:undefined;}
