@@ -1,4 +1,4 @@
-import type {NavGroup} from '../../components/console/nav-types';
+import type {NavGroup} from '@salon/ui/console/nav-types';
 import {moduleFor, navGroups} from './config';
 
 const PREFIX = '/dashboard';

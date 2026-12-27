@@ -58,15 +58,24 @@ describe('web page titles', () => {
 // 'day-off' for the stylist and 'stylist-day-off' for the owner). Without screenTitle in that file the browser tab
 // says only "SO-CALLED SALON", as on every other page; with a fixed `metadata` it names the screen to anyone who asks
 // for the address, even when the answer is a 404.
-const screenPages = ['partner', 'stylist'].flatMap((area) =>
-  readdirSync(join(import.meta.dirname, '..', 'app', area), {withFileTypes: true})
+const screenAreas: [area: string, dir: string, role: string][] = [
+  ['partner', 'app/partner/(console)', 'TENANT_ADMIN'],
+  ['stylist', 'app/stylist', 'STYLIST'],
+];
+const screenPages = screenAreas.flatMap(([, dir, areaRole]) =>
+  readdirSync(join(import.meta.dirname, '..', dir), {withFileTypes: true})
     .filter((entry) => entry.isDirectory())
     .flatMap((entry) => {
-      const file = `app/${area}/${entry.name}/page.tsx`;
-      const source = readFileSync(join(import.meta.dirname, '..', file), 'utf8');
-      const managed = /<ManagementPage role="(\w+)" slug="([\w-]+)"/.exec(source);
+      const file = `${dir}/${entry.name}/page.tsx`;
+      let source: string;
+      try {
+        source = readFileSync(join(import.meta.dirname, '..', file), 'utf8');
+      } catch {
+        return [];
+      }
+      const managed = /<(?:Management|Partner)Page (?:role="(\w+)" )?slug="([\w-]+)"/.exec(source);
       const dayOff = /<DayOffPage role="(\w+)"/.exec(source);
-      const role = managed?.[1] ?? dayOff?.[1];
+      const role = managed?.[1] ?? dayOff?.[1] ?? (managed || dayOff ? areaRole : undefined);
       const slug = managed?.[2] ?? (role === 'TENANT_ADMIN' ? 'stylist-day-off' : 'day-off');
       return role && (managed || dayOff) ? [{file, role, slug, source}] : [];
     }),

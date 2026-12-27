@@ -4,6 +4,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {ownerAppointments, ownerCustomers} from '../../../../test/backend-rows';
 import {stubBackend} from '../../../../test/stub-backend';
 import {moduleFor, modules} from './config';
+import {ownerNav} from '../partner/nav';
 import {ManagementPage} from './page';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
@@ -100,10 +101,10 @@ describe('staff screen', () => {
     await expect(ManagementPage({role: 'TENANT_ADMIN', slug: 'staff', query: {}})).rejects.toThrow('NOT_FOUND');
   });
 
-  it('is not linked from the menu', async () => {
-    render(await ManagementPage({role: 'TENANT_ADMIN', slug: 'services', query: {}}));
-    expect(screen.getAllByRole('link', {name: 'Services'}).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', {name: /staff/i})).not.toBeInTheDocument();
+  it('is not in the owner menu', () => {
+    const slugs = ownerNav(permissions).flatMap((group) => group.items.map((item) => item.slug));
+    expect(slugs).toContain('services');
+    expect(slugs).not.toContain('staff');
   });
 });
 
@@ -221,11 +222,6 @@ describe('screens that do not exist', () => {
 
 describe('the portal menus', () => {
   it.each([
-    [
-      'TENANT_ADMIN',
-      'salon',
-      ['/partner/dashboard', '/partner/salon', '/partner/branches', '/partner/categories', '/partner/services', '/partner/stylists', '/partner/working-hours', '/partner/holidays', '/partner/stylist-day-off', '/partner/customers', '/partner/subscriptions', '/partner/appointments', '/partner/calendar', '/partner/stylist-calendar'],
-    ],
     ['STYLIST', 'availability', ['/stylist/dashboard', '/stylist/appointments', '/stylist/calendar', '/stylist/availability', '/stylist/day-off', '/stylist/profile']],
   ] as const)('the %s menu lists every released screen', async (role, slug, links) => {
     const permissions = Object.entries(modules[role]).map(([, mod]) => mod.permission);

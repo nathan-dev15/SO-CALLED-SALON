@@ -1,7 +1,7 @@
 'use client';
 import {ConfirmAction} from '@salon/ui';
 import {ListView, type Column} from '../list/list-view';
-import styles from '../list/list.module.css';
+import styles from '@salon/ui/list.module.css';
 import type {Item, ListQuery, ListResult} from '../list/query';
 import {deleteCategory} from './actions';
 import {CategoryDialog} from './category-dialog';

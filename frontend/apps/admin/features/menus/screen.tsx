@@ -1,5 +1,5 @@
 import {getList} from '../list/get-list';
-import listStyles from '../list/list.module.css';
+import listStyles from '@salon/ui/list.module.css';
 import {ListPage} from '../list/page';
 import {parseList, type RawSearchParams} from '../list/query';
 import {EntryDialog} from './entry-dialog';

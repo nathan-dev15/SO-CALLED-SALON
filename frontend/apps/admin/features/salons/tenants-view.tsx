@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import {useState} from 'react';
-import {Popover} from '../../components/popover';
+import {Popover} from '@salon/ui/popover';
 import {Dots} from '../list/icons';
-import styles from '../list/list.module.css';
+import styles from '@salon/ui/list.module.css';
 import {ListView, type Column} from '../list/list-view';
 import type {Item, ListQuery, ListResult} from '../list/query';
 import {ManageDrawer, VerificationDrawer, type CategoryOption} from './drawers';

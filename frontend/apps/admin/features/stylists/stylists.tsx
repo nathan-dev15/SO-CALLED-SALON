@@ -1,6 +1,6 @@
 'use client';
 import {istDate} from '@salon/ui';
-import styles from '../list/list.module.css';
+import styles from '@salon/ui/list.module.css';
 import {ListView, type Column} from '../list/list-view';
 import type {Item, ListQuery, ListResult} from '../list/query';
 import {STYLISTS} from './query';

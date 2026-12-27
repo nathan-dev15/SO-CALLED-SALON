@@ -7,6 +7,11 @@
     "./badge": "./badge.tsx",
     "./chart": "./chart.tsx",
     "./confirm": "./confirm.tsx",
+    "./console": "./console/console-shell.tsx",
+    "./console/nav-types": "./console/nav-types.ts",
+    "./heading": "./heading.tsx",
+    "./list.module.css": "./list.module.css",
+    "./popover": "./popover.tsx",
     "./drawer": "./drawer.tsx",
     "./empty": "./empty.tsx",
     "./format": "./format.ts",
@@ -22,12 +27,14 @@
     "./fonts/*": "./fonts/*"
   },
   "peerDependencies": {
+    "next": "^16.0.0",
     "react": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "next": "^16.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3"

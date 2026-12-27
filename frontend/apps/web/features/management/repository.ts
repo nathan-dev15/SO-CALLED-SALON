@@ -25,7 +25,19 @@ function parseData(mod:Module,slug:string,body:unknown){
   return {...data,rows:data.rows??[],metrics:data.metrics??[],events:data.events??[]};
 }
 export async function authorize(role:string,slug:string,write=false){const mod=moduleFor(role,slug);const token=(await cookies()).get(cookieName)?.value;const session=token?await getSession():null;if(session?.must_change_password)redirect('/password/change');if(!mod||!token||!session||session.role!==role||(role==='SUPER_ADMIN'&&!session.mfa_verified)||!session.permissions.includes(write?mod.writePermission:mod.permission)||(write&&!mod.editable))notFound();return {mod,token,session};}
-export async function readModule(role:string,slug:string,filters:Record<string,string>={}){const {mod,token}=await authorize(role,slug);try{const response=await backend(mod.endpoint,{method:'GET',headers:{Authorization:`Bearer ${token}`}},filters);if(response.status===404&&role==='TENANT_ADMIN'&&slug==='subscriptions')return parseData(mod,slug,{rows:[]});if(!response.ok)return null;const raw=await response.json();const adapted=role==='TENANT_ADMIN'?adaptOwnerResponse(slug,raw):role==='STYLIST'?adaptStylistResponse(slug,raw):raw;return parseData(mod,slug,adapted);}catch{return null;}}
+// The owner customer list is offset-paged by the backend (no cursor); the screen carries the offset as a cursor.
+const CUSTOMERS_PAGE=50;
+const offsetOf=(cursor:string)=>{try{const n=Number(Buffer.from(cursor,'base64url').toString('ascii'));return Number.isInteger(n)&&n>=0&&n<=1e9?n:0;}catch{return 0;}};
+const cursorFor=(offset:number)=>Buffer.from(String(offset)).toString('base64url');
+
+export async function readModule(role:string,slug:string,filters:Record<string,string>={}){const {mod,token}=await authorize(role,slug);
+  const ownerCustomers=role==='TENANT_ADMIN'&&slug==='customers';
+  let offset=0;let query=filters;
+  if(ownerCustomers){offset=filters.cursor?offsetOf(filters.cursor):0;const {cursor:_drop,limit:_l,...rest}=filters;query={...rest,limit:String(CUSTOMERS_PAGE),offset:String(offset)};}
+  try{const response=await backend(mod.endpoint,{method:'GET',headers:{Authorization:`Bearer ${token}`}},query);if(response.status===404&&role==='TENANT_ADMIN'&&slug==='subscriptions')return parseData(mod,slug,{rows:[]});if(!response.ok)return null;const raw=await response.json();const adapted=role==='TENANT_ADMIN'?adaptOwnerResponse(slug,raw):role==='STYLIST'?adaptStylistResponse(slug,raw):raw;const data=parseData(mod,slug,adapted);
+  // A full page means there may be more; the backend sends no marker of its own here.
+  if(ownerCustomers&&data)return {...data,next_cursor:data.rows.length>=CUSTOMERS_PAGE?cursorFor(offset+CUSTOMERS_PAGE):null};
+  return data;}catch{return null;}}
 
 const subscriptionState=z.object({rows:z.array(z.object({values:z.object({subscription_status:z.string()})})).min(1)});
 /** True only when the backend says the owner's salon is suspended. Any failure shows no banner: it is a notice, not a gate. */

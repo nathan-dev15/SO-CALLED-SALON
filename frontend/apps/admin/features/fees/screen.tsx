@@ -1,5 +1,5 @@
 import {ListPage} from '../list/page';
-import listStyles from '../list/list.module.css';
+import listStyles from '@salon/ui/list.module.css';
 import {FeesView} from './fees-view';
 import {readPolicy} from './read';
 import {SlabDialog} from './slab-dialog';

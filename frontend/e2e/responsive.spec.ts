@@ -105,6 +105,13 @@ const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Styli
 const stylistMenu = ['Availability', 'Day off', 'My profile'];
 const adminMenu = ['Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Notifications', 'Dynamic menus', 'System configuration', 'Reports & insights'];
 const save = [button('Save')];
+// The owner screens now add and edit in a side panel, so the panel's trigger is the main action.
+const addService = [button('Add service')];
+const addBranch = [button('Add branch')];
+const addStylist = [button('Add stylist')];
+const addHours = [button('Add hours')];
+const addHoliday = [button('Add holiday')];
+const editSalon = [button('Edit salon profile')];
 const addDayOff = [button('Add day off'), button(/^Remove day off on/)];
 
 const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens: Screen[]}[] = [
@@ -129,13 +136,13 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       await expect(page).toHaveURL('/partner/salon');
     },
     screens: [
-      framed('owner-salon', '/partner/salon', ownerMenu, save),
-      framed('owner-branches', '/partner/branches', ownerMenu, save),
+      framed('owner-salon', '/partner/salon', ownerMenu, editSalon),
+      framed('owner-branches', '/partner/branches', ownerMenu, addBranch),
       framed('owner-categories', '/partner/categories', ownerMenu),
-      framed('owner-services', '/partner/services', ownerMenu, save),
-      framed('owner-stylists', '/partner/stylists', ownerMenu, save),
-      framed('owner-working-hours', '/partner/working-hours', ownerMenu, save),
-      framed('owner-holidays', '/partner/holidays', ownerMenu, save),
+      framed('owner-services', '/partner/services', ownerMenu, addService),
+      framed('owner-stylists', '/partner/stylists', ownerMenu, addStylist),
+      framed('owner-working-hours', '/partner/working-hours', ownerMenu, addHours),
+      framed('owner-holidays', '/partner/holidays', ownerMenu, addHoliday),
       framed('owner-stylist-day-off', '/partner/stylist-day-off', ownerMenu, addDayOff),
       {name: 'owner-not-found', path: '/partner/secrets', reach: all(link('Discover salons'))},
     ],
