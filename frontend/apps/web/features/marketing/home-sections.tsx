@@ -123,6 +123,24 @@ export function HomeHero({booking, search, dark = false}: {booking: boolean; sea
 }
 
 /** The Super Admin's promo image, served by app/home-banner. */
+export function BusinessTypes({items}: {items: {id: string; name: string}[]}) {
+  if (!items.length) return null;
+  return (
+    <section className={`${wrap} py-10`} aria-labelledby="business-types">
+      <h2 id="business-types" className="mb-6 text-3xl font-bold">Browse by business type</h2>
+      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        {items.map((c) => (
+          <li key={c.id} className="overflow-hidden rounded-2xl border bg-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/category-image/${c.id}`} alt="" className="aspect-[4/3] w-full object-cover" />
+            <p className="p-4 font-bold">{c.name}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function PromoBanner() {
   return (
     <section className={`${wrap} py-6`}>

@@ -24,7 +24,13 @@ export function TenantCategoriesView({query, result, canWrite}: {query: ListQuer
         const state = item.values.active === true ? 'Active' : 'Inactive';
         return (
           <tr key={item.id}>
-            <th scope="row">{name}</th>
+            <th scope="row">
+              <span className="inline-flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {item.values.image_upload_id ? <img src={`/public/uploads/${item.values.image_upload_id}`} alt="" className="h-10 w-10 rounded-lg object-cover" /> : null}
+                {name}
+              </span>
+            </th>
             <td>{String(item.values.tenants ?? 0)}</td>
             <td>{String(item.values.position ?? '')}</td>
             <td><span className={styles.status} data-status={state}>{state}</span></td>

@@ -16,7 +16,7 @@ const initial = {ok: false, message: ''};
 const ID = '11111111-1111-4111-8111-111111111111';
 const form = (over: Record<string, string> = {}) => {
   const data = new FormData();
-  for (const [key, value] of Object.entries({name: 'Spa', position: '40', active: 'true', ...over})) data.set(key, value);
+  for (const [key, value] of Object.entries({name: 'Spa', position: '40', active: 'true', image_upload_id: '', ...over})) data.set(key, value);
   return data;
 };
 const stub = (reply: {body: unknown; status?: number} = {body: {}}, permissions = ['super_admin.tenant_categories.read', 'super_admin.tenant_categories.write']) =>
@@ -31,13 +31,13 @@ describe('tenant category actions', () => {
     expect(await saveCategory(undefined, initial, form())).toEqual({ok: true, message: 'Category added.'});
     const [, init] = sent(mock)[0]!;
     expect(init?.method).toBe('POST');
-    expect(JSON.parse(String(init?.body))).toEqual({values: {name: 'Spa', position: 40, active: true}});
+    expect(JSON.parse(String(init?.body))).toEqual({values: {name: 'Spa', position: 40, active: true, image_upload_id: ''}});
   });
 
   it('leaves the order to the server when it is empty', async () => {
     const mock = stub();
     await saveCategory(undefined, initial, form({position: ''}));
-    expect(JSON.parse(String(sent(mock)[0]![1].body))).toEqual({values: {name: 'Spa', active: true}});
+    expect(JSON.parse(String(sent(mock)[0]![1].body))).toEqual({values: {name: 'Spa', active: true, image_upload_id: ''}});
   });
 
   it('sends nothing without a name', async () => {

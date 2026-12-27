@@ -12,6 +12,7 @@ const category = z.object({
   name: z.string().trim().min(1).max(60),
   position: z.string().regex(/^\d{0,4}$/),
   active: z.enum(['true', 'false']).transform((v) => v === 'true'),
+  image_upload_id: z.union([z.uuid(), z.literal('')]),
 });
 const failed = (message: string): ActionResult => ({ok: false, message});
 
@@ -50,8 +51,8 @@ export async function saveCategory(id: string | undefined, _previous: ActionResu
   if ((id !== undefined && !z.uuid().safeParse(id).success) || !(form instanceof FormData)) return failed('Invalid request.');
   const parsed = category.safeParse(Object.fromEntries(form));
   if (!parsed.success) return failed('Enter a name of up to 60 characters. Order is a whole number.');
-  const {name, position, active} = parsed.data;
-  const values = {name, ...(position === '' ? {} : {position: Number(position)}), active};
+  const {name, position, active, image_upload_id} = parsed.data;
+  const values = {name, ...(position === '' ? {} : {position: Number(position)}), active, image_upload_id};
   return send(who, id === undefined ? 'POST' : 'PATCH', {id, values}, '', id === undefined ? 'Category added.' : 'Category saved.', 'A category of that name already exists.');
 }
 
