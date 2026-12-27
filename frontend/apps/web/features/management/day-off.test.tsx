@@ -5,6 +5,7 @@ import {stubBackend} from '../../../../test/stub-backend';
 import {addDayOffAction, removeDayOffAction} from './day-off-actions';
 import {addDays, failureFor, formatDate, messageFor, todayIST, validateDayOff} from './day-off-model';
 import {DayOffPage} from './day-off-page';
+import {PartnerDayOff} from '../partner/day-off';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 const revalidatePath = vi.hoisted(() => vi.fn());
@@ -194,7 +195,7 @@ describe('day off screens', () => {
 
   it('lets the owner choose a stylist, skipping deactivated ones', async () => {
     const calls = backend(ownerSession, rows);
-    render(await DayOffPage({role: 'TENANT_ADMIN', query: {stylist: bala}}));
+    render(await PartnerDayOff({query: {stylist: bala}}));
     const choices = within(screen.getByRole('navigation', {name: 'Choose a stylist'})).getAllByRole('link');
     expect(choices.map(link => link.textContent)).toEqual(['Asha', 'Bala']);
     expect(choices[1]).toHaveAttribute('aria-current', 'page');
@@ -205,7 +206,7 @@ describe('day off screens', () => {
 
   it('shows the first stylist for an unknown or deactivated choice', async () => {
     const calls = backend(ownerSession, []);
-    render(await DayOffPage({role: 'TENANT_ADMIN', query: {stylist: gone}}));
+    render(await PartnerDayOff({query: {stylist: gone}}));
     expect(calls[0].path).toBe(`${OWNER}/${asha}/day-off`);
   });
 
@@ -269,7 +270,7 @@ describe('suspended salon banner on the day off screen', () => {
 
   it('never gives the stylist wording to an owner, even if the session carried a status', async () => {
     backend({...ownerSession, salon_status: 'suspended'}, []);
-    render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+    render(await PartnerDayOff({query: {}}));
     expect(screen.queryByText(/Bookings are paused/)).not.toBeInTheDocument();
   });
 
@@ -285,7 +286,7 @@ describe('suspended salon banner on the day off screen', () => {
   describe('for an owner', () => {
     it('shows the owner wording while the subscription says the salon is suspended, and the screen still works', async () => {
       const calls = withSubscription(ownerSession, () => Response.json(subscription('suspended')));
-      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      render(await PartnerDayOff({query: {}}));
       const banner = screen.getByText(headline).closest('[role="alert"]');
       expect(banner).toHaveTextContent(
         'This salon is suspended. It is hidden from customers and cannot be booked until the platform team reinstates it. Contact support if you did not expect this.',
@@ -297,7 +298,7 @@ describe('suspended salon banner on the day off screen', () => {
 
     it('shows nothing for an active salon', async () => {
       const calls = withSubscription(ownerSession, () => Response.json(subscription('active')));
-      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      render(await PartnerDayOff({query: {}}));
       expect(asked(calls)).toBe(true);
       expect(screen.queryByText(headline)).not.toBeInTheDocument();
     });
@@ -313,7 +314,7 @@ describe('suspended salon banner on the day off screen', () => {
       ],
     ])('shows nothing, and the screen still loads, after %s', async (_label, reply) => {
       const calls = withSubscription(ownerSession, reply);
-      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      render(await PartnerDayOff({query: {}}));
       expect(asked(calls)).toBe(true);
       expect(screen.queryByText(headline)).not.toBeInTheDocument();
       expect(screen.getByRole('navigation', {name: 'Choose a stylist'})).toBeInTheDocument();
@@ -321,7 +322,7 @@ describe('suspended salon banner on the day off screen', () => {
 
     it('takes the banner from the subscription alone: a status on the session is ignored', async () => {
       withSubscription({...ownerSession, salon_status: 'suspended'}, () => Response.json(subscription('active')));
-      render(await DayOffPage({role: 'TENANT_ADMIN', query: {}}));
+      render(await PartnerDayOff({query: {}}));
       expect(screen.queryByText(headline)).not.toBeInTheDocument();
     });
   });

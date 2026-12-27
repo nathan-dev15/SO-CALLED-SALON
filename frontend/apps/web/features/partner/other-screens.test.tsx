@@ -22,7 +22,7 @@ beforeEach(() => jar.get.mockReturnValue({value: 'test-token'}));
 async function open(slug: string, body: unknown, write = true) {
   const mod = moduleFor('TENANT_ADMIN', slug)!;
   // Don't re-stub the subscriptions endpoint when it is the screen under test (salonSuspended reads it too).
-  const extra = slug === 'subscriptions' ? {} : {TENANT_ADMIN_SUBSCRIPTIONS_PATH: {body: {rows: [{id: 's', values: {subscription_status: 'active'}}]}}};
+  const extra: Record<string, {body: unknown}> = slug === 'subscriptions' ? {} : {TENANT_ADMIN_SUBSCRIPTIONS_PATH: {body: {rows: [{id: 's', values: {subscription_status: 'active'}}]}}};
   stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: [mod.permission, ...(write ? [mod.writePermission] : [])], display_name: 'Asha'}}, [mod.endpoint]: {body}, ...extra});
   render(await PartnerPage({slug, query: {}}));
 }
