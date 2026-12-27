@@ -4,10 +4,11 @@ import {PartnerFrame} from './frame';
 import {TableScreen, addAction, type Descriptor} from './table-screen';
 import {servicesScreen} from './views/services';
 import {branchesScreen} from './views/branches';
+import {stylistsScreen} from './views/stylists';
 
 type Query = Record<string, string | string[] | undefined>;
 
-const SCREENS: Record<string, Descriptor> = {services: servicesScreen, branches: branchesScreen};
+const SCREENS: Record<string, Descriptor> = {services: servicesScreen, branches: branchesScreen, stylists: stylistsScreen};
 const unavailable = <p role="alert" className="ui-card">Service unavailable or invalid response. No live data displayed.</p>;
 
 /** An owner screen. A slug with a redesigned view is drawn here; the rest still use the general management page. */

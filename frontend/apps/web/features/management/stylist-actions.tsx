@@ -2,7 +2,7 @@
 import {useState, useTransition} from 'react';
 import {deactivateStylist, resendStylistInvitation} from './actions';
 
-const secondary = 'min-h-11 rounded border px-3 py-2';
+const secondary = 'ui-btn ui-btn-outline';
 
 /** Deactivate and resend invitation for one stylist. Deactivating asks first. */
 export function StylistActions({id, name, status}: {id: string; name: string; status: unknown}) {
@@ -30,7 +30,7 @@ export function StylistActions({id, name, status}: {id: string; name: string; st
           <p>Deactivate {name}? This removes their stylist access to this salon and invalidates any pending invitation.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" autoFocus disabled={pending} className={secondary} onClick={() => setConfirming(false)}>Keep stylist</button>
-            <button type="button" disabled={pending} className="min-h-11 rounded bg-[#20231f] px-3 py-2 font-bold text-white" onClick={() => run(deactivateStylist)}>
+            <button type="button" disabled={pending} className="ui-btn ui-btn-danger" onClick={() => run(deactivateStylist)}>
               {pending ? 'Deactivating…' : 'Yes, deactivate'}
             </button>
           </div>

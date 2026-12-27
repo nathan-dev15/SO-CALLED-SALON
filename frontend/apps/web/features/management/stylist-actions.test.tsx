@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
 import {deactivateStylist, resendStylistInvitation} from './actions';
-import {ManagementPage} from './page';
+import {PartnerPage} from '../partner/page';
 import {readModule} from './repository';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
@@ -40,7 +40,7 @@ function backend(status = 200, session: object = owner) {
   return writes;
 }
 
-const open = async () => render(await ManagementPage({role: 'TENANT_ADMIN', slug: 'stylists', query: {}}));
+const open = async () => render(await PartnerPage({slug: 'stylists', query: {}}));
 const actionsFor = (name: string) => within(screen.getByRole('group', {name: `Actions for ${name}`}));
 const click = (name: string, button: string) => userEvent.click(actionsFor(name).getByRole('button', {name: button}));
 
