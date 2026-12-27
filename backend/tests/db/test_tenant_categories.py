@@ -56,3 +56,18 @@ def test_a_name_is_unique_whatever_its_capitals(admin, su):
 
 def test_only_the_platform_reaches_it(api, admin):
     refused(api, DbRole.TENANT, "SELECT name FROM platform.tenant_categories")
+
+
+def test_the_public_sees_only_active_ones_with_a_picture(api, su):
+    su.execute(
+        "UPDATE platform.tenant_categories SET image_upload_id = gen_random_uuid()"
+        " WHERE name IN ('Spa', 'Unisex Salon', 'Nail Studio')"
+    )
+    su.execute("UPDATE platform.tenant_categories SET active = false WHERE name = 'Spa'")
+    with api.transaction(DbRole.PUBLIC) as session:
+        assert [c.name for c in repository.with_images(session)] == [
+            "Unisex Salon", "Nail Studio",
+        ]
+    refused(api, DbRole.PUBLIC, "UPDATE platform.tenant_categories SET name = 'x'")
+    refused(api, DbRole.PUBLIC, "SELECT created_at FROM platform.tenant_categories")
+

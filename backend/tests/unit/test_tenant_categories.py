@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 from app.api.access import current_principal
 from app.api.scope import caller_database
 from app.core.permissions import Role
+from app.db.roles import DbRole
 from app.modules.tenant_categories import repository
-from tests.unit.fakes import actor
+from app.modules.tenant_categories.public import TopCategories, get_top_categories
+from tests.unit.fakes import Database, actor
 
 PATH = "/api/v1/admin/tenant-categories"
 
@@ -40,7 +42,7 @@ def store(monkeypatch, events):
     items: dict = {}
 
     def add(session, **values):
-        stored = Found(id=uuid4(), **values)
+        stored = Found(id=uuid4(), **{"image_upload_id": None} | values)
         items[stored.id] = stored
         return stored
 
@@ -74,7 +76,8 @@ def test_create_change_list_and_delete(signed_in, store, events):
     created = client.post(PATH, json={"values": {"name": "Spa"}})
     assert created.status_code == 201
     row = created.json()["rows"][0]
-    assert row["values"] == {"name": "Spa", "position": 10, "active": True, "tenants": 0}
+    assert row["values"] == {"name": "Spa", "position": 10, "active": True, "tenants": 0,
+                             "image_upload_id": ""}
 
     changed = client.patch(PATH, json={"id": row["id"], "values": {"active": False}})
     assert changed.json()["rows"][0]["values"]["active"] is False
@@ -121,3 +124,30 @@ def test_unknown_category_is_404(signed_in, store):
 def test_only_a_super_admin(signed_in, client, store):
     assert client.get(PATH).status_code == 401
     assert signed_in(Role.TENANT_ADMIN).get(PATH).status_code == 403
+
+
+def test_an_image_is_set_and_cleared(signed_in, store):
+    client = signed_in()
+    picture = str(uuid4())
+    created = client.post(PATH, json={"values": {"name": "Spa", "image_upload_id": picture}})
+    row = created.json()["rows"][0]
+    assert row["values"]["image_upload_id"] == picture
+    cleared = client.patch(PATH, json={"id": row["id"], "values": {"image_upload_id": ""}})
+    assert cleared.json()["rows"][0]["values"]["image_upload_id"] == ""
+    bad = {"id": row["id"], "values": {"image_upload_id": "not-an-id"}}
+    assert client.patch(PATH, json=bad).status_code == 422
+
+
+def test_the_home_page_gets_five_with_a_working_image(app, monkeypatch):
+    found = [Found(id=uuid4(), name=f"C{i}", image_upload_id=uuid4()) for i in range(8)]
+    monkeypatch.setattr(repository, "with_images", lambda session: found)
+    uploads = Found(
+        public_image_url=lambda u: None if u == found[1].image_upload_id else f"https://x/{u}"
+    )
+    app.dependency_overrides[get_top_categories] = lambda: TopCategories(
+        Database(DbRole.PUBLIC), uploads
+    )
+    response = TestClient(app).get("/public/tenant-categories")
+    assert response.status_code == 200
+    assert [i["name"] for i in response.json()["items"]] == ["C0", "C2", "C3", "C4", "C5"]
+    assert response.headers["cache-control"] == "public, max-age=60"

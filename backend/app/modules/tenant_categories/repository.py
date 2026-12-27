@@ -105,3 +105,12 @@ def change(session: Session, stored: TenantCategory, **values) -> TenantCategory
 
 def remove(session: Session, category_id: UUID) -> None:
     session.execute(delete(TenantCategory).where(TenantCategory.id == category_id))
+
+
+def with_images(session: Session) -> Sequence:
+    """As `salon_public`: active categories that have a picture, in the Super Admin's order."""
+    return session.execute(
+        select(TenantCategory.id, TenantCategory.name, TenantCategory.image_upload_id)
+        .where(TenantCategory.active, TenantCategory.image_upload_id.is_not(None))
+        .order_by(TenantCategory.position, func.lower(TenantCategory.name))
+    ).all()

@@ -112,6 +112,10 @@ One listed salon, so a client showing a single salon does not download the catal
 
 `salon_id` is the branch id from the list. `404` for an id that is not listed, whatever the reason: unknown, awaiting approval, suspended or inactive all answer the same `not_found`, so the existence of a salon that is not public is never revealed. A `salon_id` that is not a UUID is `422`.
 
+### `GET /public/tenant-categories` (`API_TENANT_CATEGORIES_PATH`), no auth
+
+The first five active tenant categories that have a picture, in the Super Admin's order. `{"items": [{"id", "name", "image_url"}]}`, `Cache-Control: public, max-age=60`.
+
 ### `GET /public/home-config` (`API_HOME_CONFIG_PATH`), no auth
 
 The home page's Super-Admin-managed configuration, readable with no session. Cacheable: `Cache-Control: public, max-age=60`. The Super Admin edits these values through `PATCH /api/v1/admin/settings`.
@@ -333,7 +337,7 @@ The code has six digits and lasts 10 minutes from when the email worker sends it
 
 ## Super Admin: Tenant categories
 
-Admin audience, permissions `super_admin.tenant_categories.read` and `.write`. A row's values are `name`, `position`, `active` and `tenants` (how many businesses use it).
+Admin audience, permissions `super_admin.tenant_categories.read` and `.write`. A row's values are `name`, `position`, `active`, `image_upload_id` (an uploaded image, or `""`) and `tenants` (how many businesses use it).
 
 | Endpoint | Body or query | Answer and errors |
 |---|---|---|

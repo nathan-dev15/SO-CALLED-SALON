@@ -20,9 +20,17 @@ def _row(stored, tenants: int) -> Row:
             "name": stored.name,
             "position": stored.position,
             "active": stored.active,
+            "image_upload_id": str(stored.image_upload_id or ""),
             "tenants": tenants,
         },
     )
+
+
+def _columns(values: dict) -> dict:
+    if "image_upload_id" in values:
+        picture = values["image_upload_id"]
+        return values | {"image_upload_id": UUID(picture) if picture else None}
+    return values
 
 
 def _taken() -> AppError:
@@ -62,7 +70,7 @@ def create_category(actor: Actor, new: CategoryValues) -> ModuleData:
             raise _taken()
         if values["position"] is None:
             values["position"] = repository.next_position(session)
-        stored = repository.add(session, **values)
+        stored = repository.add(session, **_columns(values))
         actor.audit(session, "tenant_category.created", _ENTITY, stored.id, changes=values)
         return ModuleData(rows=[_row(stored, 0)])
 
@@ -78,7 +86,7 @@ def patch_category(actor: Actor, category_id: UUID, patch: CategoryPatch) -> Mod
         ):
             raise _taken()
         if given:
-            stored = repository.change(session, stored, **given)
+            stored = repository.change(session, stored, **_columns(given))
             actor.audit(
                 session, "tenant_category.updated", _ENTITY, category_id, changes=given
             )
