@@ -33,6 +33,7 @@ class Outbox(Protocol):
         token_hash: bytes,
         lifetimes: Mapping[str, timedelta],
         lease: timedelta,
+        code: str | None = None,
     ) -> ClaimedEmail | None:
         """Take one due row, or None, in ONE transaction that is committed on return.
 
@@ -40,7 +41,7 @@ class Outbox(Protocol):
         context; if an attempt is left, count it, move `next_attempt_at` forward by
         `lease` and, when `kind` is in `lifetimes` and the token is unused, store
         `token_hash` with an expiry of now plus that lifetime; read the recipient and
-        the salon name.
+        the salon name. For an email code, store the hash of `code` on its row instead.
         """
 
     def record(

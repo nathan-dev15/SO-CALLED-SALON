@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from app import cli
 from app.core.permissions import Role
 from app.core.secretbox import SecretBox
-from app.core.security import hash_token
+from app.core.security import hash_email_code, hash_token
 from app.modules.identity import repository as identity
 from app.modules.staff import repository as staff
 from app.modules.tenants import repository as tenants
@@ -77,11 +77,66 @@ def _accept(client, raw: str, password: str = CHOSEN):
     return client.post(ACCEPT, json={"token": raw, "password": password})
 
 
-def _create_salon(client, admin, email: str) -> str:
-    values = {"name": "Studio", "owner_name": "Priya", "owner_email": email, "city": "Chennai"}
+def _category(su) -> str:
+    (found,) = su.execute(
+        "SELECT id::text FROM platform.tenant_categories WHERE name = 'Unisex Salon'"
+    ).fetchone()
+    return found
+
+
+def _verified_code(client, su, admin, email: str) -> str:
+    """Ask for a code, do the worker's part, and type it back."""
+    sent = client.post(
+        f"{TENANTS}/email-code",
+        json={"values": {"owner_email": email, "owner_name": "Priya"}},
+        headers=admin,
+    )
+    assert sent.status_code == 201, sent.text
+    code_id = sent.json()["id"]
+    su.execute(
+        "UPDATE identity.email_codes SET code_hash = %s,"
+        " expires_at = clock_timestamp() + interval '10 minutes' WHERE id = %s",
+        (hash_email_code(code_id, "246810"), code_id),
+    )
+    verified = client.post(
+        f"{TENANTS}/email-code/{code_id}/verify",
+        json={"values": {"code": "246810"}},
+        headers=admin,
+    )
+    assert verified.status_code == 204, verified.text
+    return code_id
+
+
+def _create(client, su, admin, email: str):
+    values = {
+        "name": "Studio", "owner_name": "Priya", "owner_email": email, "city": "Chennai",
+        "category_id": _category(su),
+        "email_code_id": _verified_code(client, su, admin, email),
+    }
     response = client.post(TENANTS, json={"values": values}, headers=admin)
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    return response
+
+
+def _create_salon(client, su, admin, email: str) -> str:
+    """A salon whose owner is still invited, as those made before release 1 are."""
+    tenant_id = _create(client, su, admin, email).json()["id"]
+    user = "(SELECT id FROM identity.users WHERE email = %s)"
+    su.execute(
+        "UPDATE salon.memberships SET status = 'invited', accepted_at = NULL"
+        " WHERE tenant_id = %s",
+        (tenant_id,),
+    )
+    su.execute(f"DELETE FROM identity.credentials WHERE user_id = {user}", (email,))
+    su.execute(
+        "UPDATE identity.users SET status = 'invited', email_verified_at = NULL"
+        " WHERE email = %s",
+        (email,),
+    )
+    su.execute(f"DELETE FROM messaging.email_outbox WHERE user_id = {user}", (email,))
+    resent = client.post(f"{TENANTS}/{tenant_id}/invite", headers=admin)
+    assert resent.status_code == 202, resent.text
+    return tenant_id
 
 
 def _row(client, admin, tenant_id: str) -> dict:
@@ -108,7 +163,7 @@ def _membership(su, tenant_id, email: str):
 
 def test_an_invited_owner_accepts_and_signs_in(client, su, admin):
     email = _email()
-    tenant_id = _create_salon(client, admin, email)
+    tenant_id = _create_salon(client, su, admin, email)
     assert _row(client, admin, tenant_id)["owner_status"] == "invited"
     queued = su.execute(
         "SELECT o.tenant_id::text FROM messaging.email_outbox o"
@@ -138,7 +193,7 @@ def test_an_invited_owner_accepts_and_signs_in(client, su, admin):
 
 def test_a_resent_invitation_ends_the_older_link(client, su, admin):
     email = _email()
-    tenant_id = _create_salon(client, admin, email)
+    tenant_id = _create_salon(client, su, admin, email)
     older = _send(su, email)
 
     resent = client.post(f"{TENANTS}/{tenant_id}/invite", headers=admin)
@@ -157,7 +212,7 @@ def test_a_resent_invitation_ends_the_older_link(client, su, admin):
 
 def test_a_disabled_owner_who_never_accepted_can_be_invited_again(client, su, admin):
     email = _email()
-    tenant_id = _create_salon(client, admin, email)
+    tenant_id = _create_salon(client, su, admin, email)
     su.execute(
         "UPDATE salon.memberships SET status = 'disabled' WHERE tenant_id = %s", (tenant_id,)
     )
@@ -224,9 +279,12 @@ def test_a_super_admin_address_is_refused_without_a_token(client, su, admin, two
     ).fetchone()[0]
 
     assert _invite(client, first.owner_token, email).status_code == 422
-    values = {"name": "S", "owner_name": "P", "owner_email": email, "city": "C"}
-    refused = client.post(TENANTS, json={"values": values}, headers=admin)
-    assert refused.status_code == 409
+    refused = client.post(
+        f"{TENANTS}/email-code",
+        json={"values": {"owner_email": email, "owner_name": "P"}},
+        headers=admin,
+    )
+    assert refused.status_code == 422
     count = su.execute(
         "SELECT count(*) FROM identity.one_time_tokens t JOIN identity.users u"
         " ON u.id = t.user_id WHERE u.email = %s",
@@ -350,7 +408,7 @@ def test_a_stylist_invitation_can_be_resent_until_accepted(client, su, two_tenan
 
 def test_the_owner_email_can_be_changed_until_accepted(client, su, admin):
     wrong, right = _email(), _email()
-    tenant_id = _create_salon(client, admin, wrong)
+    tenant_id = _create_salon(client, su, admin, wrong)
     old_link = _send(su, wrong)
 
     def move(email):
@@ -378,7 +436,7 @@ def test_an_owner_who_accepts_during_email_correction_keeps_their_membership(
     client, su, admin, monkeypatch
 ):
     original_email, replacement_email = _email(), _email()
-    tenant_id = _create_salon(client, admin, original_email)
+    tenant_id = _create_salon(client, su, admin, original_email)
     link = _send(su, original_email)
     read_owner = tenants.owner_membership
     accepted = []
@@ -407,7 +465,7 @@ def test_an_owner_who_accepts_during_email_correction_keeps_their_membership(
 
 def test_an_owner_cannot_be_moved_to_someone_who_already_works(client, su, admin, two_tenants):
     first, _ = two_tenants
-    tenant_id = _create_salon(client, admin, _email())
+    tenant_id = _create_salon(client, su, admin, _email())
 
     body = {"id": tenant_id, "values": {"owner_email": first.stylist.email}}
 
@@ -534,7 +592,7 @@ def test_acceptance_waits_for_a_deactivation_in_progress(client, su, two_tenants
 def _owner_correction(client, su, admin):
     """(tenant, old email, new email, old link, a call that corrects it and more)."""
     old, new = _email(), _email()
-    tenant_id = _create_salon(client, admin, old)
+    tenant_id = _create_salon(client, su, admin, old)
     values = {"owner_email": new, "name": "Renamed", "status": "approved", "city": "Madurai"}
 
     def correct():
@@ -575,3 +633,103 @@ def test_an_acceptance_loses_to_an_email_correction_in_progress(client, su, admi
     assert _accept(client, link).status_code == 422
     assert _accept(client, _send(su, new)).status_code == 204
     token_for(client, new, Role.TENANT_ADMIN, password=CHOSEN)
+
+
+def test_a_new_owner_signs_in_with_the_temporary_password_and_replaces_it(
+    client, settings, su, admin
+):
+    email = _email()
+    access = _create(client, su, admin, email).json()
+    assert access["login_url"] == "https://salon.example/partner/login"
+    temporary = access["temporary_password"]
+    assert _row(client, admin, access["id"])["owner_status"] == "temporary"
+    assert _row(client, admin, access["id"])["category"] == "Unisex Salon"
+
+    token = token_for(client, email, Role.TENANT_ADMIN, password=temporary)
+    session = client.get("/api/v1/session", headers=bearer(token)).json()
+    assert session["must_change_password"] is True
+    refused = client.get(f"{PARTNER}/services", headers=bearer(token))
+    assert (refused.status_code, refused.json()["error"]["code"]) == (
+        403, "password_change_required",
+    )
+
+    changed = client.post(
+        "/api/v1/auth/password/change",
+        json={"current_password": temporary, "new_password": CHOSEN},
+        headers=bearer(token),
+    )
+    assert changed.status_code == 204, changed.text
+    assert client.get("/api/v1/session", headers=bearer(token)).status_code == 401
+    fresh = token_for(client, email, Role.TENANT_ADMIN, password=CHOSEN)
+    assert client.get(f"{PARTNER}/services", headers=bearer(fresh)).status_code == 200
+    assert _row(client, admin, access["id"])["owner_status"] == "active"
+    late = client.post(f"{TENANTS}/{access['id']}/temporary-password", headers=admin)
+    assert late.status_code == 409
+
+
+def _audited(su, *actions: str) -> list[str]:
+    rows = su.execute(
+        "SELECT action FROM audit.events WHERE action = ANY(%s) ORDER BY action", (list(actions),)
+    ).fetchall()
+    return [action for (action,) in rows]
+
+
+def test_the_owner_name_corrected_after_the_code_was_sent_is_the_one_stored(client, su, admin):
+    email = _email()
+    code_id = _verified_code(client, su, admin, email)  # asked for as "Priya"
+    values = {
+        "name": "Studio", "owner_name": "Priya Raman", "owner_email": email, "city": "Chennai",
+        "category_id": _category(su), "email_code_id": code_id,
+    }
+    assert client.post(TENANTS, json={"values": values}, headers=admin).status_code == 201
+    stored = su.execute("SELECT name FROM identity.users WHERE email = %s", (email,)).fetchone()
+    assert stored == ("Priya Raman",)
+    again = client.post(TENANTS, json={"values": values}, headers=admin)
+    assert again.status_code == 422 and "temporary_password" not in again.text
+
+
+def test_asking_for_and_checking_a_code_is_audited_without_the_code(client, su, admin):
+    email = _email()
+    sent = client.post(
+        f"{TENANTS}/email-code",
+        json={"values": {"owner_email": email, "owner_name": "Priya"}},
+        headers=admin,
+    )
+    code_id = sent.json()["id"]
+    su.execute(
+        "UPDATE identity.email_codes SET code_hash = %s,"
+        " expires_at = clock_timestamp() + interval '10 minutes' WHERE id = %s",
+        (hash_email_code(code_id, "246810"), code_id),
+    )
+    verify = f"{TENANTS}/email-code/{code_id}/verify"
+    for code, status in (("000000", 422), ("246810", 204)):
+        reply = client.post(verify, json={"values": {"code": code}}, headers=admin)
+        assert reply.status_code == status
+    rows = su.execute(
+        "SELECT action, coalesce(changes::text, '') FROM audit.events"
+        " WHERE entity_id = %s ORDER BY action",
+        (code_id,),
+    ).fetchall()
+    assert [action for action, _ in rows] == [
+        "tenant.email_code_refused",
+        "tenant.email_code_requested",
+        "tenant.email_code_verified",
+    ]
+    assert not any("246810" in changes or email in changes for _, changes in rows)
+
+
+def test_who_may_ask_for_a_temporary_password_and_change_one(client, su, admin):
+    email = _email()
+    access = _create(client, su, admin, email).json()
+    path = f"{TENANTS}/{access['id']}/temporary-password"
+    temporary = access["temporary_password"]
+    owner = bearer(token_for(client, email, Role.TENANT_ADMIN, password=temporary))
+    body = {"current_password": ADMIN_PASSWORD, "new_password": CHOSEN}
+    assert client.post(path).status_code == 401
+    assert client.post(path, headers={**admin, **owner}).status_code == 403
+    missing = f"{TENANTS}/{uuid.uuid4()}/temporary-password"
+    assert client.post(missing, headers=admin).status_code == 404
+    assert client.post("/api/v1/auth/password/change", json=body).status_code == 401
+    refused = client.post("/api/v1/auth/password/change", json=body, headers=admin)
+    assert refused.status_code == 403
+    assert client.post(path, headers=admin).status_code == 200

@@ -17,8 +17,10 @@ from app.db import tokens as token_storage
 from app.db.session import Database, admin_database, api_database
 from app.modules.customer.service import CustomerService
 from app.modules.home.service import HomeConfig
+from app.modules.identity.email_codes import EmailCodes
 from app.modules.identity.invitations import InvitationAcceptance, Invitations
 from app.modules.identity.memberships import DatabaseMemberships, MembershipDirectory
+from app.modules.identity.password_change import PasswordChange
 from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.service import AdminAccess, IdentityService
 from app.modules.salons.public import PublicListing
@@ -43,8 +45,10 @@ class Services:
     listing: PublicListing | None = None
     password_reset: PasswordReset | None = None
     acceptance: InvitationAcceptance | None = None
+    password_change: PasswordChange | None = None
     stylists: StylistService | None = None
     onboarding: Onboarding | None = None
+    email_codes: EmailCodes | None = None
     customer: CustomerService | None = None
     uploads: UploadService | None = None
     home: HomeConfig | None = None
@@ -103,6 +107,7 @@ def build_services(
     invitations = Invitations(token_storage)
     storage = Storage.from_settings(settings)
     uploads = UploadService(api, storage, admin) if storage else None
+    email_codes = EmailCodes(admin, invitations, limiter)
     return Services(
         settings,
         api=api,
@@ -112,8 +117,10 @@ def build_services(
         listing=PublicListing(api, limiter, clock),
         password_reset=PasswordReset(api, limiter, token_storage),
         acceptance=InvitationAcceptance(api, limiter, token_storage),
+        password_change=PasswordChange(api, limiter),
         stylists=StylistService(invitations, limiter),
-        onboarding=Onboarding(invitations, limiter),
+        onboarding=Onboarding(invitations, limiter, email_codes, settings.web_base_url),
+        email_codes=email_codes if admin else None,
         customer=CustomerService(api, limiter, clock),
         uploads=uploads,
         home=HomeConfig(api, uploads),

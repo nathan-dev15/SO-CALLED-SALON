@@ -72,6 +72,12 @@ No sign-in is needed: the one-time token in the body is the proof. Source: [acco
 | `POST /api/v1/auth/email/verify` (no auth) | `EMAIL_VERIFY_ENDPOINT` | `{"token"}` | `204`; `422` `invalid_link` |
 | `POST /api/v1/auth/email/resend` (no auth) | `EMAIL_RESEND_ENDPOINT` | `{"email"}` | `202 {"accepted": true}`, always |
 
+### `POST /api/v1/auth/password/change`
+
+For a signed-in person replacing a password, including an owner who signed in with a temporary one. Bearer token; every role except `SUPER_ADMIN`. Body `{"current_password", "new_password"}`, the new one 12 to 128 characters. `204` on success, and every session of the person is revoked. `422` with `error.code` `wrong_credentials` or `same_password`; `429` after 5 tries in 15 minutes.
+
+While the password in use is temporary, `GET /api/v1/session` carries `"must_change_password": true` and every other signed-in route answers `403` with `error.code` `password_change_required`.
+
 ## Public marketplace
 
 ### `GET /public/salons` (`API_MARKETPLACE_PATH`), no auth
@@ -105,6 +111,10 @@ The backend always sends every key (`rating` is `null`, missing text is `""`), c
 One listed salon, so a client showing a single salon does not download the catalogue. The response is one `Salon` object — the same shape, the same values and the same `Cache-Control: public, max-age=60` as the entry in the list.
 
 `salon_id` is the branch id from the list. `404` for an id that is not listed, whatever the reason: unknown, awaiting approval, suspended or inactive all answer the same `not_found`, so the existence of a salon that is not public is never revealed. A `salon_id` that is not a UUID is `422`.
+
+### `GET /public/tenant-categories` (`API_TENANT_CATEGORIES_PATH`), no auth
+
+The first five active tenant categories that have a picture, in the Super Admin's order. `{"items": [{"id", "name", "image_url"}]}`, `Cache-Control: public, max-age=60`.
 
 ### `GET /public/home-config` (`API_HOME_CONFIG_PATH`), no auth
 
@@ -287,7 +297,7 @@ Added after the audit; the backend implements and tests them (unit level).
 | Endpoint | Role | Body | Answer and errors |
 |---|---|---|---|
 | `PATCH /api/v1/admin/tenants/{id}/status` | SUPER_ADMIN | `{"status": "active" \| "suspended" \| "rejected"}` | `200 {"status"}`. Allowed moves: pending to active or rejected, active to suspended, suspended to active. Anything else is `422`. A salon its owner closed has no way back. Approving a salon queues one "approved" email to its owner (kind `salon_approved`) and rejecting it queues one "not approved" email (kind `salon_rejected`). Both are sent by the email worker and carry no link; suspending or reinstating sends none. |
-| `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. The answer also carries `total` (salons matching the search and filters across all pages), `all_total` (all salons) and `options`: for each of `status`, `city`, `plan`, `invite`, `pin` a list of `{value, count}`, counted under the search and the other filters. |
+| `GET /api/v1/admin/tenants` | SUPER_ADMIN | | Each row carries `category` and `category_id` (empty for a salon made before categories), and `owner_status` is `invited`, `temporary` (has not replaced the temporary password) or `active`. Each row's `status` is one of `pending`, `approved`, `suspended`, `rejected`, `closed`. The answer also carries `total` (salons matching the search and filters across all pages), `all_total` (all salons) and `options`: for each of `status`, `city`, `plan`, `invite`, `pin` a list of `{value, count}`, counted under the search and the other filters. |
 | `POST /api/v1/admin/subscriptions` | SUPER_ADMIN | `{"values": {"tenant_id", "plan_id"}}` | `200`; `404` unknown salon or plan; `409` if the salon is suspended, closed or rejected. A trial becomes active. |
 | `GET /api/v1/admin/settings`, `PATCH` | SUPER_ADMIN | `{"id": "platform", "values": {...}}` | The one settings row. |
 | `PATCH /api/v1/partner/appointments/{id}/status` | TENANT_ADMIN | `{"status": "completed" \| "no_show"}` | `200 {"status"}`; `409` when the appointment is not found, not yet finished or not confirmed. |
@@ -314,12 +324,35 @@ The three dashboards and the appointment, customer and calendar lists answer wit
 | `GET /api/v1/stylist/appointments` | Array of `{id, starts_at, ends_at, status, customer_first_name, services}` for the stylist's own appointments |
 | `GET /api/v1/stylist/calendar` | Array of `{id, title, starts_at, ends_at, status}` |
 
+## Owner email codes (Super Admin)
+
+Admin audience, permission `super_admin.tenants.write`.
+
+| Endpoint | Body | Answer and errors |
+|---|---|---|
+| `POST /api/v1/admin/tenants/email-code` | `{"values": {"owner_email", "owner_name"}}` | `201 {"id"}`; `409` when the address already works at a business; `422` for an address that cannot be invited; `429` after 3 sends to one address in an hour |
+| `POST /api/v1/admin/tenants/email-code/{code_id}/verify` | `{"values": {"code"}}` | `204`; `422` wrong or expired; `429` after 5 wrong tries; `404` for another administrator's id |
+
+The code has six digits and lasts 10 minutes from when the email worker sends it. A new send ends the earlier one.
+
+## Super Admin: Tenant categories
+
+Admin audience, permissions `super_admin.tenant_categories.read` and `.write`. A row's values are `name`, `position`, `active`, `image_upload_id` (an uploaded image, or `""`) and `tenants` (how many businesses use it).
+
+| Endpoint | Body or query | Answer and errors |
+|---|---|---|
+| `GET /api/v1/admin/tenant-categories` | `search`, `status=active` or `inactive`, `sort=order`, `name`, `tenants` or `status`, `desc` | The usual filtered list |
+| `POST /api/v1/admin/tenant-categories` | `{"values": {"name", "position", "active"}}`; only `name` is required | `201`; `409` when the name is taken |
+| `PATCH /api/v1/admin/tenant-categories` | `{"id", "values"}` | `200`; `404`; `409` |
+| `DELETE /api/v1/admin/tenant-categories/{category_id}` | | `204`; `404`; `409` while a business uses it |
+
 ## Salon onboarding and invitations
 
 | Endpoint | Role | Body | Answer and errors |
 |---|---|---|---|
-| `POST /api/v1/admin/tenants` | SUPER_ADMIN | `{"values": {"name", "owner_name", "owner_email", "city", "area"}}`, optionally with `address`, `phone` (public), `state`, `postal_code` (6 digits or empty), `plan_id` and `status` (`pending`, the default, or `approved`) | `201 {"id"}`; `409` when the owner email cannot be used for a new salon; `422` for an unknown or retired plan |
-| `PATCH /api/v1/admin/tenants` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `name`, `address`, `phone`, `city`, `area`, `state`, `postal_code`, `status` (`approved` or `pending`), `owner_email` | `200`; `409` when the owner has already accepted or the email already works at a business; `422` when the email cannot be invited. Suspending and rejecting use `PATCH /api/v1/admin/tenants/{id}/status` |
+| `POST /api/v1/admin/tenants` | SUPER_ADMIN | `{"values": {"name", "owner_name", "owner_email", "city", "category_id", "email_code_id"}}`, optionally with `area`, `address`, `phone` (public), `state`, `postal_code` (6 digits or empty), `plan_id` and `status` (`pending`, the default, or `approved`). `email_code_id` is a code this administrator verified for `owner_email` in the last 30 minutes | `201 {"id", "login_url", "temporary_password"}` with `Cache-Control: no-store`. The password is shown only here, must be replaced at first sign-in and dies unused after 72 hours; `null` when the owner already has a password. `409` when the owner email cannot be used for a new salon; `422` for an unverified address, an unknown or retired plan, or an unknown or inactive category; `503` without `WEB_BASE_URL` |
+| `POST /api/v1/admin/tenants/{id}/temporary-password` | SUPER_ADMIN | none | The same shape, with a new password that ends the earlier one; `404` unknown salon; `409` once the owner has set their own; `429` after 20 in an hour |
+| `PATCH /api/v1/admin/tenants` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `name`, `address`, `phone`, `city`, `area`, `state`, `postal_code`, `status` (`approved` or `pending`), `owner_email`, `category_id` | `200`; `409` when the owner has already accepted or the email already works at a business; `422` when the email cannot be invited. Suspending and rejecting use `PATCH /api/v1/admin/tenants/{id}/status` |
 | `POST /api/v1/admin/tenants/{id}/invite` | SUPER_ADMIN | none | `202 {"accepted": true}`; `404` unknown salon; `409` when the owner has already accepted |
 | `POST /api/v1/partner/stylists/{id}/invite` | TENANT_ADMIN | none | `202 {"accepted": true}`; `404`; `409` when the stylist is not waiting for an invitation |
 

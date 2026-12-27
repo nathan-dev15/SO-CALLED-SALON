@@ -5,10 +5,12 @@ import {z} from 'zod';
 import {backend} from '../../lib/backend';
 import {moduleFor} from '../management/config';
 import {authorize} from '../management/repository';
+import {PHONE_PREFIX} from './phone';
 // Salon onboarding and approval (BACKEND_API_DESIGN.md 8). The generic editor cannot do this: create and edit
 // take different fields, and resending an invitation is a separate call.
 
-export type SalonResult = {ok: boolean; message: string};
+export type SalonResult = {ok: boolean; message: string; access?: {loginUrl: string; email: string; password: string | null}};
+export type CodeResult = {ok: boolean; message: string; id?: string};
 
 const text = z.string().trim().min(1).max(200);
 // The backend allows 1 to 120 characters for the salon and owner names.
@@ -17,13 +19,16 @@ const personOrSalonName = text.max(120);
 const optional = z.string().trim().max(500).optional();
 const placeInput = {
   address: optional,
-  phone: z.string().trim().max(30).optional(),
+  // The field starts with the country code; with no number after it, there is no phone.
+  phone: z.string().trim().max(30).transform((value) => (value === PHONE_PREFIX.trim() ? '' : value)).optional(),
   state: optional,
   postal_code: z.string().trim().regex(/^([1-9]\d{5})?$/).optional(),
 };
 const createInput = z.object({name: personOrSalonName, owner_name: personOrSalonName, owner_email: z.email().max(254), city: text, area: text, ...placeInput,
-  plan_id: z.union([z.uuid(), z.literal('')]).optional(), status: z.enum(['pending', 'approved']).optional()});
-const editInput = createInput.pick({name: true, city: true, area: true, address: true, phone: true, state: true, postal_code: true});
+  plan_id: z.union([z.uuid(), z.literal('')]).optional(), status: z.enum(['pending', 'approved']).optional(), category_id: z.uuid(), email_code_id: z.uuid()});
+const category = z.union([z.uuid(), z.literal('')]).optional();
+const editInput = createInput.pick({name: true, city: true, area: true, address: true, phone: true, state: true, postal_code: true}).extend({category_id: category});
+const accessReply = z.object({id: z.string(), login_url: z.url(), temporary_password: z.string().nullable()});
 const ownerEmailInput = z.object({owner_email: z.string().trim().toLowerCase().pipe(createInput.shape.owner_email)});
 const salonId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -68,17 +73,101 @@ const invalidInput = (error: z.ZodError) => {
   return failed(wrong('postal_code') ? 'Enter a 6-digit PIN code, or leave it empty.' : 'Check all fields.');
 };
 
+type Handover = {suffix?: string; body?: object; email: string; saved: string; conflict: string; refused: string};
+
+/** A call that answers with how the owner signs in. The password goes back to the screen and nowhere else. */
+async function handOver(token: string, {suffix, body, email, saved, conflict, refused}: Handover): Promise<SalonResult> {
+  let response: Response;
+  try {
+    response = await backend(
+      moduleFor('SUPER_ADMIN', 'tenants')!.endpoint,
+      {method: 'POST', headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'}, body: body && JSON.stringify(body)},
+      {},
+      suffix,
+    );
+    if (response.ok) {
+      revalidatePath('/dashboard', 'layout');
+      const reply = accessReply.safeParse(await response.json().catch(() => null));
+      if (!reply.success) return {ok: true, message: saved};
+      return {ok: true, message: saved, access: {loginUrl: reply.data.login_url, email, password: reply.data.temporary_password}};
+    }
+  } catch {
+    return failed('Service unavailable. Try again.');
+  }
+  if (response.status === 404) return failed('This salon was not found. Reload the page.');
+  if (response.status === 409) return failed(conflict);
+  if (response.status === 422) return failed(refused);
+  if (response.status === 429) return failed('Too many requests. Wait a few minutes and try again.');
+  return failed('Service unavailable. Try again.');
+}
+
 export async function createSalon(_previous: SalonResult, form: FormData): Promise<SalonResult> {
   const token = await writerToken();
   if (!(form instanceof FormData)) return failed('Invalid request.');
   const values = createInput.safeParse(Object.fromEntries(form));
   if (!values.success) return invalidInput(values.error);
-  return write(token, {
-    method: 'POST',
+  return handOver(token, {
     // No plan is sent by leaving it out; the backend refuses an empty one.
     body: {values: {...values.data, plan_id: values.data.plan_id || undefined}},
-    saved: 'Salon created. The owner will receive an invitation by email.',
+    email: values.data.owner_email,
+    saved: 'Tenant created.',
     conflict: 'This owner email is already registered.',
+    refused: 'The backend refused these values. Check each field, and verify the owner email again.',
+  });
+}
+
+const emailOnly = ownerEmailInput.shape.owner_email;
+
+export async function newTemporaryPassword(id: string, email: string, _previous: SalonResult): Promise<SalonResult> {
+  const token = await writerToken();
+  const to = emailOnly.safeParse(email);
+  if (!salonId.safeParse(id).success || !to.success) return failed('Invalid request.');
+  return handOver(token, {
+    suffix: `/${id}/temporary-password`,
+    email: to.data,
+    saved: 'New temporary password made. The earlier one no longer works.',
+    conflict: 'The owner has already set their own password.',
+    refused: 'The backend refused this request.',
+  });
+}
+
+const codeReply = z.object({id: z.uuid()});
+
+export async function sendOwnerCode(email: string, name: string): Promise<CodeResult> {
+  const token = await writerToken();
+  const values = z.object({owner_email: emailOnly, owner_name: personOrSalonName}).safeParse({owner_email: email, owner_name: name});
+  if (!values.success) return failed('Enter the owner name and a valid email.');
+  try {
+    const response = await backend(
+      moduleFor('SUPER_ADMIN', 'tenants')!.endpoint,
+      {method: 'POST', headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'}, body: JSON.stringify({values: values.data})},
+      {},
+      '/email-code',
+    );
+    if (response.ok) {
+      const {id} = codeReply.parse(await response.json());
+      // Requested, not sent: the email worker sends it and this screen cannot know when.
+      return {ok: true, id, message: `Code requested for ${values.data.owner_email}. Ask the owner to read it to you.`};
+    }
+    if (response.status === 409) return failed('This email address already works at a business.');
+    if (response.status === 422) return failed('This email address cannot be used for a salon owner.');
+    if (response.status === 429) return failed('Too many codes for this address. Try again in an hour.');
+  } catch {
+    // Falls through to the general answer.
+  }
+  return failed('Service unavailable. Try again.');
+}
+
+export async function verifyOwnerCode(id: string, code: string): Promise<CodeResult> {
+  const token = await writerToken();
+  if (!z.uuid().safeParse(id).success || !/^\d{6}$/.test(code)) return failed('Enter the 6-digit code.');
+  return write(token, {
+    method: 'POST',
+    body: {values: {code}},
+    suffix: `/email-code/${id}/verify`,
+    saved: 'Email verified.',
+    conflict: 'Send a new code.',
+    refused: 'That code is wrong or has expired.',
   });
 }
 
@@ -89,7 +178,7 @@ export async function updateSalon(id: string, _previous: SalonResult, form: Form
   if (!values.success) return invalidInput(values.error);
   return write(token, {
     method: 'PATCH',
-    body: {id, values: values.data},
+    body: {id, values: {...values.data, category_id: values.data.category_id || undefined}},
     saved: 'Saved.',
     conflict: 'Another salon already has these details.',
   });

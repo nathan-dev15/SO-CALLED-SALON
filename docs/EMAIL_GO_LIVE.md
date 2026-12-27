@@ -52,7 +52,8 @@ The email worker   (python -m app.jobs.email_worker)
 
 | Kind | Triggered by | Content | Link lifetime | On `development` today |
 |---|---|---|---|---|
-| `invitation` | The Super Admin creates a salon (the owner is invited), uses "Resend invitation" (`POST /api/v1/admin/tenants/{id}/invite`) or changes the owner's email before it was accepted (`PATCH /api/v1/admin/tenants`). A salon owner adds a stylist, re-adds a deactivated one or uses "Resend invitation" (`POST /api/v1/partner/stylists`, `POST /api/v1/partner/stylists/{id}/invite`). An owner who adds themself as a stylist is active at once and gets no mail | Link to `WEB_BASE_URL/invitation/accept#token=...` | 72 hours, one use | Yes |
+| `owner_email_code` | The Super Admin asks to verify an owner's address before creating a salon (`POST /api/v1/admin/tenants/email-code`) | A six-digit code, no link | 10 minutes, 5 tries, 3 sends per address in an hour | Arrives with release 1 (migration 0037). Creating a salon needs it, so the email worker must be running |
+| `invitation` | The Super Admin uses "Resend invitation" (`POST /api/v1/admin/tenants/{id}/invite`) or changes the owner's email before it was accepted (`PATCH /api/v1/admin/tenants`). A salon owner adds a stylist, re-adds a deactivated one or uses "Resend invitation" (`POST /api/v1/partner/stylists`, `POST /api/v1/partner/stylists/{id}/invite`). An owner who adds themself as a stylist is active at once and gets no mail | Link to `WEB_BASE_URL/invitation/accept#token=...` | 72 hours, one use | Yes |
 | `password_reset` | Someone submits "Forgot password" (`POST /api/v1/auth/password/forgot`). A mail is queued only for an active account that is not a Super Admin. The page always answers "accepted", so it never reveals whether an account exists | Link to `/password/reset#token=...` | 30 minutes, one use | Yes |
 | `email_verification` | A customer registers with a new or still unverified address (`POST /api/v1/customer/register`), or asks for the mail again (`POST /api/v1/auth/email/resend`) | Link to `/verify-email#token=...` | 24 hours, one use | Yes. The page behind the link is a 404 unless `BOOKING_ENABLED=true` |
 | `account_exists` | Someone registers with an address that already has an active, verified account | Notice, no link | None | Yes. Reachable only while customer registration is on |
@@ -234,9 +235,9 @@ Needs the web app and the admin app running with the production settings, the AP
 | Step | Do this | Mail you should get within about 10 seconds | Check |
 |---|---|---|---|
 | 1 | Create the first Super Admin as in [SUPER_ADMIN_SETUP.md](SUPER_ADMIN_SETUP.md) | None | You can sign in to the admin app |
-| 2 | Admin app, Salons, "Add salon". Owner email: your mailbox A | `invitation`, subject "Your invitation to <salon name>" | The link starts with your `WEB_BASE_URL` and ends with `#token=` and a long code. It says it works once and for 72 hours |
-| 3 | Before using that link, click "Resend invitation" for the same salon | A second `invitation` | The first link no longer works. The second opens the "set your password" page |
-| 4 | Accept the invitation from mailbox A, then sign in at the owner sign-in (`/partner/login`) | None | Sign-in works. Using the same link again fails |
+| 2 | Admin app, Manage tenants, "Create tenant". Owner email: your mailbox A, then ask for the code | `owner_email_code`, subject "Your SO-CALLED SALON verification code" | Six digits, valid 10 minutes. No link |
+| 3 | Enter the code, finish the form and create the tenant | None | The screen shows the sign-in address and a temporary password once |
+| 4 | Sign in at the owner sign-in (`/partner/login`) with mailbox A and the temporary password | None | You are asked for a new password before anything else. After it, signing in with the new one works and the temporary one fails |
 | 5 | Open `/password/forgot` and enter mailbox A | `password_reset`, subject "Reset your password", valid 30 minutes | The link opens `/password/reset`, works once, and the new password works. A fourth request for the same address within the hour is refused with HTTP 429 (section 7.6) |
 | 6 | As the owner, `/partner/stylists`: add a stylist with your second mailbox B | `invitation` to B | B can set a password and sign in at `/stylist/login` |
 | 7 | Admin app: add a second test salon with owner mailbox C, then "Reject" it | `salon_rejected`, subject "Your registration of <salon name> was not approved" | No link in it. The text reads well |

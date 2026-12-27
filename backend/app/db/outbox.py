@@ -17,7 +17,8 @@ from sqlalchemy import Row, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.db.models.identity import OneTimeToken, User
+from app.core.security import hash_email_code
+from app.db.models.identity import EmailCode, OneTimeToken, User
 from app.db.models.messaging import MAX_ATTEMPTS, EmailKind, EmailOutbox, EmailStatus
 from app.db.models.salon import Tenant
 from app.db.session import Scope, set_scope, try_advisory_lock
@@ -27,6 +28,8 @@ from app.db.tokens import ACCOUNT_LOCK
 RETRY_DELAYS = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 60))
 _OUTBOX = EmailOutbox.__table__
 _TOKENS = OneTimeToken.__table__
+_CODES = EmailCode.__table__
+CODE_LIFETIME = timedelta(minutes=10)
 _USERS = User.__table__
 _TENANTS = Tenant.__table__
 
@@ -121,6 +124,7 @@ def claim_due_email(
     token_hash: bytes,
     lifetimes: Mapping[str, timedelta],
     lease: timedelta,
+    code: str | None = None,
 ) -> ClaimedEmail | None:
     """Claim one due row in the caller's `salon_worker` transaction. Commit before sending.
 
@@ -129,7 +133,9 @@ def claim_due_email(
     2. If an attempt is left, count it and move `next_attempt_at` forward by `lease`.
     3. If an attempt is left, `lifetimes` names the kind and the token is unused, store
        `token_hash` on the token, expiring that long from now.
-    4. Read the recipient, the salon name and whether the token is used.
+    4. For an email code, store the hash of `code` on its row; a replaced row counts as
+       a used token.
+    5. Read the recipient, the salon name and whether the token is used.
 
     With no attempt left nothing is written and `attempt` is `MAX_ATTEMPTS + 1`; the caller
     records `failed`.
@@ -161,6 +167,19 @@ def claim_due_email(
                 )
             ).rowcount
             token_used = not stored  # used since it was read
+    if row.kind == EmailKind.OWNER_EMAIL_CODE and attempt_left and code is not None:
+        token_used = not session.execute(
+            update(_CODES)
+            .where(
+                _CODES.c.id == row.event_id,
+                _CODES.c.used_at.is_(None),
+                _CODES.c.verified_at.is_(None),
+            )
+            .values(
+                code_hash=hash_email_code(row.event_id, code),
+                expires_at=func.clock_timestamp() + CODE_LIFETIME,
+            )
+        ).rowcount
     recipient = session.execute(
         select(_USERS.c.email, _USERS.c.name, _USERS.c.status).where(_USERS.c.id == row.user_id)
     ).one()

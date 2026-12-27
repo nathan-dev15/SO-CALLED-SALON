@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     LargeBinary,
+    SmallInteger,
     UniqueConstraint,
     text,
 )
@@ -64,8 +65,33 @@ class Credential(Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(_user_fk(), primary_key=True)
     password_hash: Mapped[str]
+    must_change: Mapped[bool] = mapped_column(server_default=text("false"))
+    temporary_expires_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
+
+
+class EmailCode(Base):
+    """A code that proves an address before a business is created for it. The email worker
+    sets `code_hash` and `expires_at` when it sends the code, as it does for link tokens.
+    """
+
+    __tablename__ = "email_codes"
+    __table_args__ = (
+        Index("email_codes_user_id_idx", "user_id", "requested_by"),
+        Index("email_codes_requested_by_idx", "requested_by"),
+        {"schema": "identity"},
+    )
+
+    id: Mapped[uuid.UUID] = uuid_key()
+    user_id: Mapped[uuid.UUID] = mapped_column(_user_fk())
+    requested_by: Mapped[uuid.UUID] = mapped_column(_user_fk())
+    code_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
+    expires_at: Mapped[datetime | None]
+    attempts: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    verified_at: Mapped[datetime | None]
+    used_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = created_at()
 
 
 class PlatformAdmin(Base):

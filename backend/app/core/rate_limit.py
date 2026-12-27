@@ -41,6 +41,7 @@ ACCOUNT_CLOSURE = Limit("account.closure", 5, _QUARTER_HOUR)
 ADMIN_REPORTS = Limit("admin.reports", 6, 60)
 # A stolen session must not be able to guess the current password.
 ADMIN_PASSWORD_CHANGE = Limit("admin.password", 5, _QUARTER_HOUR)
+PASSWORD_CHANGE = Limit("password.change", 5, _QUARTER_HOUR)
 
 # Every signed-in request, per account.
 ACCOUNT_READS = Limit("account.read", 300, 60)
@@ -65,6 +66,7 @@ FORGOT_EMAIL = Limit("forgot.email", 3, _HOUR)
 RESET_IP = Limit("reset.ip", 10, _HOUR)
 ACCEPT_IP = Limit("accept.ip", 10, _HOUR)
 INVITATIONS = Limit("invitation.tenant", 20, _HOUR)
+EMAIL_CODE_SEND = Limit("email_code.send", 3, _HOUR)
 
 # Customer registration, verification and resend (design 9).
 REGISTRATION_IP = Limit("registration.ip", 5, _HOUR)

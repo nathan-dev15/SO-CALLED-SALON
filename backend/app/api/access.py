@@ -51,12 +51,13 @@ class _Public(AccessRule):
 
 
 class _Allow(AccessRule):
-    def __init__(self, roles: tuple[Role, ...], permission: str | None) -> None:
+    def __init__(self, roles: tuple[Role, ...], permission: str | None, temporary: bool) -> None:
         if not roles:
             raise ValueError("A rule needs at least one role")
         if permission and any(permission not in ROLE_PERMISSIONS[role] for role in roles):
             raise ValueError(f"Not every listed role is granted {permission!r}")
         self.roles = frozenset(roles)
+        self.temporary = temporary  # open to an owner who still has a temporary password
 
     def __call__(
         self, request: Request, principal: Principal = Depends(current_principal)
@@ -66,14 +67,20 @@ class _Allow(AccessRule):
         unverified_admin = principal.role is Role.SUPER_ADMIN and not principal.mfa_verified
         if principal.role not in self.roles or unverified_admin:
             raise AppError(403)
+        if principal.must_change_password and not self.temporary:
+            raise AppError(
+                403, code="password_change_required", message="Set a new password to continue."
+            )
         return principal
 
 
 public = _Public()
 
 
-def allow(*roles: Role, permission: str | None = None) -> AccessRule:
-    return _Allow(roles, permission)
+def allow(
+    *roles: Role, permission: str | None = None, temporary: bool = False
+) -> AccessRule:
+    return _Allow(roles, permission, temporary)
 
 
 def _rules_in(dependant: Dependant) -> set[AccessRule]:

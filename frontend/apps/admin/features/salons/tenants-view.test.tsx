@@ -2,14 +2,14 @@ import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {useState, type ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
-import {changeOwnerEmail, changeStatus, resendInvitation, setApproval, updateSalon} from './actions';
+import {changeOwnerEmail, changeStatus, newTemporaryPassword, resendInvitation, setApproval, updateSalon} from './actions';
 import type {ListResult} from '../list/query';
 import {parseQuery, toSearch} from './query';
 import {TenantsView} from './tenants-view';
 
 const router = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn()}));
 vi.mock('next/navigation', () => ({usePathname: () => '/dashboard/tenants', useRouter: () => router}));
-vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), changeStatus: vi.fn(), resendInvitation: vi.fn()}));
+vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), changeStatus: vi.fn(), resendInvitation: vi.fn(), newTemporaryPassword: vi.fn()}));
 // jsdom has no native popover: a plain toggle stands in for it.
 vi.mock('../../components/popover', () => ({
   Popover: ({label, trigger, children}: {label: string; trigger: ReactNode; children: (close: () => void) => ReactNode}) => {
@@ -238,5 +238,13 @@ describe('the address of a list', () => {
     const query = parseQuery({status: ['pending', 'nonsense'], city: ['Chennai'], invite: 'sent', sort: 'price', per: '7', page: '-1'});
     expect(toSearch(query)).toBe('?status=pending&city=Chennai');
     expect(toSearch(parseQuery({}))).toBe('');
+  });
+});
+
+describe('a new temporary password', () => {
+  it.each([['temporary', 1], ['active', 0], ['invited', 0]])('is offered for an owner who is %s: %i', async (owner, buttons) => {
+    view({result: {rows: [row('one', 'Lime Studio', 'approved', owner)]}});
+    const sheet = await manage('Lime Studio');
+    expect(sheet.queryAllByRole('button', {name: 'New temporary password'})).toHaveLength(buttons);
   });
 });

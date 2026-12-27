@@ -47,6 +47,8 @@ class Settings:
     uploads_bucket: str | None = None
     uploads_region: str | None = None
     uploads_endpoint_url: str | None = None  # non-empty only for a local S3 stand-in
+    # Where the public site is, for the sign-in address handed to a new owner.
+    web_base_url: str | None = None
 
     @property
     def is_production(self) -> bool:
@@ -85,5 +87,6 @@ class Settings:
             uploads_bucket=read("UPLOADS_S3_BUCKET"),
             uploads_region=read("UPLOADS_S3_REGION"),
             uploads_endpoint_url=read("UPLOADS_S3_ENDPOINT_URL"),
+            web_base_url=read("WEB_BASE_URL"),
             **{name.lower(): read(name) for name in REQUIRED_IN_PRODUCTION},
         )

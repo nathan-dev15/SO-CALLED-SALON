@@ -51,7 +51,11 @@ From `backend/app/core/config.py` and `backend/app/api/services.py`.
 | `RATE_LIMIT_HMAC_KEY` | Yes in production | None | **Yes** | Start refused. Fewer than 32 characters stops the start. Changing it later resets every rate-limit counter |
 | `ADMIN_IDLE_SECONDS` | No | 900 | No | Super Admin idle timeout. A whole number from 1 to 3600, otherwise the start is refused |
 
-The API needs no mail settings.
+The API needs no mail settings. It does need the public address of the web app:
+
+| Name | Required | Default | Secret | If missing or at a development value |
+|---|---|---|---|---|
+| `WEB_BASE_URL` | Yes | None | No | The sign-in address given to a new salon owner starts with it. Missing: creating a tenant and making a new temporary password answer 503, after the owner has already read out their code. Use the same value as the email worker |
 
 ### 2.2 Email worker
 
@@ -118,10 +122,11 @@ Endpoint variables of the web app, with the value in `.env.example`. Set each ex
 | Group | Variable and default value |
 |---|---|
 | Session and sign-in | `SESSION_ENDPOINT=/api/v1/session`, `LOGIN_ENDPOINT=/api/v1/auth/login`, `LOGOUT_ENDPOINT=/api/v1/auth/logout` |
-| Invitations, passwords | `PASSWORD_FORGOT_ENDPOINT=/api/v1/auth/password/forgot`, `PASSWORD_RESET_ENDPOINT=/api/v1/auth/password/reset`, `INVITATION_ACCEPT_ENDPOINT=/api/v1/auth/invitations/accept` |
+| Invitations, passwords | `PASSWORD_FORGOT_ENDPOINT=/api/v1/auth/password/forgot`, `PASSWORD_RESET_ENDPOINT=/api/v1/auth/password/reset`, `PASSWORD_CHANGE_ENDPOINT=/api/v1/auth/password/change` (missing: a new owner is stuck on the change-password page), `INVITATION_ACCEPT_ENDPOINT=/api/v1/auth/invitations/accept` |
 | Customer email | `EMAIL_VERIFY_ENDPOINT=/api/v1/auth/email/verify`, `EMAIL_RESEND_ENDPOINT=/api/v1/auth/email/resend` |
 | Marketplace | `API_MARKETPLACE_PATH=/public/salons` |
 | Home page | `API_HOME_CONFIG_PATH=/public/home-config`. Missing: the home page shows its default look and ignores the Super Admin's settings |
+| Business types on the home page | `API_TENANT_CATEGORIES_PATH=/public/tenant-categories`. Missing: the section is not shown |
 | Uploads | `UPLOADS_PRESIGN_PATH=/api/v1/uploads/presign`, and `UPLOADS_ORIGIN` (the storage address the browser uploads to; no default, see `.env.example`) |
 | Booking and customer | `BOOKING_AVAILABILITY_PATH=/api/v1/booking/availability`, `BOOKING_HOLD_PATH=/api/v1/booking/holds`, `BOOKING_CONFIRM_PATH=/api/v1/booking/confirm`, `BOOKING_RELEASE_PATH=/api/v1/booking/release`, `BOOKING_CANCEL_PATH=/api/v1/booking/cancel`, `BOOKING_LIST_PATH=/api/v1/customer/appointments`, `CUSTOMER_PROFILE_PATH=/api/v1/customer/profile`, `CUSTOMER_REGISTER_PATH=/api/v1/customer/register` |
 | Salon owner | `TENANT_ADMIN_DASHBOARD_PATH=/api/v1/partner/dashboard`, `TENANT_ADMIN_SALON_PATH=/api/v1/partner/salon`, `TENANT_ADMIN_BRANCHES_PATH=/api/v1/partner/branches`, `TENANT_ADMIN_CATEGORIES_PATH=/api/v1/partner/categories`, `TENANT_ADMIN_SERVICES_PATH=/api/v1/partner/services`, `TENANT_ADMIN_STYLISTS_PATH=/api/v1/partner/stylists`, `TENANT_ADMIN_WORKING_HOURS_PATH=/api/v1/partner/working-hours`, `TENANT_ADMIN_HOLIDAYS_PATH=/api/v1/partner/holidays`, `TENANT_ADMIN_CUSTOMERS_PATH=/api/v1/partner/customers`, `TENANT_ADMIN_SUBSCRIPTIONS_PATH=/api/v1/partner/subscriptions`, `TENANT_ADMIN_APPOINTMENTS_PATH=/api/v1/partner/appointments`, `TENANT_ADMIN_CALENDAR_PATH=/api/v1/partner/calendar`, `TENANT_ADMIN_STYLIST_CALENDAR_PATH=/api/v1/partner/stylist-calendar` |
@@ -142,7 +147,7 @@ From `frontend/apps/admin/.env.example`, `lib/backend.ts`, `lib/entry.ts`, `lib/
 | `NODE_ENV` | Set by the command | As for the web app | No | As for the web app |
 | Endpoint variables | Yes, each | No default in the code | No | Missing: the screen that uses it fails |
 
-Endpoint variables of the admin app, with the value in `.env.example`: `SESSION_ENDPOINT=/api/v1/session`, `LOGIN_ENDPOINT=/api/v1/auth/login`, `LOGOUT_ENDPOINT=/api/v1/auth/logout`, `SUPER_ADMIN_DASHBOARD_PATH=/api/v1/admin/dashboard`, `SUPER_ADMIN_TENANTS_PATH=/api/v1/admin/tenants`, `SUPER_ADMIN_USERS_PATH=/api/v1/admin/users`, `SUPER_ADMIN_PLANS_PATH=/api/v1/admin/plans`, `SUPER_ADMIN_SUBSCRIPTIONS_PATH=/api/v1/admin/subscriptions`, `SUPER_ADMIN_CATEGORIES_PATH=/api/v1/admin/categories` (no such backend route, section 10), `SUPER_ADMIN_AUDIT_PATH=/api/v1/admin/audit`, `SUPER_ADMIN_REPORTS_PATH=/api/v1/admin/reports`, `SUPER_ADMIN_SETTINGS_PATH=/api/v1/admin/settings`, `SUPER_ADMIN_ACCOUNT_PATH=/api/v1/admin/account`, `UPLOADS_PRESIGN_PATH=/api/v1/admin/uploads/presign`. `UPLOADS_ORIGIN` is the storage address the browser uploads pictures to (no default, see `.env.example`); without it the browser blocks the upload.
+Endpoint variables of the admin app, with the value in `.env.example`: `SESSION_ENDPOINT=/api/v1/session`, `LOGIN_ENDPOINT=/api/v1/auth/login`, `LOGOUT_ENDPOINT=/api/v1/auth/logout`, `SUPER_ADMIN_DASHBOARD_PATH=/api/v1/admin/dashboard`, `SUPER_ADMIN_TENANTS_PATH=/api/v1/admin/tenants`, `SUPER_ADMIN_TENANT_CATEGORIES_PATH=/api/v1/admin/tenant-categories` (missing: the required Category list cannot load, so no tenant can be created), `SUPER_ADMIN_USERS_PATH=/api/v1/admin/users`, `SUPER_ADMIN_PLANS_PATH=/api/v1/admin/plans`, `SUPER_ADMIN_SUBSCRIPTIONS_PATH=/api/v1/admin/subscriptions`, `SUPER_ADMIN_CATEGORIES_PATH=/api/v1/admin/categories` (no such backend route, section 10), `SUPER_ADMIN_AUDIT_PATH=/api/v1/admin/audit`, `SUPER_ADMIN_REPORTS_PATH=/api/v1/admin/reports`, `SUPER_ADMIN_SETTINGS_PATH=/api/v1/admin/settings`, `SUPER_ADMIN_ACCOUNT_PATH=/api/v1/admin/account`, `UPLOADS_PRESIGN_PATH=/api/v1/admin/uploads/presign`. `UPLOADS_ORIGIN` is the storage address the browser uploads pictures to (no default, see `.env.example`); without it the browser blocks the upload.
 
 ## 3. Details that decide whether the release works
 

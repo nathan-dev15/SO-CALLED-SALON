@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from types import SimpleNamespace as Found
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +13,7 @@ from app.api.services import Services
 from app.core.errors import AppError
 from app.core.paging import Page
 from app.core.permissions import Role
+from app.core.security import verify_password
 from app.db.models.identity import TokenKind
 from app.db.models.messaging import EmailKind
 from app.db.roles import DbRole
@@ -396,10 +397,11 @@ def salons(monkeypatch, accounts):
         deleted=[],
         accounts=accounts,
         locks=locks,
+        names={},
     )
     repository = tenants.repository
 
-    def add_tenant(session, *, name, address="", phone=""):
+    def add_tenant(session, *, name, address="", phone="", category_id=None):
         assert session.role is DbRole.PLATFORM
         tenant_id = uuid4()
         state.tenants[tenant_id] = {
@@ -455,6 +457,21 @@ def salons(monkeypatch, accounts):
             postal_code=branch.get("postal_code"),
         )
 
+    def activate(session, membership_id):
+        assert session.role is DbRole.AUTH
+        membership = by_id(membership_id)
+        membership.status, membership.accepted_at = "active", "now"
+        return True
+
+    identity = tenants.identity
+    monkeypatch.setattr(identity, "set_temporary_password", lambda s, u, h, t: None)
+    monkeypatch.setattr(identity, "set_name", lambda s, u, name: state.names.update({u: name}))
+    monkeypatch.setattr(identity, "revoke_all_sessions", lambda s, u: None)
+    monkeypatch.setattr(identity, "mark_email_verified", lambda s, u: None)
+    monkeypatch.setattr(identity, "activate_account", lambda s, u: None)
+    monkeypatch.setattr(identity, "activate_new_owner", activate)
+    monkeypatch.setattr(repository, "category_is_active", lambda s, c: c == NEW.category_id)
+
     monkeypatch.setattr(
         repository,
         "works_at_a_business",
@@ -495,37 +512,133 @@ def salons(monkeypatch, accounts):
     return state
 
 
-def _onboarding(tokens=None, limiter=None):
-    return tenants.Onboarding(Invitations(tokens or Tokens()), limiter or Limiter())
+class Codes:
+    """In place of `EmailCodes`: the address counts as verified when its account exists."""
+
+    def __init__(self, accounts):
+        self.accounts = accounts
+
+    def verified_account(self, session, *, code_id, email, requested_by):
+        assert session.role is DbRole.AUTH
+        if email not in self.accounts.by_email:
+            user_id = uuid4()
+            self.accounts.by_email[email] = Account(user_id, "invited", False, None)
+        return self.accounts.by_email[email].id
+
+
+def _onboarding(salons, tokens=None, limiter=None):
+    return tenants.Onboarding(
+        Invitations(tokens or Tokens()),
+        limiter or Limiter(),
+        Codes(salons.accounts),
+        "https://salon.example/",
+    )
+
+
+def _create(service, admin, salons, new=None):
+    """A tenant whose owner is still invited, as those made before release 1 are."""
+    access = service.create_tenant(admin, new or NEW)
+    tenant_id = UUID(access.id)
+    membership = salons.memberships[tenant_id]
+    membership.status, membership.accepted_at = "invited", None
+    return tenant_id
 
 
 NEW = NewTenant(
-    name="Studio", owner_name="Priya", owner_email="priya@example.test", city="Chennai"
+    name="Studio",
+    owner_name="Priya",
+    owner_email="priya@example.test",
+    city="Chennai",
+    category_id=uuid4(),
+    email_code_id=uuid4(),
 )
 
 
-def test_creating_a_salon_invites_its_owner_in_one_transaction(salons):
+def test_creating_a_salon_hands_its_owner_a_temporary_password(salons, monkeypatch):
     admin = actor(Role.SUPER_ADMIN)
     tokens = Tokens()
+    stored = []
+    monkeypatch.setattr(
+        tenants.identity, "set_temporary_password", lambda s, u, h, t: stored.append((u, h, t))
+    )
 
-    tenant_id = _onboarding(tokens).create_tenant(admin, NEW)
+    access = _onboarding(salons, tokens).create_tenant(admin, NEW)
 
+    tenant_id = UUID(access.id)
     assert salons.tenants[tenant_id] == {
         "name": "Studio", "address": "", "phone": "", "approved_at": None, "created_at": WHEN
     }
     assert salons.branches[tenant_id] == {
         "name": "Studio", "city": "Chennai", "area": "", "state": "", "postal_code": "",
     }
-    [token] = tokens.issued
-    assert token["user_id"] == salons.owners[tenant_id]
-    assert salons.accounts.emails[0]["tenant_id"] == tenant_id
+    assert access.login_url == "https://salon.example/partner/login"
+    [(user_id, hashed, lifetime)] = stored
+    assert user_id == salons.owners[tenant_id] and lifetime.total_seconds() == 72 * 3600
+    assert verify_password(access.temporary_password, hashed)
+    assert len(access.temporary_password) == 16
+    assert not set("0O1lI") & set(access.temporary_password)
+    assert salons.memberships[tenant_id].status == "active"
+    assert tokens.issued == [] and salons.accounts.emails == []
+    assert salons.names == {user_id: NEW.owner_name}  # not proven before, so the form wins
     assert [(e[0], e[2]) for e in admin.events] == [("tenant.created", tenant_id)]
+    assert access.temporary_password not in repr(admin.events)
     assert admin.db.committed == 1
+
+
+def test_an_owner_with_a_proven_password_keeps_it(salons, monkeypatch):
+    salons.accounts.by_email["priya@example.test"] = Account(uuid4(), "active", True, "h")
+    monkeypatch.setattr(
+        tenants.identity, "set_temporary_password", lambda *a: pytest.fail("password replaced")
+    )
+    access = _onboarding(salons).create_tenant(actor(Role.SUPER_ADMIN), NEW)
+    assert access.temporary_password is None
+    assert salons.names == {}  # an account already in use keeps its name
+
+
+def test_a_password_set_before_the_address_was_proven_is_replaced(salons, monkeypatch):
+    salons.accounts.by_email["priya@example.test"] = Account(uuid4(), "active", False, "h")
+    replaced = []
+    monkeypatch.setattr(
+        tenants.identity, "set_temporary_password", lambda s, u, h, t: replaced.append(u)
+    )
+    access = _onboarding(salons).create_tenant(actor(Role.SUPER_ADMIN), NEW)
+    assert access.temporary_password and len(replaced) == 1
+
+
+def test_an_unknown_or_inactive_category_is_refused(salons):
+    new = NEW.model_copy(update={"category_id": uuid4()})
+    with pytest.raises(AppError) as refused:
+        _onboarding(salons).create_tenant(actor(Role.SUPER_ADMIN), new)
+    assert refused.value.status_code == 422 and salons.tenants == {}
+
+
+@pytest.mark.parametrize("has_temporary", [True, False])
+def test_a_new_temporary_password_only_before_the_owner_set_one(
+    salons, monkeypatch, has_temporary
+):
+    admin, limiter = actor(Role.SUPER_ADMIN), Limiter()
+    service = _onboarding(salons, limiter=limiter)
+    tenant_id = UUID(service.create_tenant(admin, NEW).id)
+    monkeypatch.setattr(
+        tenants.identity, "has_temporary_password", lambda s, u: has_temporary
+    )
+    if not has_temporary:
+        with pytest.raises(AppError) as refused:
+            service.new_temporary_password(admin, tenant_id)
+        assert refused.value.status_code == 409
+        return
+    access = service.new_temporary_password(admin, tenant_id)
+    assert len(access.temporary_password) == 16
+    assert limiter.counted == [("invitation.tenant", str(tenant_id))]
+    assert admin.events[-1][0] == "tenant.temporary_password_issued"
+    with pytest.raises(AppError) as unknown:
+        service.new_temporary_password(admin, uuid4())
+    assert unknown.value.status_code == 404
 
 
 @pytest.mark.parametrize("case", ["already at a business", "super admin"])
 def test_an_email_that_cannot_own_a_new_salon_is_409(salons, case):
-    service = _onboarding()
+    service = _onboarding(salons)
     if case == "super admin":
         user_id = uuid4()
         salons.accounts.by_email["priya@example.test"] = Account(user_id, "active", True, "h")
@@ -543,14 +656,14 @@ def test_an_email_that_cannot_own_a_new_salon_is_409(salons, case):
 
 def test_resending_replaces_the_owner_link(salons):
     admin, tokens, limiter = actor(Role.SUPER_ADMIN), Tokens(), Limiter()
-    service = _onboarding(tokens, limiter)
-    tenant_id = service.create_tenant(admin, NEW)
+    service = _onboarding(salons, tokens, limiter)
+    tenant_id = _create(service, admin, salons)
 
     service.resend_invitation(admin, tenant_id)
 
     membership = salons.memberships[tenant_id]
-    assert [t["membership_id"] for t in tokens.issued] == [membership.id] * 2
-    assert [m["tenant_id"] for m in salons.accounts.emails] == [tenant_id] * 2
+    assert [t["membership_id"] for t in tokens.issued] == [membership.id]
+    assert [m["tenant_id"] for m in salons.accounts.emails] == [tenant_id]
     assert limiter.counted == [("invitation.tenant", str(tenant_id))]
     assert admin.events[-1][:3] == ("tenant.invitation_resent", tenant_id, tenant_id)
     assert admin.db.committed == 2
@@ -558,8 +671,8 @@ def test_resending_replaces_the_owner_link(salons):
 
 def test_resending_to_a_disabled_owner_who_never_accepted_invites_them_again(salons):
     admin = actor(Role.SUPER_ADMIN)
-    service = _onboarding()
-    tenant_id = service.create_tenant(admin, NEW)
+    service = _onboarding(salons)
+    tenant_id = _create(service, admin, salons)
     salons.memberships[tenant_id].status = "disabled"
 
     service.resend_invitation(admin, tenant_id)
@@ -573,8 +686,8 @@ def test_resending_to_a_disabled_owner_who_never_accepted_invites_them_again(sal
 )
 def test_a_refused_resend_issues_no_token(salons, case, status):
     admin, tokens = actor(Role.SUPER_ADMIN), Tokens()
-    service = _onboarding(tokens)
-    tenant_id = service.create_tenant(admin, NEW)
+    service = _onboarding(salons, tokens)
+    tenant_id = _create(service, admin, salons)
     membership = salons.memberships[tenant_id]
     if case == "active":
         membership.status, membership.accepted_at = "active", "then"
@@ -587,14 +700,14 @@ def test_a_refused_resend_issues_no_token(salons, case, status):
         service.resend_invitation(admin, uuid4() if case == "unknown" else tenant_id)
 
     assert refused.value.status_code == status
-    assert len(tokens.issued) == 1
+    assert tokens.issued == []
     assert admin.db.rolled_back == 1
 
 
 def test_a_full_invitation_limit_stops_a_resend(salons):
     admin = actor(Role.SUPER_ADMIN)
     with pytest.raises(AppError) as refused:
-        _onboarding(limiter=Limiter(refuse="invitation.tenant")).resend_invitation(
+        _onboarding(salons, limiter=Limiter(refuse="invitation.tenant")).resend_invitation(
             admin, uuid4()
         )
     assert refused.value.status_code == 429
@@ -603,10 +716,10 @@ def test_a_full_invitation_limit_stops_a_resend(salons):
 
 def test_approval_and_withdrawal_change_only_what_was_sent(salons):
     admin = actor(Role.SUPER_ADMIN)
-    tenant_id = _onboarding().create_tenant(admin, NEW)
+    tenant_id = _create(_onboarding(salons), admin, salons)
 
     approve = TenantChanges(status="approved")
-    [row] = _onboarding().update_tenant(admin, tenant_id, approve).rows
+    [row] = _onboarding(salons).update_tenant(admin, tenant_id, approve).rows
     assert row.values == {
         "name": "Studio",
         "owner_name": "Priya",
@@ -620,11 +733,13 @@ def test_approval_and_withdrawal_change_only_what_was_sent(salons):
         "status": "approved",
         "owner_status": "invited",
         "plan": "",
+        "category_id": "",
+        "category": "",
         "created_at": WHEN.isoformat(),
     }
     assert admin.events[-1] == ("tenant.updated", tenant_id, tenant_id, {"status": "approved"})
 
-    [row] = _onboarding().update_tenant(
+    [row] = _onboarding(salons).update_tenant(
         admin, tenant_id, TenantChanges(status="pending", area="Adyar")
     ).rows
     assert (row.values["status"], row.values["area"], row.values["city"]) == (
@@ -636,14 +751,14 @@ def test_approval_and_withdrawal_change_only_what_was_sent(salons):
 
 def test_an_unknown_salon_is_404(salons):
     with pytest.raises(AppError) as refused:
-        _onboarding().update_tenant(actor(Role.SUPER_ADMIN), uuid4(), TenantChanges(name="X"))
+        _onboarding(salons).update_tenant(actor(Role.SUPER_ADMIN), uuid4(), TenantChanges(name="X"))
     assert refused.value.status_code == 404
 
 
 def test_changing_the_owner_email_replaces_the_membership_and_the_link(salons, monkeypatch):
     admin, tokens, limiter = actor(Role.SUPER_ADMIN), Tokens(), Limiter()
-    service = _onboarding(tokens, limiter)
-    tenant_id = service.create_tenant(admin, NEW)
+    service = _onboarding(salons, tokens, limiter)
+    tenant_id = _create(service, admin, salons)
     old = salons.memberships[tenant_id]
     delete = invitations_module.repository.delete_unused_invitations
 
@@ -663,7 +778,7 @@ def test_changing_the_owner_email_replaces_the_membership_and_the_link(salons, m
     assert row.values["owner_email"] == "right@example.test"
     assert (old.status, new.status) == ("disabled", "invited")
     assert new.user_id != old.user_id
-    assert [t["membership_id"] for t in tokens.issued] == [old.id, new.id]
+    assert [t["membership_id"] for t in tokens.issued] == [new.id]
     assert salons.deleted == [old.id]
     assert limiter.counted == [("invitation.tenant", str(tenant_id))]
     assert "tenant.owner_changed" in [e[0] for e in admin.events]
@@ -676,8 +791,8 @@ def test_changing_the_owner_email_replaces_the_membership_and_the_link(salons, m
 
 def test_an_owner_accepting_during_email_correction_keeps_their_membership(salons, monkeypatch):
     admin, tokens = actor(Role.SUPER_ADMIN), Tokens()
-    service = _onboarding(tokens)
-    tenant_id = service.create_tenant(admin, NEW)
+    service = _onboarding(salons, tokens)
+    tenant_id = _create(service, admin, salons)
     old = salons.memberships[tenant_id]
 
     def accepted_before_withdrawal(session, membership_id):
@@ -694,15 +809,15 @@ def test_an_owner_accepting_during_email_correction_keeps_their_membership(salon
 
     assert refused.value.status_code == 409
     assert salons.memberships[tenant_id] is old and old.status == "active"
-    assert len(salons.history) == len(tokens.issued) == 1
+    assert len(salons.history) == 1 and tokens.issued == []
     assert [e[0] for e in admin.events] == ["tenant.created"]
     assert admin.db.rolled_back == 1
 
 
 def test_an_unchanged_owner_email_sends_nothing_even_after_acceptance(salons):
     admin, tokens = actor(Role.SUPER_ADMIN), Tokens()
-    service = _onboarding(tokens)
-    tenant_id = service.create_tenant(admin, NEW)
+    service = _onboarding(salons, tokens)
+    tenant_id = _create(service, admin, salons)
     membership = salons.memberships[tenant_id]
     membership.status, membership.accepted_at = "active", "then"
 
@@ -710,7 +825,7 @@ def test_an_unchanged_owner_email_sends_nothing_even_after_acceptance(salons):
         admin, tenant_id, TenantChanges(owner_email="PRIYA@example.test", name="New name")
     )
 
-    assert len(tokens.issued) == 1 and membership.status == "active"
+    assert tokens.issued == [] and membership.status == "active"
 
 
 @pytest.mark.parametrize(
@@ -718,15 +833,15 @@ def test_an_unchanged_owner_email_sends_nothing_even_after_acceptance(salons):
 )
 def test_a_refused_owner_change_keeps_the_old_link(salons, case, status):
     admin, tokens = actor(Role.SUPER_ADMIN), Tokens()
-    service = _onboarding(tokens)
-    tenant_id = service.create_tenant(admin, NEW)
+    service = _onboarding(salons, tokens)
+    tenant_id = _create(service, admin, salons)
     membership = salons.memberships[tenant_id]
     email = "other@example.test"
     if case == "accepted":
         membership.status, membership.accepted_at = "active", "then"
     elif case == "works elsewhere":
         other = NEW.model_copy(update={"owner_email": email})
-        service.create_tenant(admin, other)
+        _create(service, admin, salons, other)
     else:
         user_id = uuid4()
         salons.accounts.by_email[email] = Account(user_id, "active", True, "h")
@@ -764,14 +879,17 @@ def _client(app, who, **services):
 
 def test_the_admin_route_answers_201_with_the_new_id(app, salons, audit_log):
     admin = actor(Role.SUPER_ADMIN)
-    client = _client(app, admin, onboarding=_onboarding())
-    values = NEW.model_dump(exclude_unset=True)
+    client = _client(app, admin, onboarding=_onboarding(salons))
+    values = NEW.model_dump(exclude_unset=True, mode="json")
 
     response = client.post("/api/v1/admin/tenants", json={"values": values})
 
     assert response.status_code == 201
     [tenant_id] = salons.tenants
-    assert response.json() == {"id": str(tenant_id)}
+    assert response.headers["cache-control"] == "no-store"
+    assert set(response.json()) == {"id", "login_url", "temporary_password"}
+    salons.memberships[tenant_id].status = "invited"  # one made before release 1
+    salons.memberships[tenant_id].accepted_at = None
     for bad in ({"owner_email": "nobody"}, {"city": ""}, {"status": "suspended"}):
         refused = client.post("/api/v1/admin/tenants", json={"values": values | bad})
         assert refused.status_code == 422

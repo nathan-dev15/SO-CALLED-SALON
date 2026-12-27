@@ -1,16 +1,19 @@
 'use client';
 import Link from 'next/link';
-import {startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode} from 'react';
+import {startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {AccessCard} from './access-card';
 import {createSalon, type SalonResult} from './actions';
+import {EmailVerify} from './email-verify';
+import {PHONE_PREFIX} from './phone';
 
 const initial: SalonResult = {ok: false, message: ''};
 const input = 'w-full min-h-11 rounded-xl border border-[color:var(--line)] bg-[color:var(--white)] px-3 font-normal';
 
 export type PlanOption = {id: string; label: string};
 
-/** The new-tenant screen: the shop on one side, its owner on the other. The owner sets their own password from
-    the emailed invitation, so none is asked for here. */
-export function CreateTenant({plans}: {plans: PlanOption[] | null}) {
+/** The new-tenant screen: the shop on one side, its owner on the other. The owner's email is proven with a code,
+    and the server makes a temporary password, so none is asked for here. */
+export function CreateTenant({plans, categories}: {plans: PlanOption[] | null; categories: PlanOption[] | null}) {
   const [result, submit, pending] = useActionState(createSalon, initial);
   const form = useRef<HTMLFormElement>(null);
   // Submitting from onSubmit keeps what was typed when the save fails; `action` covers a post before hydration.
@@ -19,8 +22,15 @@ export function CreateTenant({plans}: {plans: PlanOption[] | null}) {
     const data = new FormData(event.currentTarget);
     startTransition(() => submit(data));
   };
+  const [codeId, setCodeId] = useState('');
+  // A new number draws the email block afresh for the next tenant.
+  const [round, setRound] = useState(0);
   useEffect(() => {
-    if (!pending && result.ok) form.current?.reset();
+    if (!pending && result.ok) {
+      form.current?.reset();
+      setCodeId('');
+      setRound((n) => n + 1);
+    }
   }, [pending, result]);
 
   return (
@@ -33,21 +43,29 @@ export function CreateTenant({plans}: {plans: PlanOption[] | null}) {
         </div>
         <Link className="ui-btn ui-btn-outline" href="/dashboard/tenants"><span aria-hidden="true">← </span>Back to tenants</Link>
       </div>
+      {result.access && <AccessCard access={result.access} />}
       <form ref={form} action={submit} onSubmit={save} aria-label="Create tenant" className="grid gap-4">
         <div className="grid items-stretch gap-4 lg:grid-cols-2">
           <Card title="Shop address">
             <Field label="Shop name"><input name="name" required maxLength={120} className={input} /></Field>
+            <Field label="Category">
+              <select name="category_id" required defaultValue="" className={input}>
+                <option value="" disabled>Choose a category</option>
+                {categories?.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+              </select>
+            </Field>
+            {categories === null && <p role="alert" className="ui-field-error">Categories could not be loaded. Reload the page.</p>}
+            {categories?.length === 0 && <p className="ui-muted">There are no active categories yet. <Link className="underline" href="/dashboard/tenant-categories">Add a category</Link></p>}
             <Field label="Street / building address"><input name="address" maxLength={500} autoComplete="off" className={input} /></Field>
             <Field label="Locality"><input name="area" required maxLength={200} className={input} /></Field>
             <Field label="City"><input name="city" required maxLength={200} defaultValue="Chennai" className={input} /></Field>
             <Field label="State"><input name="state" maxLength={500} defaultValue="Tamil Nadu" className={input} /></Field>
             <Field label="PIN code"><input name="postal_code" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} data-error="Enter a 6-digit PIN code." className={input} /></Field>
-            <Field label="Shop phone" hint="Shown on the salon's public page."><input name="phone" type="tel" maxLength={30} className={input} /></Field>
+            <Field label="Shop phone" hint="Shown on the salon's public page."><input name="phone" type="tel" maxLength={30} defaultValue={PHONE_PREFIX} className={input} /></Field>
           </Card>
           <Card title="Owner account">
-            <Field label="Owner name"><input name="owner_name" required maxLength={120} className={input} /></Field>
-            <Field label="Owner email"><input name="owner_email" type="email" required maxLength={254} autoComplete="off" className={input} /></Field>
-            <p className="rounded-xl bg-[color:var(--tone-ok-bg)] p-3 text-sm text-[color:var(--tone-ok-fg)]">The owner gets an invitation by email and sets their own password.</p>
+            <EmailVerify key={round} onVerified={setCodeId} />
+            <input type="hidden" name="email_code_id" value={codeId} readOnly />
             <Field label="Subscription plan">
               <select name="plan_id" defaultValue="" className={input}>
                 <option value="">No plan yet (trial)</option>
@@ -65,7 +83,8 @@ export function CreateTenant({plans}: {plans: PlanOption[] | null}) {
           </Card>
         </div>
         <p role="status" className={result.message ? `rounded-xl p-3 text-sm ${result.ok ? 'bg-[color:var(--tone-ok-bg)] text-[color:var(--tone-ok-fg)]' : 'bg-[color:var(--tone-bad-bg)] text-[color:var(--tone-bad-fg)]'}` : undefined}>{result.message}</p>
-        <button disabled={pending} className="ui-btn ui-btn-primary w-full">{pending ? 'Saving…' : 'Save tenant'}</button>
+        {!codeId && <p className="ui-muted">Verify the owner email to save.</p>}
+        <button disabled={pending || !codeId} className="ui-btn ui-btn-primary w-full">{pending ? 'Saving…' : 'Save tenant'}</button>
       </form>
     </div>
   );

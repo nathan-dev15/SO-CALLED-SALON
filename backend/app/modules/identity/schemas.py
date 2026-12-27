@@ -45,6 +45,13 @@ class AcceptInvitationRequest(ResetPasswordRequest):
     pass
 
 
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=256)  # never trimmed
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+
 class Accepted(BaseModel):
     accepted: bool = True
 
@@ -64,3 +71,5 @@ class SessionInfo(BaseModel):
     # A stylist's own salon: "suspended" is the cue for the portal's warning banner. Left out for
     # every other role, and when it cannot be read.
     salon_status: Literal["active", "suspended"] | None = None
+    # Only ever true: the portal sends such an account to set a new password.
+    must_change_password: bool | None = None

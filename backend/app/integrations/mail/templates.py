@@ -122,6 +122,22 @@ def account_exists(*, to: str, name: str) -> OutgoingEmail:
     )
 
 
+def owner_email_code(*, to: str, name: str, code: str) -> OutgoingEmail:
+    return _notice(
+        to=to,
+        subject="Your SO-CALLED SALON verification code",
+        name=name,
+        body=(
+            f"Your code is {code}. Give it to the SO-CALLED SALON team member who is "
+            "setting up your business, to confirm that this email address is yours."
+        ),
+        closing=(
+            "The code lasts 10 minutes. If you did not expect it, ignore this email and "
+            "do not share the code."
+        ),
+    )
+
+
 def _notice(*, to: str, subject: str, name: str, body: str, closing: str) -> OutgoingEmail:
     """A message with no link and no token, so nothing in it can be used by someone else."""
     name = _one_line(name)

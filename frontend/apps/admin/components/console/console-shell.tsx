@@ -26,6 +26,7 @@ const ICONS: Record<string, string> = {
   reports: 'M5 20v-8M12 20V5M19 20v-5M3 20h18',
   notifications: 'M18 9a6 6 0 0 0-12 0c0 6-3 7-3 7h18s-3-1-3-7M10 20h4',
   menus: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  'tenant-categories': 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z',
   audit: 'M12 3L5 5.6v5.8c0 4.2 2.9 7.9 7 9.1c4.1-1.2 7-4.9 7-9.1V5.6zM9 12l2.2 2.3L15.3 10',
   settings: 'M12 15.2a3.2 3.2 0 1 0 0-6.4a3.2 3.2 0 0 0 0 6.4M12 2.5v2.8M12 18.7v2.8M21.5 12h-2.8M5.3 12H2.5M18.7 5.3l-2 2M7.3 16.7l-2 2M18.7 18.7l-2-2M7.3 7.3l-2-2',
 };

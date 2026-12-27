@@ -1,6 +1,9 @@
 'use server';
+import {cookies} from 'next/headers';
+import {redirect} from 'next/navigation';
 import {z} from 'zod';
 import {backend} from './backend';
+import {cookieName, validateToken} from './session';
 // Invitation acceptance and password reset (BACKEND_API_DESIGN.md 8, Sprint 3 contract). Nothing here logs:
 // the one-time token and the password must not reach any log.
 
@@ -89,4 +92,34 @@ export async function resendVerification(_previous: AccountState, form: FormData
   } catch {
     return unavailable;
   }
+}
+
+// Replacing the temporary password an owner was given. Every session ends, so they sign in again with the new one.
+export async function changeTemporaryPassword(_previous: AccountState, form: FormData): Promise<AccountState> {
+  if (!(form instanceof FormData)) return error('Invalid request.');
+  const current = form.get('current_password');
+  const password = form.get('password');
+  if (typeof current !== 'string' || !current || current.length > 256) return error('Enter your temporary password.');
+  const length = typeof password === 'string' ? [...password].length : 0;
+  if (length < PASSWORD_LENGTH.min || length > PASSWORD_LENGTH.max) return error('Use a password of 12 to 128 characters.');
+  if (form.get('confirm') !== password) return error('The passwords do not match.');
+  const jar = await cookies();
+  const token = jar.get(cookieName)?.value;
+  const session = token ? await validateToken(token) : null;
+  if (!session) return error('Your session has ended. Sign in again.');
+  try {
+    const response = await backend('PASSWORD_CHANGE_ENDPOINT', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`}, body: JSON.stringify({current_password: current, new_password: password})});
+    if (response.status === 429) return tooMany;
+    if (response.status === 422) {
+      const code = (await response.json().catch(() => null))?.error?.code;
+      if (code === 'wrong_credentials') return error('The temporary password is not correct.');
+      if (code === 'same_password') return error('Choose a password different from the temporary one.');
+      return error('The password was not accepted. Choose another one.');
+    }
+    if (!response.ok) return unavailable;
+  } catch {
+    return unavailable;
+  }
+  jar.delete(cookieName);
+  redirect(session.role === 'TENANT_ADMIN' ? '/partner/login?changed=1' : session.role === 'STYLIST' ? '/stylist/login' : '/login');
 }

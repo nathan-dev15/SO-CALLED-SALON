@@ -7,6 +7,7 @@ never an address, token, link or body.
 """
 
 import logging
+import secrets
 import signal
 import sys
 import threading
@@ -43,7 +44,12 @@ BOOKING_KINDS = frozenset(
 )
 # Messages with no link: nothing to store or expire, only text to send.
 NOTICE_KINDS = frozenset(
-    {EmailKind.ACCOUNT_EXISTS, EmailKind.SALON_REJECTED, EmailKind.SALON_APPROVED}
+    {
+        EmailKind.ACCOUNT_EXISTS,
+        EmailKind.SALON_REJECTED,
+        EmailKind.SALON_APPROVED,
+        EmailKind.OWNER_EMAIL_CODE,
+    }
 )
 # How long a claimed row is hidden from other workers: well above the time one send can take.
 LEASE = timedelta(minutes=5)
@@ -73,12 +79,13 @@ class EmailWorker:
         """Handle one due row. False when there is none."""
         # Made before the claim so that the claim can store its hash. Unused if not needed.
         token = self._token_factory()
+        code = f"{secrets.randbelow(10**6):06d}"
         email = self._outbox.claim(
-            token_hash=hash_token(token), lifetimes=LINK_LIFETIMES, lease=LEASE
+            token_hash=hash_token(token), lifetimes=LINK_LIFETIMES, lease=LEASE, code=code
         )
         if email is None:
             return False
-        outcome, reason = self._deliver(email, token)
+        outcome, reason = self._deliver(email, token, code)
         next_attempt_at = None
         if outcome == "retry":
             next_attempt_at = self._clock() + RETRY_DELAYS[email.attempt - 1]
@@ -108,7 +115,7 @@ class EmailWorker:
             if not worked:
                 stop.wait(poll_seconds)
 
-    def _deliver(self, email: ClaimedEmail, token: str) -> tuple[Outcome, str]:
+    def _deliver(self, email: ClaimedEmail, token: str, code: str) -> tuple[Outcome, str]:
         is_booking = email.kind in BOOKING_KINDS
         if not is_booking and email.kind not in LINK_LIFETIMES and email.kind not in NOTICE_KINDS:
             return "failed", "unsupported_kind"
@@ -119,7 +126,7 @@ class EmailWorker:
         if email.attempt > MAX_ATTEMPTS:
             return "failed", "attempts_exhausted"
         try:
-            self._sender.send(self._render(email, email.recipient, token))
+            self._sender.send(self._render(email, email.recipient, token, code))
         except SendError as error:
             return self._after_error(email, error.reason, permanent=error.permanent)
         except Exception as error:
@@ -132,7 +139,11 @@ class EmailWorker:
         final = permanent or email.attempt >= MAX_ATTEMPTS
         return ("failed" if final else "retry"), reason
 
-    def _render(self, email: ClaimedEmail, recipient: str, token: str) -> OutgoingEmail:
+    def _render(
+        self, email: ClaimedEmail, recipient: str, token: str, code: str
+    ) -> OutgoingEmail:
+        if email.kind == EmailKind.OWNER_EMAIL_CODE:
+            return templates.owner_email_code(to=recipient, name=email.recipient_name, code=code)
         if email.kind == EmailKind.BOOKING_CONFIRMED:
             return templates.booking_confirmed(
                 to=recipient,

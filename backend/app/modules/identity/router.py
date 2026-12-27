@@ -11,11 +11,13 @@ from app.db.roles import DbRole
 from app.db.session import Scope
 from app.modules.identity import repository
 from app.modules.identity.invitations import InvitationAcceptance
+from app.modules.identity.password_change import PasswordChange
 from app.modules.identity.password_reset import PasswordReset
 from app.modules.identity.principal import Principal
 from app.modules.identity.schemas import (
     Accepted,
     AcceptInvitationRequest,
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
     ResetPasswordRequest,
@@ -95,7 +97,29 @@ def accept_invitation(
     return Response(status_code=204)
 
 
-_any_role = allow(*Role)
+def get_password_change(request: Request) -> PasswordChange:
+    services = get_services(request)
+    if services is None or services.password_change is None:
+        raise AppError(503)
+    return services.password_change
+
+
+# Super Admins change theirs on the account screen, which also asks for a code.
+_owners_and_others = allow(*(r for r in Role if r is not Role.SUPER_ADMIN), temporary=True)
+
+
+@router.post("/auth/password/change", status_code=204)
+def change_password(
+    body: ChangePasswordRequest,
+    principal: Principal = Depends(_owners_and_others),
+    caller: Caller = Depends(get_caller),
+    changes: PasswordChange = Depends(get_password_change),
+) -> Response:
+    changes.change(principal.user_id, body.current_password, body.new_password, caller)
+    return Response(status_code=204)
+
+
+_any_role = allow(*Role, temporary=True)
 
 
 def _salon_status(request: Request, principal: Principal) -> str | None:
@@ -119,4 +143,5 @@ def session(request: Request, principal: Principal = Depends(_any_role)) -> Sess
         display_name=principal.display_name or None,
         mfa_verified=principal.mfa_verified if principal.role is Role.SUPER_ADMIN else None,
         salon_status=_salon_status(request, principal),
+        must_change_password=principal.must_change_password or None,
     )

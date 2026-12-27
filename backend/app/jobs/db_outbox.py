@@ -21,10 +21,11 @@ class DatabaseOutbox:
         token_hash: bytes,
         lifetimes: Mapping[str, timedelta],
         lease: timedelta,
+        code: str | None = None,
     ) -> ClaimedEmail | None:
         with self._database.transaction() as session:
             row = claim_due_email(
-                session, token_hash=token_hash, lifetimes=lifetimes, lease=lease
+                session, token_hash=token_hash, lifetimes=lifetimes, lease=lease, code=code
             )
         # Returned only after the commit, so the link is valid before it is sent.
         if row is None:

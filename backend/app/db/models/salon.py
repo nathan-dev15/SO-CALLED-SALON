@@ -80,6 +80,7 @@ class Tenant(Base):
     __tablename__ = "tenants"
     __table_args__ = (
         Index("tenants_plan_id_idx", "plan_id"),
+        Index("tenants_category_id_idx", "category_id"),
         CheckConstraint(
             "closed_at IS NULL OR subscription_status = 'suspended'",
             name="tenants_closed_stays_suspended",
@@ -96,6 +97,9 @@ class Tenant(Base):
     rejected_at: Mapped[datetime | None]
     closed_at: Mapped[datetime | None]  # set when the owner closes the salon; never reopened
     plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("platform.plans.id"))
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("platform.tenant_categories.id")
+    )
     subscription_status: Mapped[str] = mapped_column(server_default=text("'trial'"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
