@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link, {useLinkStatus} from 'next/link';
 import {usePathname} from 'next/navigation';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import styles from './console.module.css';
@@ -39,6 +39,12 @@ type Props = {
 };
 
 /** The Super Admin frame: side menu, header and the open screen. No inline `style` anywhere: the CSP forbids it. */
+/** A small spinner on the menu entry that was clicked, until its screen arrives. */
+function Opening() {
+  const {pending} = useLinkStatus();
+  return pending ? <span className={styles.opening} role="status" aria-label="Opening" /> : null;
+}
+
 export function ConsoleShell({defaultCollapsed, groups, user, signOut, children}: Props) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
@@ -108,6 +114,7 @@ export function ConsoleShell({defaultCollapsed, groups, user, signOut, children}
                     <path d={ICONS[slug] ?? ICONS.tenants} />
                   </svg>
                   <span className={styles.fade}>{label}</span>
+                  <Opening />
                 </Link>
               ))}
             </div>
