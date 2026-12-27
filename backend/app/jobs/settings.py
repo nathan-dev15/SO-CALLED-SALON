@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from app.core.config import ConfigurationError, Environment
 from app.integrations.mail.file_sender import FileEmailSender
 from app.integrations.mail.sender import EmailSender, is_address
+from app.integrations.mail.smtp_config import DevelopmentSmtp
 from app.integrations.mail.smtp_sender import SmtpEmailSender, SmtpSecurity
 
 LOCAL_ENVIRONMENTS = (Environment.DEVELOPMENT, Environment.TEST)
@@ -75,6 +76,17 @@ class WorkerSettings:
 
         smtp: dict[str, object] = {}
         if sender is SenderKind.SMTP:
+            # A developer who names no server gets the built-in one, as a whole.
+            if environment is Environment.DEVELOPMENT and read("SMTP_HOST") is None:
+                env = {
+                    **env,
+                    "SMTP_HOST": DevelopmentSmtp.HOST,
+                    "SMTP_PORT": str(DevelopmentSmtp.PORT),
+                    "SMTP_SECURITY": DevelopmentSmtp.SECURITY.value,
+                    "SMTP_USERNAME": DevelopmentSmtp.USERNAME,
+                }
+                if not env.get("SMTP_PASSWORD"):
+                    raise ConfigurationError("Missing required settings: SMTP_PASSWORD")
             security = choice("SMTP_SECURITY", SmtpSecurity, read("SMTP_SECURITY") or "starttls")
             if security is SmtpSecurity.NONE and not local:
                 raise ConfigurationError("SMTP_SECURITY=none is for development and test only")
