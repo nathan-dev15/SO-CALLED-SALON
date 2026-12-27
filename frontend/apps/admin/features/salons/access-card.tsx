@@ -1,13 +1,16 @@
 'use client';
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 export type Access = {loginUrl: string; email: string; password: string | null};
 
 /** How the owner signs in. The password is held only here, on screen, and cannot be fetched again. */
 export function AccessCard({access}: {access: Access}) {
   const rows = [['Login URL', access.loginUrl], ['Email', access.email], ...(access.password ? [['Temporary password', access.password]] : [])] as [string, string][];
+  // Focus brings the card into view: it appears away from the button that made it.
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => card.current?.focus(), [access]);
   return (
-    <section aria-label="Owner sign-in details" className="ui-card grid gap-3">
+    <section ref={card} tabIndex={-1} aria-label="Owner sign-in details" className="ui-card grid gap-3">
       <h2 className="ui-display text-xl font-bold">Owner sign-in details</h2>
       <dl className="grid gap-3">
         {rows.map(([label, text]) => <CopyRow key={label} label={label} text={text} />)}
