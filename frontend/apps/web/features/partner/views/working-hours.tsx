@@ -1,4 +1,4 @@
-import {termLabel, type Column} from '@salon/ui';
+import {type Column} from '@salon/ui';
 import {modules} from '../../management/config';
 import type {Descriptor} from '../table-screen';
 
@@ -7,7 +7,6 @@ const columns: Column[] = [
   {key: 'start', label: 'Opens'},
   {key: 'end', label: 'Closes'},
 ];
-void termLabel;
 
 export const workingHoursScreen: Descriptor = {
   slug: 'working-hours',
