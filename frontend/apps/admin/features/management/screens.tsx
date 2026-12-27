@@ -143,12 +143,14 @@ const allZero = (rows: RecordRow[]) => rows.every((r) => num(str(r, 'revenue')) 
  * `money`, status badges and a named empty state. Date range (audit, reports) and a CSV export
  * (reports) are GET forms. All are read-only.
  */
-export function Screen({slug, data, basePath, query, exportHref}: {
+export function Screen({slug, data, basePath, query, exportHref, pager}: {
   slug: string;
   data: ScreenData;
   basePath: string;
   query: Record<string, string>;
   exportHref?: string;
+  /** Numbered pages, for a list that knows its total. Others offer "Next page". */
+  pager?: React.ReactNode;
 }) {
   const columns = columnsFor[slug] ?? [];
   const empty = emptyFor[slug] ?? {title: 'No records found.'};
@@ -201,7 +203,7 @@ export function Screen({slug, data, basePath, query, exportHref}: {
       {showReportsZero && <p className="ui-muted" role="status">No bookings in the last 30 days.</p>}
 
       {rowsOrEmpty}
-      <Pagination basePath={basePath} query={query} nextCursor={data.next_cursor} />
+      {pager === undefined ? <Pagination basePath={basePath} query={query} nextCursor={data.next_cursor} /> : pager}
     </div>
   );
 }

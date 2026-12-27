@@ -193,3 +193,47 @@ describe('admin settings screen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Service unavailable');
   });
 });
+
+describe('admin audit logs pages', () => {
+  const event = (id: number) => ({id: String(id), values: {actor: 'Root', action: 'tenant.created', target: 'tenant', created_at: '2026-12-20T10:00:00+00:00', changes: ''}});
+  async function openAudit(query: Record<string, string>, body: {rows?: object[]; total?: number} = {}) {
+    const fetchMock = stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.audit.read']}},
+      SUPER_ADMIN_AUDIT_PATH: {body: {rows: Array.from({length: 10}, (_, i) => event(i)), total: 95, ...body}},
+    });
+    render(await ManagementPage({role: 'SUPER_ADMIN', slug: 'audit', query}));
+    return fetchMock.mock.calls.map(([input]) => new URL(input as string | URL)).filter((url) => url.pathname === '/SUPER_ADMIN_AUDIT_PATH');
+  }
+  const offset = (url: URL) => Buffer.from(url.searchParams.get('cursor')!, 'base64url').toString();
+  const pages = () => within(screen.getByRole('navigation', {name: 'Pages'}));
+
+  it('shows ten events and numbered pages', async () => {
+    const [url] = await openAudit({});
+    expect(url!.searchParams.get('limit')).toBe('10');
+    expect(url!.searchParams.get('cursor')).toBeNull();
+    expect(pages().getByText('Showing 1–10 of 95')).toBeInTheDocument();
+    expect(pages().getByRole('link', {name: 'Page 1'})).toHaveAttribute('aria-current', 'page');
+    expect(pages().getByRole('link', {name: 'Page 10'})).toHaveAttribute('href', '/dashboard/audit?page=10');
+    expect(pages().getByRole('link', {name: 'Next'})).toHaveAttribute('href', '/dashboard/audit?page=2');
+    expect(pages().getByRole('button', {name: 'Previous'})).toBeDisabled();
+  });
+
+  it('keeps the date range and rows per page from page to page', async () => {
+    const [url] = await openAudit({from: '2026-12-01', per: '20', page: '3'});
+    expect(offset(url!)).toBe('40');
+    expect(url!.searchParams.get('from')).toBe('2026-12-01');
+    expect(pages().getByRole('link', {name: 'Previous'})).toHaveAttribute('href', '/dashboard/audit?from=2026-12-01&per=20&page=2');
+    expect(pages().getByRole('link', {name: '50 rows per page'})).toHaveAttribute('href', '/dashboard/audit?from=2026-12-01&per=50');
+  });
+
+  it('shows the last page when asked for one past the end', async () => {
+    const calls = await openAudit({page: '99'}, {rows: [], total: 95});
+    expect(calls).toHaveLength(2);
+    expect(offset(calls[1]!)).toBe('90');
+  });
+
+  it('draws no pager when there is nothing to list', async () => {
+    await openAudit({}, {rows: [], total: 0});
+    expect(screen.queryByRole('navigation', {name: 'Pages'})).not.toBeInTheDocument();
+  });
+});
