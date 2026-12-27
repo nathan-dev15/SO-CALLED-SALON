@@ -3,14 +3,14 @@
 Tenant owned. Super Admin changes `status` only, never the rating or the words. Nothing writes a
 review yet: the customer flow will add its own grant and policy.
 
-Revision ID: 0035
-Revises: 0034
+Revision ID: 0034
+Revises: 0033
 """
 
 from alembic import op
 
-revision = "0035"
-down_revision = "0034"
+revision = "0034"
+down_revision = "0033"
 branch_labels = None
 depends_on = None
 

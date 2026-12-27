@@ -1,4 +1,4 @@
-"""Migrations 0029 to 0035: seeds, what Super Admin may write, and what the database refuses."""
+"""Migrations 0029 to 0034: seeds, what Super Admin may write, and what the database refuses."""
 
 import pytest
 from psycopg.errors import CheckViolation, InsufficientPrivilege, UniqueViolation
@@ -9,15 +9,13 @@ from app.db.session import Scope
 from .salon_data import make_salon
 from .test_salon_isolation import refused, run, values
 
-STATUS_TABLES = ("reward_policies", "membership_plans", "offers")
+STATUS_TABLES = ("reward_policies", "membership_plans")
 SINGLE_ACTIVE = ("reward_policies", "membership_plans")
 NEW_DRAFT = {
     "reward_policies": "INSERT INTO platform.reward_policies (joining_points, max_redemption,"
                        " point_value, validity_days, status) VALUES (1, 1, 1, 1, :status)",
     "membership_plans": "INSERT INTO platform.membership_plans (price, credit_value,"
                         " duration_months, status) VALUES (1, 1, 1, :status)",
-    "offers": "INSERT INTO platform.offers (name, eligibility, benefit, status)"
-              " VALUES ('X', 'Y', 'Z', :status)",
 }
 
 
@@ -44,17 +42,10 @@ def test_the_seeds(fresh):
     assert rows(
         "SELECT price, credit_value, duration_months, status FROM platform.membership_plans"
     ) == [("399.00", "500.00", "12", "active")]
-    assert rows(
-        "SELECT name, eligibility, benefit, status FROM platform.offers ORDER BY name"
-    ) == [
-        ("Launch waiver", "All marketplace bookings", "100% fee waiver", "active"),
-        ("Pongal offer", "Chennai", "\u20b910 off", "draft"),
-        ("Welcome rewards", "Verified customers", "250 points", "active"),
-    ]
     assert fresh.execute("SELECT kind, config FROM platform.campaign_drafts").fetchall() == [
         ("referral", {"referrer_points": 500, "friend_points": 500, "invite_limit": 50})
     ]
-    for table in ("salon.service_offers", "salon.reviews"):
+    for table in ("salon.reviews",):
         assert rows(f"SELECT count(*) FROM {table}") == [("0",)]
 
 
@@ -134,15 +125,9 @@ def test_salon_roles_never_read_the_platform_configuration(api):
 
 @pytest.fixture
 def moderated(data):
-    """Two salons, each with one service offer and one review."""
+    """Two salons, each with one review."""
     salons = make_salon(data), make_salon(data)
     for salon in salons:
-        data.connection.execute(
-            "INSERT INTO salon.service_offers"
-            " (tenant_id, name, services, offer_price, starts_on, ends_on)"
-            " VALUES (%s, 'Combo', 'Haircut', 299, '2027-01-01', '2027-01-31')",
-            (salon.tenant,),
-        )
         data.connection.execute(
             "INSERT INTO salon.reviews (tenant_id, customer_user_id, rating, body)"
             " VALUES (%s, %s, 5, 'Good')",
@@ -153,7 +138,7 @@ def moderated(data):
 
 @pytest.mark.parametrize(
     "table, status, other",
-    [("service_offers", "blocked", "name"), ("reviews", "hidden", "rating")],
+    [("reviews", "hidden", "rating")],
 )
 def test_super_admin_changes_the_status_only(admin, moderated, table, status, other):
     a, b = moderated
@@ -167,7 +152,7 @@ def test_super_admin_changes_the_status_only(admin, moderated, table, status, ot
     refused(admin, DbRole.PLATFORM, f"INSERT INTO salon.{table} SELECT * FROM salon.{table}")
 
 
-@pytest.mark.parametrize("table", ["service_offers", "reviews"])
+@pytest.mark.parametrize("table", ["reviews"])
 def test_a_salon_reads_its_own_rows_and_writes_none(api, moderated, table):
     a, b = moderated
     query = f"SELECT tenant_id FROM salon.{table}"
@@ -185,9 +170,22 @@ def test_the_tables_refuse_bad_values(su, data):
     for statement in (
         "INSERT INTO salon.reviews (tenant_id, customer_user_id, rating)"
         f" VALUES ('{salon.tenant}', '{salon.owner}', 6)",
-        "INSERT INTO salon.service_offers"
-        " (tenant_id, name, services, offer_price, starts_on, ends_on)"
-        f" VALUES ('{salon.tenant}', 'X', 'Y', 1, '2027-02-01', '2027-01-01')",
     ):
         with pytest.raises(CheckViolation):
             su.execute(statement)
+
+
+# Platform campaigns live in marketing.offers (0022); 0032 lets drafts be deleted.
+
+
+def test_super_admin_deletes_only_its_own_draft_campaigns(admin):
+    add = (
+        "INSERT INTO marketing.offers (name, discount_type, amount_off, status,"
+        " starts_on, ends_on) VALUES (:name, 'amount', 10, :status, '2027-01-01', '2027-01-31')"
+    )
+    for status in ("draft", "active"):
+        assert run(admin, DbRole.PLATFORM, add, name=f"del-{status}", status=status) == 1
+    delete = "DELETE FROM marketing.offers WHERE name LIKE 'del-%'"
+    assert run(admin, DbRole.PLATFORM, delete) == 1
+    assert values(admin, DbRole.PLATFORM,
+                  "SELECT status FROM marketing.offers WHERE name LIKE 'del-%'") == ["active"]

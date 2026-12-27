@@ -3,14 +3,14 @@ nothing is sent, sold or rewarded.
 
 `config` is a JSON object whose keys depend on `kind`; the API validates them.
 
-Revision ID: 0034
-Revises: 0033
+Revision ID: 0033
+Revises: 0032
 """
 
 from alembic import op
 
-revision = "0034"
-down_revision = "0033"
+revision = "0033"
+down_revision = "0032"
 branch_labels = None
 depends_on = None
 
