@@ -21,7 +21,7 @@ from app.core.logging import configure_logging
 from app.core.security import hash_token, new_token
 from app.db.envfile import load_env
 from app.db.models.messaging import MAX_ATTEMPTS, EmailKind
-from app.db.outbox import RETRY_DELAYS
+from app.db.outbox import CODE_LIFETIME, RETRY_DELAYS
 from app.db.session import Database
 from app.integrations.mail import templates
 from app.integrations.mail.sender import EmailSender, OutgoingEmail, SendError
@@ -143,7 +143,9 @@ class EmailWorker:
         self, email: ClaimedEmail, recipient: str, token: str, code: str
     ) -> OutgoingEmail:
         if email.kind == EmailKind.OWNER_EMAIL_CODE:
-            return templates.owner_email_code(to=recipient, name=email.recipient_name, code=code)
+            return templates.owner_email_code(
+                to=recipient, name=email.recipient_name, code=code, valid_for=CODE_LIFETIME
+            )
         if email.kind == EmailKind.BOOKING_CONFIRMED:
             return templates.booking_confirmed(
                 to=recipient,

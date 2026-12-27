@@ -110,3 +110,35 @@ def test_a_local_catcher_is_allowed_in_development():
 def test_secrets_are_not_in_the_representation():
     shown = repr(WorkerSettings.from_env(SMTP))
     assert "secret" not in shown and "smtp-user" not in shown
+
+
+# The built-in Brevo server: development only, and never without its key.
+DEV_SMTP = {**FILE, "EMAIL_SENDER": "smtp", "SMTP_PASSWORD": "smtp-secret"}
+
+
+def test_development_uses_the_built_in_smtp_server_with_the_key_from_the_environment():
+    settings = WorkerSettings.from_env(DEV_SMTP)
+    assert (settings.smtp_host, settings.smtp_port) == ("smtp-relay.brevo.com", 587)
+    assert settings.smtp_security is SmtpSecurity.STARTTLS
+    assert settings.smtp_username == "cb0b60001@smtp-brevo.com"
+    assert "smtp-secret" not in repr(settings)
+
+
+def test_the_built_in_server_needs_its_key():
+    env = {key: value for key, value in DEV_SMTP.items() if key != "SMTP_PASSWORD"}
+    assert "SMTP_PASSWORD" in refused(env)
+
+
+def test_a_server_named_in_development_replaces_the_built_in_one_entirely():
+    settings = WorkerSettings.from_env(
+        {**FILE, "EMAIL_SENDER": "smtp", "SMTP_HOST": "localhost", "SMTP_SECURITY": "none"}
+    )
+    assert (settings.smtp_host, settings.smtp_port, settings.smtp_username) == (
+        "localhost", 25, None,
+    )
+
+
+@pytest.mark.parametrize("environment", ["production", "test", ""])
+def test_the_built_in_server_is_never_used_outside_development(environment):
+    env = {**SMTP, "APP_ENV": environment, "SMTP_HOST": ""}
+    assert "SMTP_HOST" in refused(env)
