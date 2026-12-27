@@ -320,6 +320,17 @@ The three dashboards and the appointment, customer and calendar lists answer wit
 | `GET /api/v1/stylist/appointments` | Array of `{id, starts_at, ends_at, status, customer_first_name, services}` for the stylist's own appointments |
 | `GET /api/v1/stylist/calendar` | Array of `{id, title, starts_at, ends_at, status}` |
 
+## Owner email codes (Super Admin)
+
+Admin audience, permission `super_admin.tenants.write`.
+
+| Endpoint | Body | Answer and errors |
+|---|---|---|
+| `POST /api/v1/admin/tenants/email-code` | `{"values": {"owner_email", "owner_name"}}` | `201 {"id"}`; `409` when the address already works at a business; `422` for an address that cannot be invited; `429` after 3 sends to one address in an hour |
+| `POST /api/v1/admin/tenants/email-code/{code_id}/verify` | `{"values": {"code"}}` | `204`; `422` wrong or expired; `429` after 5 wrong tries; `404` for another administrator's id |
+
+The code has six digits and lasts 10 minutes from when the email worker sends it. A new send ends the earlier one.
+
 ## Salon onboarding and invitations
 
 | Endpoint | Role | Body | Answer and errors |

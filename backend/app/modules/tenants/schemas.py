@@ -2,7 +2,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.schemas import Email, Input, Name, Phone, Text
 
@@ -18,6 +18,15 @@ class TenantStatus(StrEnum):
     SUSPENDED = "suspended"
     REJECTED = "rejected"
     CLOSED = "closed"
+
+
+class EmailCodeRequest(Input):
+    owner_email: Email
+    owner_name: Name
+
+
+class EmailCodeCheck(Input):
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class NewTenant(Input):

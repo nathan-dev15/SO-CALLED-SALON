@@ -100,10 +100,23 @@ def test_the_sent_link_matches_the_hash_given_to_the_claim(row, path, lifetime):
     assert len(token) == 43
     assert f"{BASE_URL}{path}#token={token}" in message.text
     assert lifetime in message.text
-    assert outbox.claims == [
-        {"token_hash": hash_token(token), "lifetimes": LINK_LIFETIMES, "lease": LEASE}
-    ]
+    [claim] = outbox.claims
+    assert re.fullmatch(r"\d{6}", claim.pop("code"))
+    assert claim == {
+        "token_hash": hash_token(token), "lifetimes": LINK_LIFETIMES, "lease": LEASE
+    }
     assert (outcome, next_attempt_at) == ("sent", None)
+
+
+def test_the_email_code_is_sent_and_never_logged(caplog):
+    row = replace(INVITATION, kind="owner_email_code", salon_name=None)
+    with caplog.at_level(logging.INFO):
+        outbox, sender, outcome, _ = handle(row)
+    code = outbox.claims[0]["code"]
+    [message] = sender.sent
+    assert code in message.text and code in message.html
+    assert "10 minutes" in message.text and "http" not in message.text
+    assert outcome == "sent" and code not in caplog.text
 
 
 def test_lifetimes_are_those_of_the_design():

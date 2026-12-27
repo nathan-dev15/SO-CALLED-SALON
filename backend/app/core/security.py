@@ -45,6 +45,13 @@ def new_token() -> str:
     return secrets.token_urlsafe(TOKEN_BYTES)
 
 
+def hash_email_code(code_id: object, code: str) -> bytes:
+    """For `email_codes.code_hash`. Six digits are guessable from a hash, so the guard is the
+    short life and the few tries, not the hash. The row id keeps equal codes apart.
+    """
+    return hashlib.sha256(f"{code_id}:{code}".encode()).digest()
+
+
 def hash_token(token: str) -> bytes:
     """SHA-256 for `token_hash bytea`. Enough for random tokens, never for passwords."""
     return hashlib.sha256(token.encode()).digest()

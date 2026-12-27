@@ -1,11 +1,19 @@
 """Migration 0037: email codes, temporary passwords and the two functions around them."""
 
+from datetime import timedelta
 from uuid import uuid4
 
+import pytest
 from psycopg.errors import CheckViolation
 
+from app.core.errors import AppError
+from app.db import tokens as token_storage
+from app.db.outbox import claim_due_email
 from app.db.roles import DbRole
 from app.modules.identity import repository
+from app.modules.identity.email_codes import EmailCodes
+from app.modules.identity.invitations import Invitations
+from tests.unit.fakes import Limiter
 
 from .test_salon_isolation import refused, run, values
 
@@ -107,3 +115,148 @@ def test_replacing_a_password_ends_the_temporary_state(api, data, su):
         (user,),
     ).fetchone()
     assert state == (False, None)
+
+
+# ── Email codes ──────────────────────────────────────────────────────────────
+
+
+class _Codes:
+    """The service on the real admin login, with a fake limiter and the worker's side."""
+
+    def __init__(self, admin, worker, su):
+        self.su = su
+        self.worker = worker
+        self.limiter = Limiter()
+        self.service = EmailCodes(admin, Invitations(token_storage), self.limiter)
+        self.admin_id = self._admin()
+
+    def _admin(self):
+        user = uuid4()
+        self.su.execute(
+            "INSERT INTO identity.users (id, email, name, status)"
+            " VALUES (%s, %s, 'Admin', 'active')",
+            (user, f"admin-{user.hex}@example.com"),
+        )
+        return user
+
+    def ask(self, email):
+        return self.service.request(self.admin_id, email=email, name="Asha")
+
+    def send(self, code="246810"):
+        """What the worker does to the newest queued code."""
+        with self.worker.transaction() as session:
+            return claim_due_email(
+                session, token_hash=b"0" * 32, lifetimes={}, lease=timedelta(minutes=5),
+                code=code,
+            )
+
+    def state(self, code_id):
+        return self.su.execute(
+            "SELECT attempts, verified_at IS NOT NULL, used_at IS NOT NULL"
+            " FROM identity.email_codes WHERE id = %s",
+            (code_id,),
+        ).fetchone()
+
+    def use(self, admin, code_id, email, requested_by=None):
+        with admin.transaction(DbRole.AUTH) as session:
+            return self.service.verified_account(
+                session, code_id=code_id, email=email, requested_by=requested_by or self.admin_id
+            )
+
+
+@pytest.fixture
+def codes(admin, worker, su):
+    su.execute("DELETE FROM messaging.email_outbox")
+    return _Codes(admin, worker, su)
+
+
+def _email():
+    return f"owner-{uuid4().hex}@example.com"
+
+
+def _refusal(call) -> int:
+    with pytest.raises(AppError) as caught:
+        call()
+    return caught.value.status_code
+
+
+def test_the_emailed_code_verifies_the_address_once(codes, admin):
+    email = _email()
+    code_id = codes.ask(email)
+    claimed = codes.send("246810")
+    assert (claimed.kind, claimed.token_used, claimed.recipient) == (
+        "owner_email_code", False, email,
+    )
+    codes.service.verify(codes.admin_id, code_id, "246810")
+    assert codes.state(code_id) == (1, True, False)
+    assert codes.use(admin, code_id, email) == claimed.user_id
+    assert _refusal(lambda: codes.use(admin, code_id, email)) == 422
+
+
+def test_wrong_tries_are_kept_and_the_sixth_is_refused(codes):
+    code_id = codes.ask(_email())
+    codes.send("246810")
+    for _ in range(5):
+        assert _refusal(lambda: codes.service.verify(codes.admin_id, code_id, "000000")) == 422
+    assert codes.state(code_id) == (5, False, False)
+    assert _refusal(lambda: codes.service.verify(codes.admin_id, code_id, "246810")) == 429
+
+
+def test_an_expired_or_unsent_code_is_refused(codes):
+    code_id = codes.ask(_email())
+    verify = lambda: codes.service.verify(codes.admin_id, code_id, "246810")  # noqa: E731
+    assert _refusal(verify) == 422  # the worker has not sent it
+    codes.send("246810")
+    codes.su.execute(
+        "UPDATE identity.email_codes SET expires_at = now() - interval '1 second' WHERE id = %s",
+        (code_id,),
+    )
+    assert _refusal(verify) == 422
+
+
+def test_a_new_send_replaces_the_earlier_code(codes):
+    email = _email()
+    first = codes.ask(email)
+    codes.send("111111")
+    second = codes.ask(email)
+    codes.send("222222")
+    assert _refusal(lambda: codes.service.verify(codes.admin_id, first, "111111")) == 422
+    codes.service.verify(codes.admin_id, second, "222222")
+
+
+def test_another_admin_and_another_address_are_refused(codes, admin):
+    email = _email()
+    code_id = codes.ask(email)
+    codes.send("246810")
+    other = codes._admin()
+    assert _refusal(lambda: codes.service.verify(other, code_id, "246810")) == 404
+    codes.service.verify(codes.admin_id, code_id, "246810")
+    assert _refusal(lambda: codes.use(admin, code_id, _email())) == 422
+    assert _refusal(lambda: codes.use(admin, code_id, email, requested_by=other)) == 422
+
+
+def test_a_verification_lasts_thirty_minutes(codes, admin):
+    email = _email()
+    code_id = codes.ask(email)
+    codes.send("246810")
+    codes.service.verify(codes.admin_id, code_id, "246810")
+    codes.su.execute(
+        "UPDATE identity.email_codes SET verified_at = now() - interval '31 minutes'"
+        " WHERE id = %s",
+        (code_id,),
+    )
+    assert _refusal(lambda: codes.use(admin, code_id, email)) == 422
+
+
+def test_an_address_already_at_a_business_gets_no_code(codes, data):
+    user = data.user()
+    email = _email()
+    codes.su.execute("UPDATE identity.users SET email = %s WHERE id = %s", (email, user))
+    data.membership(data.tenant(), user=user, role="stylist", status="active")
+    assert _refusal(lambda: codes.ask(email)) == 409
+
+
+def test_sending_is_counted_against_the_address(codes):
+    email = _email()
+    codes.ask(email)
+    assert codes.limiter.counted == [("email_code.send", email)]

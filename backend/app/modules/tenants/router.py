@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.api.access import allow
 from app.api.actor import get_actor
@@ -13,11 +13,14 @@ from app.core.permissions import Role
 from app.core.schemas import Create, FilteredList, ModuleData, Update
 from app.core.search import search_text
 from app.modules.identity.actor import Actor
+from app.modules.identity.email_codes import EmailCodes
 from app.modules.identity.schemas import Accepted
 from app.modules.tenants import service
 from app.modules.tenants.repository import TenantFilters
 from app.modules.tenants.schemas import (
     Created,
+    EmailCodeCheck,
+    EmailCodeRequest,
     NewTenant,
     OwnerInvite,
     PinCode,
@@ -38,6 +41,41 @@ def get_onboarding(request: Request) -> service.Onboarding:
     if services is None or services.onboarding is None:
         raise AppError(503)
     return services.onboarding
+
+
+def get_email_codes(request: Request) -> EmailCodes:
+    services = get_services(request)
+    if services is None or services.email_codes is None:
+        raise AppError(503)
+    return services.email_codes
+
+
+@router.post("/tenants/email-code", status_code=201, dependencies=_admin("tenants.write"))
+def send_email_code(
+    body: Create[EmailCodeRequest],
+    actor: Actor = Depends(get_actor),
+    codes: EmailCodes = Depends(get_email_codes),
+) -> Created:
+    """Emails a code to a business owner. 409 when the address already works at a business."""
+    code_id = codes.request(
+        actor.principal.user_id, email=body.values.owner_email, name=body.values.owner_name
+    )
+    return Created(id=str(code_id))
+
+
+@router.post(
+    "/tenants/email-code/{code_id}/verify",
+    status_code=204,
+    dependencies=_admin("tenants.write"),
+)
+def verify_email_code(
+    code_id: UUID,
+    body: Create[EmailCodeCheck],
+    actor: Actor = Depends(get_actor),
+    codes: EmailCodes = Depends(get_email_codes),
+) -> Response:
+    codes.verify(actor.principal.user_id, code_id, body.values.code)
+    return Response(status_code=204)
 
 
 @router.get("/tenants", dependencies=_admin("tenants.read"), response_model_exclude_none=True)
