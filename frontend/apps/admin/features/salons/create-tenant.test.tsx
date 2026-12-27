@@ -98,3 +98,37 @@ describe('create tenant', () => {
     expect(screen.getByLabelText('City')).toHaveValue('Chennai');
   });
 });
+
+describe('the owner email code', () => {
+  const owner = async () => {
+    await userEvent.type(screen.getByLabelText('Owner name'), 'New Owner');
+    await userEvent.type(screen.getByLabelText('Owner email'), 'new@example.test');
+  };
+
+  it('offers Send again once a code was requested', async () => {
+    open();
+    await owner();
+    await userEvent.click(screen.getByRole('button', {name: 'Send code'}));
+    expect(await screen.findByRole('button', {name: 'Send again'})).toBeInTheDocument();
+    expect(screen.getByText('Code requested.')).toBeInTheDocument();
+  });
+
+  it('drops the requested code when the email is changed, so it cannot verify another address', async () => {
+    open();
+    await owner();
+    await userEvent.click(screen.getByRole('button', {name: 'Send code'}));
+    await screen.findByLabelText('6-digit code');
+    await userEvent.type(screen.getByLabelText('Owner email'), 'm');
+    expect(screen.queryByLabelText('6-digit code')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Send code'})).toBeInTheDocument();
+    expect(screen.queryByText('Code requested.')).not.toBeInTheDocument();
+  });
+
+  it('asks once when Send code is clicked twice', async () => {
+    vi.mocked(sendOwnerCode).mockReturnValue(new Promise(() => {}));
+    open();
+    await owner();
+    await userEvent.dblClick(screen.getByRole('button', {name: 'Send code'}));
+    expect(sendOwnerCode).toHaveBeenCalledTimes(1);
+  });
+});

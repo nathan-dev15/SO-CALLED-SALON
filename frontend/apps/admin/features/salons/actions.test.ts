@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {changeOwnerEmail, changeStatus, createSalon, resendInvitation, setApproval, updateSalon, type SalonResult} from './actions';
+import {changeOwnerEmail, changeStatus, createSalon, newTemporaryPassword, resendInvitation, sendOwnerCode, setApproval, updateSalon, verifyOwnerCode, type SalonResult} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 const revalidatePath = vi.hoisted(() => vi.fn());
@@ -44,6 +44,9 @@ const every = {
   resend: () => resendInvitation('tenant-1', none),
   'change status': () => changeStatus('tenant-1', 'suspended', none),
   'change owner email': () => changeOwnerEmail('tenant-1', none, data({owner_email: 'new@example.test'})),
+  'send code': () => sendOwnerCode('owner@example.test', 'Test Owner'),
+  'verify code': () => verifyOwnerCode(ids.email_code_id, '123456'),
+  'new password': () => newTemporaryPassword('tenant-1', 'owner@example.test', none),
 };
 
 beforeEach(() => {
@@ -225,5 +228,46 @@ describe('changeStatus', () => {
   ])('maps a %s answer to a message', async (status, message) => {
     backendWith(status);
     expect(await changeStatus('tenant-1', 'active', none)).toEqual({ok: false, message});
+  });
+});
+
+/** A backend that lets the session through and answers every write with `body`. */
+const replying = (status: number, body: object) => {
+  const fetchMock = backendWith(status);
+  const route = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input) =>
+    new URL(String(input)).pathname === '/SESSION_ENDPOINT' ? route(input) : new Response(status === 204 ? null : JSON.stringify(body), {status}),
+  );
+  return fetchMock;
+};
+
+describe('owner email codes and temporary passwords', () => {
+  const access = {id: 'tenant-1', login_url: 'https://salon.example/partner/login', temporary_password: 'example-temporary-one'};
+  const handedOver = {loginUrl: access.login_url, email: 'owner@example.test', password: access.temporary_password};
+
+  it('asks for a code and says it was requested, not sent', async () => {
+    const fetchMock = replying(201, {id: ids.email_code_id});
+    await expect(sendOwnerCode('owner@example.test', 'Test Owner')).resolves.toMatchObject({ok: true, id: ids.email_code_id, message: expect.stringContaining('Code requested')});
+    expect(writes(fetchMock)).toEqual([{method: 'POST', path: '/api/v1/admin/tenants/email-code', body: {values: {owner_email: 'owner@example.test', owner_name: 'Test Owner'}}}]);
+  });
+
+  it('checks a code, and refuses one that is not six digits before the backend', async () => {
+    const fetchMock = replying(204, {});
+    await expect(verifyOwnerCode(ids.email_code_id, '12345')).resolves.toMatchObject({ok: false});
+    await expect(verifyOwnerCode(ids.email_code_id, '123456')).resolves.toMatchObject({ok: true});
+    expect(writes(fetchMock)).toEqual([{method: 'POST', path: `/api/v1/admin/tenants/email-code/${ids.email_code_id}/verify`, body: {values: {code: '123456'}}}]);
+  });
+
+  it('hands the sign-in details of a new tenant to the screen', async () => {
+    replying(201, access);
+    await expect(createSalon(none, data({...details, ...ids}))).resolves.toMatchObject({ok: true, access: handedOver});
+  });
+
+  it('makes a new temporary password, and says when the owner already has their own', async () => {
+    const fetchMock = replying(200, access);
+    await expect(newTemporaryPassword('tenant-1', 'owner@example.test', none)).resolves.toMatchObject({ok: true, access: handedOver});
+    expect(writes(fetchMock)[0]).toMatchObject({method: 'POST', path: '/api/v1/admin/tenants/tenant-1/temporary-password'});
+    replying(409, {});
+    await expect(newTemporaryPassword('tenant-1', 'owner@example.test', none)).resolves.toEqual({ok: false, message: 'The owner has already set their own password.'});
   });
 });

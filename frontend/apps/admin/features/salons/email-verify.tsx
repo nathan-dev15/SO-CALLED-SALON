@@ -37,6 +37,13 @@ export function EmailVerify({onVerified}: {onVerified: (codeId: string) => void}
       }
       setMessage(checked.message);
     });
+  // A code belongs to the address it was sent to.
+  const retyped = () => {
+    if (!codeId) return;
+    setCodeId('');
+    setCode('');
+    setMessage('');
+  };
   const change = () => {
     setVerified(false);
     setCodeId('');
@@ -48,7 +55,7 @@ export function EmailVerify({onVerified}: {onVerified: (codeId: string) => void}
   return (
     <div className="grid gap-3">
       <label className="grid gap-1 text-sm font-bold">Owner name<input ref={name} name="owner_name" required maxLength={120} className={input} /></label>
-      <label className="grid gap-1 text-sm font-bold">Owner email<input ref={email} name="owner_email" type="email" required maxLength={254} autoComplete="off" readOnly={verified} className={`${input} read-only:bg-[color:var(--ivory)]`} /></label>
+      <label className="grid gap-1 text-sm font-bold">Owner email<input ref={email} name="owner_email" type="email" required maxLength={254} autoComplete="off" readOnly={verified || busy} onChange={retyped} className={`${input} read-only:bg-[color:var(--ivory)]`} /></label>
       {verified ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="ui-pill">Email verified</span>
