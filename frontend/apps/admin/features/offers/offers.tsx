@@ -1,7 +1,7 @@
 'use client';
 import {startTransition, useActionState, useState, type FormEvent} from 'react';
 import {ConfirmAction, Drawer, type ActionResult} from '@salon/ui';
-import styles from '../list/list.module.css';
+import styles from '@salon/ui/list.module.css';
 import {ListView, type Column} from '../list/list-view';
 import type {Item, ListQuery, ListResult} from '../list/query';
 import {deleteOffer, saveOffer} from './actions';

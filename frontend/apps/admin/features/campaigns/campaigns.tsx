@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import {startTransition, useActionState, useState, type FormEvent} from 'react';
 import {ConfirmAction, Drawer, istDate, money, type ActionResult} from '@salon/ui';
-import listStyles from '../list/list.module.css';
+import listStyles from '@salon/ui/list.module.css';
 import {ListView, type Column} from '../list/list-view';
 import type {Item, ListQuery, ListResult} from '../list/query';
 import {deleteDraft, saveDraft} from './actions';

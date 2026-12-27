@@ -1,7 +1,7 @@
 'use client';
 import {useEffect, useState} from 'react';
 import {DataTable, Drawer, EmptyState, StatusBadge, istDate, istDateTime, type Column, type RecordRow} from '@salon/ui';
-import styles from '../list/list.module.css';
+import styles from '@salon/ui/list.module.css';
 import {ListView, type Column as ListColumn} from '../list/list-view';
 import type {Item, ListQuery, ListResult} from '../list/query';
 import {AccountStatusBadge, RoleBadge} from '../management/screens';

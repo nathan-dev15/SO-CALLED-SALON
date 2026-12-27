@@ -1,5 +1,5 @@
-import {ListHeading} from './heading';
-import styles from './list.module.css';
+import {ListHeading} from '@salon/ui/heading';
+import styles from '@salon/ui/list.module.css';
 
 /** Shown on first open and when coming from another screen. Sizes match the real list, so nothing moves. */
 export function ListSkeleton({title, lead}: {title: string; lead: string}) {

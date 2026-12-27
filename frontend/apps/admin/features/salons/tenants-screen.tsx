@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {getList} from '../list/get-list';
-import styles from '../list/list.module.css';
+import styles from '@salon/ui/list.module.css';
 import {ListPage} from '../list/page';
 import type {RawSearchParams} from '../list/query';
 import {activeCategories} from '../tenant-categories/options';

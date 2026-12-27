@@ -7,7 +7,7 @@ import styles from './console.module.css';
 
 export type ConsoleUser = {name: string; email?: string; image?: string};
 
-export function ProfileMenu({user, signOut}: {user: ConsoleUser; signOut: () => Promise<void>}) {
+export function ProfileMenu({user, signOut, accountHref}: {user: ConsoleUser; signOut: () => Promise<void>; accountHref?: string | undefined}) {
   return (
     <Popover className={styles.profile!} label="Account menu" width={260} height={210} align="right"
       trigger={
@@ -28,10 +28,12 @@ export function ProfileMenu({user, signOut}: {user: ConsoleUser; signOut: () => 
               {user.email && <span>{user.email}</span>}
             </div>
           </div>
-          <Link href="/dashboard/account" prefetch={false} className={styles.menuItem} onClick={close}>
-            <MenuIcon d="M12 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4.5 21a7.5 7.5 0 0 1 15 0" />
-            My profile
-          </Link>
+          {accountHref && (
+            <Link href={accountHref} prefetch={false} className={styles.menuItem} onClick={close}>
+              <MenuIcon d="M12 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4.5 21a7.5 7.5 0 0 1 15 0" />
+              My profile
+            </Link>
+          )}
           <form action={signOut} className={styles.signOut}>
             <SignOutButton />
           </form>

@@ -9,6 +9,16 @@ import {ProfileMenu, type ConsoleUser} from './profile-menu';
 
 /** One path per released screen. A slug with none falls back to the tenants mark rather than crash. */
 const ICONS: Record<string, string> = {
+  salon: 'M3 21h18M5 21V9l7-6l7 6v12M10 21v-6h4v6',
+  branches: 'M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11M12 12.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5',
+  services: 'M4 6h16M4 12h16M4 18h10',
+  'working-hours': 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M12 7v5l3 2',
+  holidays: 'M12 3v2M12 19v2M3 12h2M19 12h2M12 16a4 4 0 1 0 0-8a4 4 0 0 0 0 8',
+  'stylist-day-off': 'M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5M9 13.5l6 4M15 13.5l-6 4',
+  customers: 'M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7M3 20v-1.5a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5V20M19 8v6M16 11h6',
+  subscriptions: 'M3 6h18v12H3zM3 10.5h18M6.5 15h4',
+  calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5M8 14.5h3v3H8z',
+  'stylist-calendar': 'M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5M14 14.5h3v3h-3z',
   dashboard: 'M4 4h6v7H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 15h6v5H4z',
   tenants: 'M4 4h16v6H4zM5 10v10h14V10M10 20v-5h4v5',
   categories: 'M3 12V4h8l9.5 9.5-7.5 7.5zM7.5 8.5h.01',
@@ -32,6 +42,12 @@ const ICONS: Record<string, string> = {
 };
 
 type Props = {
+  /** The portal's first screen: the brand links here, and it is current only on itself. */
+  home: string;
+  /** The portal's name under the brand. */
+  brandSub: string;
+  /** Where "My profile" goes. Left out by a portal with no account screen. */
+  accountHref?: string;
   defaultCollapsed: boolean;
   groups: NavGroup[];
   user: ConsoleUser;
@@ -39,26 +55,26 @@ type Props = {
   children: ReactNode;
 };
 
-/** The Super Admin frame: side menu, header and the open screen. No inline `style` anywhere: the CSP forbids it. */
+/** The signed-in frame of a portal: side menu, header and the open screen. No inline `style` anywhere: the CSP forbids it. */
 /** A small spinner on the menu entry that was clicked, until its screen arrives. */
 function Opening() {
   const {pending} = useLinkStatus();
   return pending ? <span className={styles.opening} role="status" aria-label="Opening" /> : null;
 }
 
-export function ConsoleShell({defaultCollapsed, groups, user, signOut, children}: Props) {
+export function ConsoleShell({home, brandSub, accountHref, defaultCollapsed, groups, user, signOut, children}: Props) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [drawer, setDrawer] = useState(false); // phones and small tablets
   const nav = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
 
-  // A link is current on its own screen and the ones under it, except `/dashboard`, which everything is under.
-  const isActive = (href: string) => pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
+  // A link is current on its own screen and the ones under it, except the home screen.
+  const isActive = (href: string) => pathname === href || (href !== home && pathname.startsWith(`${href}/`));
   const section = groups.find(({items}) => items.some((item) => isActive(item.href)));
   const current = section?.items.find((item) => isActive(item.href));
   // Account settings is reached from the profile menu, so it has no side-menu entry to name it.
-  const title = current?.label ?? (pathname === '/dashboard/account' ? 'Account settings' : '');
+  const title = current?.label ?? (accountHref && pathname === accountHref ? 'Account settings' : '');
 
   function toggle() {
     const next = !collapsed;
@@ -97,11 +113,11 @@ export function ConsoleShell({defaultCollapsed, groups, user, signOut, children}
   return (
     <div className={styles.shell} data-collapsed={collapsed} data-drawer={drawer}>
       <aside className={styles.sidebar} id="console-menu">
-        <Link href="/dashboard" className={styles.brand} aria-label="SO-CALLED SALON home">
+        <Link href={home} className={styles.brand} aria-label="SO-CALLED SALON home">
           <span className={styles.mark} aria-hidden="true">S.</span>
           <span className={styles.fade}>
             <span className={styles.brandName}>SO-CALLED.</span>
-            <span className={styles.brandSub}>Super admin</span>
+            <span className={styles.brandSub}>{brandSub}</span>
           </span>
         </Link>
         <nav ref={nav} className={styles.nav} aria-label="Main">
@@ -145,7 +161,7 @@ export function ConsoleShell({defaultCollapsed, groups, user, signOut, children}
             )}
             <strong>{title}</strong>
           </p>
-          <ProfileMenu user={user} signOut={signOut} />
+          <ProfileMenu user={user} signOut={signOut} accountHref={accountHref} />
         </header>
         {children}
       </div>

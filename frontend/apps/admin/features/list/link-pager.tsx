@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import styles from './list.module.css';
+import styles from '@salon/ui/list.module.css';
 import {PAGE_SIZES, pageList} from './query';
 
 type Props = {basePath: string; query: Record<string, string>; page: number; per: number; total: number; count: number};

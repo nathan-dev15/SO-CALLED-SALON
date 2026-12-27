@@ -19,7 +19,7 @@ const groups = [
 ];
 const signOut = vi.fn(async () => {});
 const shell = (defaultCollapsed = false) =>
-  render(<ConsoleShell defaultCollapsed={defaultCollapsed} groups={groups} user={{name: 'Ada Admin', email: 'ada@example.test'}} signOut={signOut}><p>Screen</p></ConsoleShell>);
+  render(<ConsoleShell home="/dashboard" brandSub="Super admin" accountHref="/dashboard/account" defaultCollapsed={defaultCollapsed} groups={groups} user={{name: 'Ada Admin', email: 'ada@example.test'}} signOut={signOut}><p>Screen</p></ConsoleShell>);
 const current = () => screen.getByRole('navigation', {name: 'Main'}).querySelector('[aria-current="page"]');
 
 beforeEach(() => {
@@ -64,6 +64,16 @@ describe('ConsoleShell', () => {
     expect(button).toBeDisabled();
     expect(button).toHaveTextContent('Signing out…');
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be another portal: its own home, name and no profile link', () => {
+    path.value = '/partner/services';
+    const items = [{href: '/partner/dashboard', label: 'Overview', slug: 'dashboard'}, {href: '/partner/services', label: 'Services', slug: 'services'}];
+    render(<ConsoleShell home="/partner/dashboard" brandSub="Salon owner" defaultCollapsed={false} groups={[{label: 'Salon', items}]} user={{name: 'Asha'}} signOut={signOut}><p>Screen</p></ConsoleShell>);
+    expect(screen.getByRole('link', {name: 'SO-CALLED SALON home'})).toHaveAttribute('href', '/partner/dashboard');
+    expect(screen.getByText('Salon owner')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'My profile'})).not.toBeInTheDocument();
+    expect(current()).toHaveTextContent('Services');
   });
 
   it('names the account screen in the header', () => {

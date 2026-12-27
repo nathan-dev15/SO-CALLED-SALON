@@ -11,7 +11,7 @@ const router = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn()}));
 vi.mock('next/navigation', () => ({usePathname: () => '/dashboard/tenants', useRouter: () => router}));
 vi.mock('./actions', () => ({changeOwnerEmail: vi.fn(), updateSalon: vi.fn(), setApproval: vi.fn(), changeStatus: vi.fn(), resendInvitation: vi.fn(), newTemporaryPassword: vi.fn()}));
 // jsdom has no native popover: a plain toggle stands in for it.
-vi.mock('../../components/popover', () => ({
+vi.mock('@salon/ui/popover', () => ({
   Popover: ({label, trigger, children}: {label: string; trigger: ReactNode; children: (close: () => void) => ReactNode}) => {
     const [open, setOpen] = useState(false);
     return (

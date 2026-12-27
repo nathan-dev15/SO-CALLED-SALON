@@ -1,5 +1,5 @@
 import {ListPage} from '../list/page';
-import listStyles from '../list/list.module.css';
+import listStyles from '@salon/ui/list.module.css';
 import {authorize, readModule} from '../management/repository';
 import {PlanDialog} from './plan-dialog';
 import {PlansView} from './plans-view';

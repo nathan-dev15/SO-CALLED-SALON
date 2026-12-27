@@ -4,7 +4,7 @@ import {usePathname, useRouter} from 'next/navigation';
 import {useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode} from 'react';
 import {FilterSelect} from './filter-select';
 import {Chevron, Cross, Search, SortArrow} from './icons';
-import styles from './list.module.css';
+import styles from '@salon/ui/list.module.css';
 import {PAGE_SIZES, listSearch, noFilters, pageList, type Item, type ListConfig, type ListQuery, type ListResult} from './query';
 
 export type Column = {label: string; sort?: string; className?: string | undefined};
