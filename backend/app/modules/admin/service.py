@@ -100,17 +100,18 @@ def list_audit(
     when: DateRange = NO_RANGE,
     salon_id: UUID | None = None,
 ) -> ModuleData:
+    filters = {
+        "action": action,
+        "actor": who,
+        "since": when.since,
+        "until": when.until,
+        "salon_id": salon_id,
+    }
     with actor.db.transaction() as session:
         found = repository.audit_events(
-            session,
-            limit=page.limit + 1,
-            offset=page.offset,
-            action=action,
-            actor=who,
-            since=when.since,
-            until=when.until,
-            salon_id=salon_id,
+            session, limit=page.limit + 1, offset=page.offset, **filters
         )
+        total = repository.audit_count(session, **filters)
     rows = [
         Row(
             id=str(e.id),
@@ -124,7 +125,7 @@ def list_audit(
         )
         for e in found[: page.limit]
     ]
-    return ModuleData(rows=rows, next_cursor=page.next_cursor(found))
+    return ModuleData(rows=rows, next_cursor=page.next_cursor(found), total=total)
 
 
 def india_today() -> date:

@@ -33,6 +33,7 @@ def signed_in(app, monkeypatch):
     )
     locks = switching(monkeypatch, admin_service)
     monkeypatch.setattr(repository, "user_counts", lambda session, filters: (0, []))
+    monkeypatch.setattr(repository, "audit_count", lambda session, **filters: 1)
     counted: list = []
 
     class Limiter:
