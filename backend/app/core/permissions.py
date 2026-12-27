@@ -27,6 +27,7 @@ _OWNER_WRITES = ("salon", "branches", "services", "stylists", "working-hours", "
 # Super Admin configuration and moderation screens, each read and write.
 _COMMERCIAL = (
     "fees", "rewards", "memberships", "offers", "salon_offers", "campaigns", "reviews",
+    "menus", "notifications",
 )
 
 ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(

@@ -36,6 +36,7 @@ def test_super_admin_permissions():
         [
             "tenants", "plans", "subscriptions", "categories", "settings",
             "fees", "rewards", "memberships", "offers", "salon_offers", "campaigns", "reviews",
+            "menus", "notifications",
         ],
     )
 

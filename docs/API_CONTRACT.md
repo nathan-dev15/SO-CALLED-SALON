@@ -490,3 +490,24 @@ review's status only. Nothing writes reviews yet. A change is audited against th
 |---|---|---|---|
 | `GET /api/v1/admin/reviews` | SUPER_ADMIN | `limit`, `cursor`, `search` (text, customer or salon), `status` (`visible`, `hidden`), `rating` (1 to 5), `salon` (name), `sort` (`recent`, `rating`, `salon`, `customer`, `status`), `desc` | `FilteredList`; rows carry `body`, `customer_name`, `salon_name`, `rating`, `status`, `created_at` |
 | `PATCH /api/v1/admin/reviews` | SUPER_ADMIN | `{id, values: {status}}` | `ModuleData`; 404 |
+
+## Super Admin: Notifications
+
+Nothing is sent. The list is worked out from salons and reviews (newest 200); only the read mark is stored, per admin. Permissions `super_admin.notifications.read` and `.write`.
+
+| Endpoint | Role | Parameters or body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/notifications` | SUPER_ADMIN | `limit`, `cursor`, `state` (`unread`, `read`), `category` (`salons`, `reviews`) | `FilteredList` with `unread`; rows carry `category`, `title`, `body`, `href`, `at`, `read` |
+| `POST /api/v1/admin/notifications/read` | SUPER_ADMIN | `{values: {key}}` or `{values: {all: true}}` | 204; 404 for an unknown key |
+
+## Super Admin: Dynamic menus
+
+A record of each portal's menu. **No portal reads it yet.** Permissions `super_admin.menus.read` and `.write`. Every change is audited.
+
+| Endpoint | Role | Parameters or body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/menus` | SUPER_ADMIN | `limit`, `cursor`, `search` (label or route), `portal` (`customer`, `salon`, `stylist`, `admin`), `status` (`active`, `hidden`), `sort` (`order`, `label`, `portal`, `route`), `desc` | `FilteredList`; rows carry `portal`, `label`, `route`, `position`, `active` |
+| `POST /api/v1/admin/menus` | SUPER_ADMIN | `{values: {portal, label, route, position?, active?}}` | 201 `ModuleData`; 409 when the portal already has that route |
+| `PATCH /api/v1/admin/menus` | SUPER_ADMIN | `{id, values}`, any of the fields above | `ModuleData`; 404, 409 |
+| `DELETE /api/v1/admin/menus/{id}` | SUPER_ADMIN | | 204; 404 |
+

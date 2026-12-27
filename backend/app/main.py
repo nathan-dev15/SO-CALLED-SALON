@@ -36,6 +36,8 @@ from app.modules.identity import admin_account_router
 from app.modules.identity import router as identity_router
 from app.modules.identity.memberships import MembershipDirectory
 from app.modules.memberships import router as memberships_router
+from app.modules.menus import router as menus_router
+from app.modules.notifications import router as notifications_router
 from app.modules.offers import router as offers_router
 from app.modules.reviews import router as reviews_router
 from app.modules.rewards import router as rewards_router
@@ -108,6 +110,8 @@ def create_app(
         salon_offers_router,
         campaigns_router,
         reviews_router,
+        menus_router,
+        notifications_router,
     ):
         app.include_router(module.router)
 
