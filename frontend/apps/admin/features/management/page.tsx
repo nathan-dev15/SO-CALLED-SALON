@@ -20,6 +20,7 @@ import {CampaignsScreen} from '../campaigns/screen';
 import {ReviewsScreen} from '../reviews/screen';
 import {NotificationsScreen} from '../notifications/screen';
 import {MenusScreen} from '../menus/screen';
+import {TenantCategoriesScreen} from '../tenant-categories/screen';
 import {ReportsScreen} from '../reports/screen';
 import {SettingsScreen} from '../settings/screen';
 import {Subscriptions, type Option} from '../subscriptions/subscriptions';
@@ -27,7 +28,7 @@ import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 /** The screens that draw their own page, header included, and check the session themselves. */
 const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen, settings: SettingsScreen,
   fees: FeesScreen, rewards: RewardsScreen, memberships: MembershipsScreen, offers: OffersScreen, 'salon-offers': SalonOffersScreen, campaigns: CampaignsScreen, reviews: ReviewsScreen,
-  notifications: NotificationsScreen, menus: MenusScreen, reports: ReportsScreen};
+  notifications: NotificationsScreen, menus: MenusScreen, 'tenant-categories': TenantCategoriesScreen, reports: ReportsScreen};
 
 const LEADS: Record<string, string> = {
   dashboard: 'What needs your attention today.',
