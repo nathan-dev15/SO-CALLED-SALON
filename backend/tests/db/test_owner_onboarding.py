@@ -5,6 +5,7 @@ from uuid import uuid4
 from psycopg.errors import CheckViolation
 
 from app.db.roles import DbRole
+from app.modules.identity import repository
 
 from .test_salon_isolation import refused, run, values
 
@@ -70,3 +71,39 @@ def test_only_the_platform_may_ask_about_a_temporary_password(admin, api, data):
     assert values(admin, DbRole.PLATFORM, call, user=user) == [True]
     assert values(admin, DbRole.PLATFORM, call, user=data.user()) == [False]
     refused(api, DbRole.TENANT, call, user=user)
+
+
+def _temporary_account(data, su, expires: str):
+    user = data.user()
+    email = f"owner-{uuid4().hex}@example.com"
+    su.execute(
+        "UPDATE identity.users SET email = %s, email_verified_at = now() WHERE id = %s",
+        (email, user),
+    )
+    su.execute(
+        "INSERT INTO identity.credentials (user_id, password_hash, must_change,"
+        " temporary_expires_at) VALUES (%s, %s, true, now() + %s::interval)",
+        (user, _HASH, expires),
+    )
+    return user, email
+
+
+def test_an_expired_temporary_password_cannot_be_used(api, data, su):
+    _, live = _temporary_account(data, su, "1 hour")
+    _, dead = _temporary_account(data, su, "-1 second")
+    with api.transaction(DbRole.AUTH) as session:
+        assert repository.find_account(session, live).usable
+        assert not repository.find_account(session, dead).usable
+
+
+def test_replacing_a_password_ends_the_temporary_state(api, data, su):
+    """What a password reset does: it writes through the same function."""
+    user, email = _temporary_account(data, su, "-1 second")
+    with api.transaction(DbRole.AUTH) as session:
+        repository.replace_password(session, user, _HASH)
+        assert repository.find_account(session, email).usable
+    state = su.execute(
+        "SELECT must_change, temporary_expires_at FROM identity.credentials WHERE user_id = %s",
+        (user,),
+    ).fetchone()
+    assert state == (False, None)

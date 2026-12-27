@@ -72,6 +72,12 @@ No sign-in is needed: the one-time token in the body is the proof. Source: [acco
 | `POST /api/v1/auth/email/verify` (no auth) | `EMAIL_VERIFY_ENDPOINT` | `{"token"}` | `204`; `422` `invalid_link` |
 | `POST /api/v1/auth/email/resend` (no auth) | `EMAIL_RESEND_ENDPOINT` | `{"email"}` | `202 {"accepted": true}`, always |
 
+### `POST /api/v1/auth/password/change`
+
+For a signed-in person replacing a password, including an owner who signed in with a temporary one. Bearer token; every role except `SUPER_ADMIN`. Body `{"current_password", "new_password"}`, the new one 12 to 128 characters. `204` on success, and every session of the person is revoked. `422` with `error.code` `wrong_credentials` or `same_password`; `429` after 5 tries in 15 minutes.
+
+While the password in use is temporary, `GET /api/v1/session` carries `"must_change_password": true` and every other signed-in route answers `403` with `error.code` `password_change_required`.
+
 ## Public marketplace
 
 ### `GET /public/salons` (`API_MARKETPLACE_PATH`), no auth

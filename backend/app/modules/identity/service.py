@@ -235,6 +235,7 @@ class IdentityService:
             membership_id=stored.membership_id,
             stylist_id=membership.stylist_id if membership else None,
             display_name=stored.name,
+            must_change_password=stored.must_change,
         )
 
     # Sign-out

@@ -29,10 +29,11 @@ class Account:
     status: str
     verified: bool
     password_hash: str | None
+    expired: bool = False  # a temporary password past its time
 
     @property
     def usable(self) -> bool:
-        return self.status == UserStatus.ACTIVE and self.verified
+        return self.status == UserStatus.ACTIVE and self.verified and not self.expired
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class StoredSession:
     name: str
     user_status: str
     platform_admin: bool
+    must_change: bool = False
 
 
 def _email_is(email: str):
@@ -56,13 +58,25 @@ def _email_is(email: str):
 def find_account(session: Session, email: str) -> Account | None:
     """As `salon_auth`: the only role that reads password hashes for sign-in."""
     row = session.execute(
-        select(User.id, User.status, User.email_verified_at, Credential.password_hash)
+        select(
+            User.id,
+            User.status,
+            User.email_verified_at,
+            Credential.password_hash,
+            (Credential.temporary_expires_at <= _now()).label("expired"),
+        )
         .outerjoin(Credential, Credential.user_id == User.id)
         .where(_email_is(email))
     ).first()
     if row is None:
         return None
-    return Account(row.id, row.status, row.email_verified_at is not None, row.password_hash)
+    return Account(
+        row.id,
+        row.status,
+        row.email_verified_at is not None,
+        row.password_hash,
+        bool(row.expired),
+    )
 
 
 def set_password_hash(session: Session, user_id: UUID, password_hash: str) -> None:
@@ -87,8 +101,10 @@ def find_session(session: Session, token_hash: bytes) -> StoredSession | None:
             User.name,
             User.status.label("user_status"),
             func.identity.is_platform_admin(SessionRow.user_id).label("platform_admin"),
+            func.coalesce(Credential.must_change, False).label("must_change"),
         )
         .join(User, User.id == SessionRow.user_id)
+        .outerjoin(Credential, Credential.user_id == SessionRow.user_id)
         .where(
             SessionRow.token_hash == token_hash,
             SessionRow.revoked_at.is_(None),
@@ -182,14 +198,23 @@ def find_user_status(session: Session, user_id: UUID) -> str | None:
 
 
 def replace_password(session: Session, user_id: UUID, password_hash: str) -> None:
-    """Also for an account that had no password yet."""
+    """Also for an account that had no password yet. A temporary password stops being one."""
+    values = {
+        "password_hash": password_hash,
+        "must_change": False,
+        "temporary_expires_at": None,
+    }
     session.execute(
         upsert(Credential.__table__)
-        .values(user_id=user_id, password_hash=password_hash)
-        .on_conflict_do_update(
-            index_elements=["user_id"], set_={"password_hash": password_hash}
-        )
+        .values(user_id=user_id, **values)
+        .on_conflict_do_update(index_elements=["user_id"], set_=values)
         .inline()
+    )
+
+
+def find_password_hash(session: Session, user_id: UUID) -> str | None:
+    return session.scalar(
+        select(Credential.password_hash).where(Credential.user_id == user_id)
     )
 
 
