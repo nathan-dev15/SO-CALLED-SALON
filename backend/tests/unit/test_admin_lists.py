@@ -105,6 +105,8 @@ def test_the_new_lists_add_no_permission_names():
             "salon_offers": "rw", "campaigns": "rw", "reviews": "rw",
             # The Platform screens (migrations 0035 and 0036).
             "menus": "rw", "notifications": "rw",
+                # Business categories (migration 0038).
+                "tenant_categories": "rw",
         }.items()
         for verb in {"r": ["read"], "rw": ["read", "write"]}[verbs]
     )

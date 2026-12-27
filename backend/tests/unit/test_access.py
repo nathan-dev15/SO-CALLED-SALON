@@ -19,6 +19,7 @@ from app.core.permissions import Role
 
 # Adding a public route means adding it here, in review.
 PUBLIC_ROUTES = {
+    ("GET", "/public/tenant-categories"),
     ("GET", "/health/live"),
     ("GET", "/health/ready"),
     ("GET", "/public/salons"),

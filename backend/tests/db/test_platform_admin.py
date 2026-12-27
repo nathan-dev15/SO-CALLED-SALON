@@ -62,7 +62,9 @@ def test_only_the_sign_in_role_may_ask(api, people, role):
 
 
 def test_the_definer_functions_are_narrow_and_have_a_fixed_search_path(su):
-    """The sign-in answer, invitation acceptance and the two admin and member triggers."""
+    """The sign-in answer, invitation acceptance, the temporary password of a new owner,
+    closures and the two admin and member triggers.
+    """
     rows = su.execute(
         "SELECT p.oid::regprocedure::text, p.proconfig, pg_get_userbyid(p.proowner),"
         " pg_get_function_result(p.oid),"
@@ -83,10 +85,13 @@ def test_the_definer_functions_are_narrow_and_have_a_fixed_search_path(su):
     assert rows == [
         ("booking.check_appointment_claim()", path, "salon_owner", "trigger", []),
         ("booking.reject_platform_admin_customer()", path, "salon_owner", "trigger", []),
+        ("identity.has_temporary_password(uuid)", path, "salon_owner", "boolean",
+         ["salon_platform"]),
         ("identity.is_platform_admin(uuid)", path, "salon_owner", "boolean", ["salon_auth"]),
         ("identity.reject_member_as_platform_admin()", path, "salon_owner", "trigger", []),
         ("salon.accept_invitation(bytea)", path, "salon_owner",
          "TABLE(user_id uuid, membership_id uuid)", ["salon_auth"]),
+        ("salon.activate_new_owner(uuid)", path, "salon_owner", "boolean", ["salon_auth"]),
         ("salon.cancel_future_appointments(uuid,uuid)", path, "salon_owner", CLOSURE_ROWS, []),
         ("salon.close_own_salon()", path, "salon_owner", CLOSURE_ROWS, ["salon_tenant"]),
         ("salon.is_bookable_tenant(uuid)", path, "salon_owner", "boolean", ["salon_customer"]),

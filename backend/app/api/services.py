@@ -107,6 +107,7 @@ def build_services(
     invitations = Invitations(token_storage)
     storage = Storage.from_settings(settings)
     uploads = UploadService(api, storage, admin) if storage else None
+    email_codes = EmailCodes(admin, invitations, limiter)
     return Services(
         settings,
         api=api,
@@ -118,8 +119,8 @@ def build_services(
         acceptance=InvitationAcceptance(api, limiter, token_storage),
         password_change=PasswordChange(api, limiter),
         stylists=StylistService(invitations, limiter),
-        onboarding=Onboarding(invitations, limiter),
-        email_codes=EmailCodes(admin, invitations, limiter) if admin else None,
+        onboarding=Onboarding(invitations, limiter, email_codes, settings.web_base_url),
+        email_codes=email_codes if admin else None,
         customer=CustomerService(api, limiter, clock),
         uploads=uploads,
         home=HomeConfig(api, uploads),

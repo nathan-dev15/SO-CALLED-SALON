@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.search import contains
 from app.db.models.catalogue import Plan
 from app.db.models.identity import User
+from app.db.models.platform_pages import TenantCategory
 from app.db.models.salon import Branch, Membership, MembershipRole, MembershipStatus, Tenant
 
 
@@ -34,7 +35,11 @@ def _tenants():
             Branch.state,
             Branch.postal_code,
             Plan.name.label("plan_name"),
+            Tenant.category_id,
+            TenantCategory.name.label("category_name"),
+            func.identity.has_temporary_password(User.id).label("owner_temporary"),
         )
+        .outerjoin(TenantCategory, TenantCategory.id == Tenant.category_id)
         .outerjoin(Plan, Plan.id == Tenant.plan_id)
         .outerjoin(
             Membership,
@@ -191,6 +196,12 @@ def tenant(session: Session, tenant_id: UUID) -> Row | None:
     return session.execute(_tenants().where(Tenant.id == tenant_id)).first()
 
 
+def category_is_active(session: Session, category_id: UUID) -> bool:
+    return bool(
+        session.scalar(select(TenantCategory.active).where(TenantCategory.id == category_id))
+    )
+
+
 def works_at_a_business(session: Session, user_id: UUID) -> bool:
     return (
         session.execute(
@@ -203,12 +214,21 @@ def works_at_a_business(session: Session, user_id: UUID) -> bool:
     )
 
 
-def add_tenant(session: Session, *, name: str, address: str = "", phone: str = "") -> UUID:
+def add_tenant(
+    session: Session,
+    *,
+    name: str,
+    address: str = "",
+    phone: str = "",
+    category_id: UUID | None = None,
+) -> UUID:
     """Not approved and on trial, by the column defaults."""
     tenant_id = uuid4()
     session.execute(
         insert(Tenant.__table__)
-        .values(id=tenant_id, name=name, address=address, phone=phone)
+        .values(
+            id=tenant_id, name=name, address=address, phone=phone, category_id=category_id
+        )
         .inline()
     )
     return tenant_id

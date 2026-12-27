@@ -107,6 +107,7 @@ def settings(database):
         bff_key_admin=secrets.token_urlsafe(32),
         mfa_encryption_key=secrets.token_urlsafe(32),
         rate_limit_hmac_key=secrets.token_urlsafe(32),
+        web_base_url="https://salon.example",
     )
 
 

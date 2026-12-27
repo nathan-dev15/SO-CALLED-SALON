@@ -40,6 +40,8 @@ class NewTenant(Input):
     state: Text = ""
     postal_code: PostalCode = ""
     plan_id: UUID = None
+    category_id: UUID
+    email_code_id: UUID  # the owner's address, verified by this administrator
     status: Literal["approved", "pending"] = "pending"
 
 
@@ -53,10 +55,19 @@ class TenantChanges(Input):
     postal_code: PostalCode = None
     status: Literal["approved", "pending"] = None
     owner_email: Email = None  # until the owner accepts
+    category_id: UUID = None
 
 
 class Created(BaseModel):
     id: str
+
+
+class TenantAccess(BaseModel):
+    """How the owner gets in. The password is shown this once and stored only as a hash."""
+
+    id: str
+    login_url: str
+    temporary_password: str | None  # None: the owner already has a password
 
 
 class TenantSort(StrEnum):

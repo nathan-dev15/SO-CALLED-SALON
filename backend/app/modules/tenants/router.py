@@ -24,6 +24,7 @@ from app.modules.tenants.schemas import (
     NewTenant,
     OwnerInvite,
     PinCode,
+    TenantAccess,
     TenantChanges,
     TenantSort,
     TenantStatus,
@@ -101,10 +102,24 @@ def tenants(
 @router.post("/tenants", status_code=201, dependencies=_admin("tenants.write"))
 def create_tenant(
     body: Create[NewTenant],
+    response: Response,
     actor: Actor = Depends(get_actor),
     onboarding: service.Onboarding = Depends(get_onboarding),
-) -> Created:
-    return Created(id=str(onboarding.create_tenant(actor, body.values)))
+) -> TenantAccess:
+    """The answer holds the owner's temporary password, so nothing may keep a copy."""
+    response.headers["Cache-Control"] = "no-store"
+    return onboarding.create_tenant(actor, body.values)
+
+
+@router.post("/tenants/{tenant_id}/temporary-password", dependencies=_admin("tenants.write"))
+def new_temporary_password(
+    tenant_id: UUID,
+    response: Response,
+    actor: Actor = Depends(get_actor),
+    onboarding: service.Onboarding = Depends(get_onboarding),
+) -> TenantAccess:
+    response.headers["Cache-Control"] = "no-store"
+    return onboarding.new_temporary_password(actor, tenant_id)
 
 
 @router.post(

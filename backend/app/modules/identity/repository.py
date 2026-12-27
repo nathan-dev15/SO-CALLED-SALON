@@ -212,6 +212,34 @@ def replace_password(session: Session, user_id: UUID, password_hash: str) -> Non
     )
 
 
+def set_temporary_password(
+    session: Session, user_id: UUID, password_hash: str, lifetime: timedelta
+) -> None:
+    """One that must be replaced at first sign-in and dies unused after `lifetime`."""
+    values = {
+        "password_hash": password_hash,
+        "must_change": True,
+        "temporary_expires_at": _now() + lifetime,
+    }
+    session.execute(
+        upsert(Credential.__table__)
+        .values(user_id=user_id, **values)
+        .on_conflict_do_update(index_elements=["user_id"], set_=values)
+        .inline()
+    )
+
+
+def has_temporary_password(session: Session, user_id: UUID) -> bool:
+    return bool(
+        session.scalar(select(Credential.must_change).where(Credential.user_id == user_id))
+    )
+
+
+def activate_new_owner(session: Session, membership_id: UUID) -> bool:
+    """False unless the membership is an invited owner whose account is active and verified."""
+    return bool(session.scalar(select(func.salon.activate_new_owner(membership_id))))
+
+
 def find_password_hash(session: Session, user_id: UUID) -> str | None:
     return session.scalar(
         select(Credential.password_hash).where(Credential.user_id == user_id)
