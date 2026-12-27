@@ -1,13 +1,17 @@
+import {getList} from '../list/get-list';
 import {ListPage} from '../list/page';
-import listStyles from '../list/list.module.css';
-import {authorize} from '../management/repository';
+import {parseList, type RawSearchParams} from '../list/query';
+import {CreateOffer, OffersView} from './offers';
+import {OFFERS} from './query';
 
-/** Placeholder. `query` is the address's search parameters, for the list to read. */
-export async function OffersScreen(_props: {query: Record<string, string | string[] | undefined>}) {
-  await authorize('SUPER_ADMIN', 'offers');
+export const OFFERS_HEADING = {title: 'Offers & promotions', lead: 'Create and manage platform-funded campaigns.'};
+
+export async function OffersScreen({query: raw}: {query: RawSearchParams}) {
+  const query = parseList(OFFERS, raw);
+  const {result, canWrite} = await getList('offers', OFFERS, query);
   return (
-    <ListPage title="Offers & promotions" lead="Platform-funded campaigns.">
-      <p className={listStyles.card}>This page is not built yet.</p>
+    <ListPage {...OFFERS_HEADING} action={canWrite && <CreateOffer />}>
+      {result && <OffersView query={query} result={result} canWrite={canWrite} />}
     </ListPage>
   );
 }
