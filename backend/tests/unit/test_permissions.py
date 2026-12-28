@@ -35,8 +35,8 @@ def test_super_admin_permissions():
         ["dashboard", "users", "audit", "reports"],
         [
             "tenants", "plans", "subscriptions", "categories", "settings",
-            "fees", "rewards", "memberships", "offers", "salon_offers", "campaigns", "reviews",
-            "menus", "notifications", "tenant_categories",
+            "fees", "gst_codes", "rewards", "memberships", "offers", "salon_offers",
+            "campaigns", "reviews", "menus", "notifications", "tenant_categories",
         ],
     )
 

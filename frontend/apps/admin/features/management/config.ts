@@ -156,6 +156,14 @@ export const modules = {
       "permission": "super_admin.fees.read",
       "writePermission": "super_admin.fees.write"
     },
+    "gst_codes": {
+      "label": "GST codes",
+      "fields": [],
+      "editable": true,
+      "endpoint": "SUPER_ADMIN_GST_CODES_PATH",
+      "permission": "super_admin.gst_codes.read",
+      "writePermission": "super_admin.gst_codes.write"
+    },
     "rewards": {
       "label": "Reward policy",
       "fields": [],
