@@ -67,6 +67,9 @@ def test_phone_defaults_to_empty_string():
         {"password": "tooshort"},  # < 12 chars
         {"phone": "x" * 31},  # > 30 chars
         {"unknown_field": "x"},  # extra fields rejected
+        {"email": "a\x00b@c.com"},  # NUL byte: a text column cannot store it (would be a 500)
+        {"name": "Al\x00ice"},  # NUL byte
+        {"phone": "12\x0034"},  # NUL byte
     ],
 )
 def test_invalid_body_is_rejected(overrides):

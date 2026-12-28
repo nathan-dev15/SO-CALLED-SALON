@@ -3,11 +3,20 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+def _reject_nul(value: str) -> str:
+    """Refuse a NUL (U+0000): valid in a JSON string and accepted by Pydantic, but a
+    PostgreSQL text column cannot store one, so it would otherwise surface as a 500.
+    """
+    if "\x00" in value:
+        raise ValueError("must not contain a NUL character")
+    return value
+
+
 def _normalise_email(value: str) -> str:
     value = value.strip().lower()
     if not value or "@" not in value:
         raise ValueError("not a valid email address")
-    return value
+    return _reject_nul(value)
 
 
 class RegisterRequest(BaseModel):
@@ -26,7 +35,7 @@ class RegisterRequest(BaseModel):
     @field_validator("name", "phone", mode="before")
     @classmethod
     def _trim(cls, value: str) -> str:
-        return value.strip() if isinstance(value, str) else value
+        return _reject_nul(value.strip()) if isinstance(value, str) else value
 
 
 class Accepted(BaseModel):
@@ -80,4 +89,4 @@ class ProfileUpdateRequest(BaseModel):
     @field_validator("name", "phone", mode="before")
     @classmethod
     def _trim(cls, value: str) -> str:
-        return value.strip() if isinstance(value, str) else value
+        return _reject_nul(value.strip()) if isinstance(value, str) else value
