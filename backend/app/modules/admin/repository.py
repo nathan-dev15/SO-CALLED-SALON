@@ -18,6 +18,7 @@ from app.core.search import contains
 from app.db.models.audit import AuditEvent
 from app.db.models.booking import Appointment, AppointmentItem
 from app.db.models.catalogue import Category, Settings
+from app.db.models.commercial import GstCode
 from app.db.models.identity import PlatformAdmin, User
 from app.db.models.identity import Session as LoginSession
 from app.db.models.salon import (
@@ -311,12 +312,17 @@ def _category():
         .where(Service.category_id == Category.id)
         .scalar_subquery()
     )
+    gst_code = (
+        select(GstCode.code).where(GstCode.id == Category.gst_code_id).scalar_subquery()
+    )
     return select(
         Category.id,
         Category.name,
         Category.description,
         Category.active,
         Category.created_at,
+        Category.gst_code_id,
+        gst_code.label("gst_code"),
         services.label("services"),
     )
 
@@ -399,8 +405,10 @@ def category_name_taken(
     return session.execute(query).first() is not None
 
 
-def add_category(session: Session, *, name: str, description: str) -> UUID:
-    row = Category(name=name, description=description)
+def add_category(
+    session: Session, *, name: str, description: str, gst_code_id: UUID | None = None
+) -> UUID:
+    row = Category(name=name, description=description, gst_code_id=gst_code_id)
     session.add(row)
     session.flush()
     return row.id

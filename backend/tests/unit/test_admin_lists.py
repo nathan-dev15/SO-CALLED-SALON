@@ -118,15 +118,34 @@ def test_the_new_lists_add_no_permission_names():
 def _category(name="Hair", **values):
     defaults = {
         "id": uuid4(), "name": name, "description": "Cuts", "active": True,
-        "created_at": WHEN, "services": 0,
+        "created_at": WHEN, "services": 0, "gst_code": "", "gst_code_id": None,
     }
     return Found(**defaults | values)
 
 
+def _gst(code="999721", used_for="salon_service", active=True):
+    """A GST code the category validator may be offered, as `gst.get_code` returns it."""
+    return Found(id=uuid4(), code=code, name="GST", used_for=used_for, active=active)
+
+
 @pytest.fixture
-def categories(monkeypatch):
-    """An in-memory `platform.categories`."""
+def gst_codes_store(monkeypatch):
+    """An in-memory `platform.gst_codes`, keyed by id, behind `gst.get_code`."""
+    from app.modules.gst import repository as gst_repo
+
     store: dict = {}
+    monkeypatch.setattr(gst_repo, "get_code", lambda session, code_id: store.get(code_id))
+    return store
+
+
+@pytest.fixture
+def categories(monkeypatch, gst_codes_store):
+    """An in-memory `platform.categories`. A category's `gst_code` resolves through the
+    GST store, the way the repository's join does."""
+    store: dict = {}
+
+    def code_of(gst_code_id):
+        return gst_codes_store[gst_code_id].code if gst_code_id else ""
 
     def listed(session, *, limit, offset, **asked):
         return sorted(store.values(), key=lambda c: c.name)[offset : offset + limit]
@@ -139,8 +158,11 @@ def categories(monkeypatch):
             c.name.lower() == name.lower() and c.id != except_id for c in store.values()
         )
 
-    def add(session, *, name, description):
-        row = _category(name, description=description)
+    def add(session, *, name, description, gst_code_id=None):
+        row = _category(
+            name, description=description,
+            gst_code=code_of(gst_code_id), gst_code_id=gst_code_id or None,
+        )
         store[row.id] = row
         return row.id
 
@@ -148,6 +170,8 @@ def categories(monkeypatch):
         row = store.get(category_id)
         if row is None:
             return None
+        if "gst_code_id" in values:
+            row.gst_code = code_of(values["gst_code_id"])
         vars(row).update(values)
         return row
 
@@ -165,8 +189,52 @@ def test_a_retired_category_is_still_listed_with_its_flag(signed_in, categories)
     [row] = signed_in().get(f"{ADMIN}/categories").json()["rows"]
     assert row["values"] == {
         "name": "Spa", "description": "Cuts", "active": False,
-        "created_at": WHEN.isoformat(), "services": 0,
+        "created_at": WHEN.isoformat(), "services": 0, "gst_code": "",
     }
+
+
+def test_create_with_a_gst_code(signed_in, categories, gst_codes_store):
+    code = _gst("999721")
+    gst_codes_store[code.id] = code
+    r = signed_in().post(
+        f"{ADMIN}/categories",
+        json={"values": {"name": "Hair", "gst_code_id": str(code.id)}},
+    )
+    assert r.status_code == 201
+    assert r.json()["rows"][0]["values"]["gst_code"] == "999721"
+
+
+@pytest.mark.parametrize("code", [_gst(used_for="platform_fee"), _gst(active=False)])
+def test_a_platform_fee_or_retired_code_is_refused_on_a_category(
+    signed_in, categories, gst_codes_store, code
+):
+    gst_codes_store[code.id] = code
+    r = signed_in().post(
+        f"{ADMIN}/categories",
+        json={"values": {"name": "Hair", "gst_code_id": str(code.id)}},
+    )
+    assert r.status_code == 422
+
+
+def test_an_unknown_gst_code_is_refused(signed_in, categories, gst_codes_store):
+    r = signed_in().post(
+        f"{ADMIN}/categories",
+        json={"values": {"name": "Hair", "gst_code_id": str(uuid4())}},
+    )
+    assert r.status_code == 422
+
+
+def test_clearing_a_categorys_gst_code(signed_in, categories, gst_codes_store):
+    code = _gst("999721")
+    gst_codes_store[code.id] = code
+    row = _category("Hair", gst_code="999721", gst_code_id=code.id)
+    categories[row.id] = row
+    r = signed_in().patch(
+        f"{ADMIN}/categories", json={"id": str(row.id), "values": {"gst_code_id": ""}}
+    )
+    assert r.status_code == 200
+    assert r.json()["rows"][0]["values"]["gst_code"] == ""
+    assert row.gst_code_id is None
 
 
 def test_the_search_filters_and_sort_reach_the_query(signed_in, monkeypatch):

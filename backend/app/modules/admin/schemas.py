@@ -19,11 +19,29 @@ class StatusChange(Input):
     status: Literal["active", "suspended", "rejected"]
 
 
+def _gst_code_id_or_clear(value: str | None) -> str | None:
+    """Keep `""`/`None`; otherwise require a valid UUID string. The service turns `""` into
+    NULL and checks that the code is an active `salon_service` one."""
+    if value in (None, ""):
+        return value
+    try:
+        return str(UUID(value))
+    except ValueError as bad:
+        raise ValueError("not a valid GST code id") from bad
+
+
 class NewCategory(Input):
     """`platform.categories`. The name is unique, ignoring case, retired rows included."""
 
     name: Name
     description: Text = ""
+    # The id of a GST code to attach (an active `salon_service` code), or `""` for none.
+    gst_code_id: str | None = None
+
+    @field_validator("gst_code_id")
+    @classmethod
+    def _check_gst(cls, value: str | None) -> str | None:
+        return _gst_code_id_or_clear(value)
 
 
 class CategoryChanges(Input):
@@ -32,6 +50,12 @@ class CategoryChanges(Input):
     name: Name | None = None
     description: Text | None = None
     active: bool | None = None
+    gst_code_id: str | None = None
+
+    @field_validator("gst_code_id")
+    @classmethod
+    def _check_gst(cls, value: str | None) -> str | None:
+        return _gst_code_id_or_clear(value)
 
 
 class StatusChanged(BaseModel):

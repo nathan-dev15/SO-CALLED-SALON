@@ -24,6 +24,7 @@ from app.modules.admin.schemas import (
     NewCategory,
     StatusChanged,
 )
+from app.modules.gst import repository as gst
 from app.modules.identity.actor import Actor
 
 REPORT_DAYS = 30  # the span the reports screen shows when it asks for no range
@@ -300,11 +301,25 @@ def _category_row(found) -> Row:
             "description": found.description,
             "active": bool(found.active),
             "created_at": found.created_at.isoformat(),
+            # The six-digit GST code attached to it, or "" when none is set.
+            "gst_code": found.gst_code or "",
             # How many services are filed under it: retiring one with services still on it
             # hides it from the owner screens but changes nothing already booked.
             "services": int(found.services or 0),
         },
     )
+
+
+def _resolved_gst_code(session, value: str | None) -> UUID | None:
+    """`""`/`None` clears the code to NULL; otherwise the code must exist, be active and be
+    a `salon_service` code — anything else is refused."""
+    if not value:
+        return None
+    code_id = UUID(value)
+    code = gst.get_code(session, code_id)
+    if code is None or not code.active or code.used_for != "salon_service":
+        raise AppError(422, message="Unknown or ineligible GST code")
+    return code_id
 
 
 def list_categories(
@@ -343,8 +358,9 @@ def create_category(actor: Actor, new: NewCategory) -> ModuleData:
     with actor.db.transaction() as session:
         if repository.category_name_taken(session, new.name):
             raise AppError(409, message="A category of that name already exists")
+        gst_code_id = _resolved_gst_code(session, new.gst_code_id)
         category_id = repository.add_category(
-            session, name=new.name, description=new.description
+            session, name=new.name, description=new.description, gst_code_id=gst_code_id
         )
         actor.audit(session, "category.created", "category", category_id)
         return ModuleData(rows=[_category_row(repository.category(session, category_id))])
@@ -361,10 +377,13 @@ def update_category(actor: Actor, category_id: UUID, changes: CategoryChanges) -
             session, values["name"], except_id=category_id
         ):
             raise AppError(409, message="A category of that name already exists")
+        if "gst_code_id" in values:
+            values["gst_code_id"] = _resolved_gst_code(session, values["gst_code_id"])
         if not values:
             return ModuleData(rows=[_category_row(stored)])
         changed = repository.update_category(session, category_id, **values)
-        actor.audit(session, "category.updated", "category", category_id, changes=values)
+        logged = {k: str(v) if isinstance(v, UUID) else v for k, v in values.items()}
+        actor.audit(session, "category.updated", "category", category_id, changes=logged)
         return ModuleData(rows=[_category_row(changed)])
 
 
