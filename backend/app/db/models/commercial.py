@@ -74,6 +74,31 @@ class FeeSettings(Base):
     updated_at: Mapped[datetime] = updated_at()
 
 
+class GstCode(Base):
+    """A GST service code the Super Admin keeps. Configuration only: nothing is taxed.
+
+    The CHECK constraints (six-digit `code`, `rate` 0..100, `used_for`) and the row-security
+    policies live in the migration only; autogenerate does not compare them.
+    """
+
+    __tablename__ = "gst_codes"
+    __table_args__ = (
+        UniqueConstraint("code", name="gst_codes_code_key"),
+        {"schema": "platform"},
+    )
+
+    id: Mapped[uuid.UUID] = uuid_key()
+    code: Mapped[str]
+    name: Mapped[str]
+    description: Mapped[str] = mapped_column(server_default=text("''"))
+    rate: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    itc_allowed: Mapped[bool]
+    used_for: Mapped[str]
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
 class RewardPolicy(Base):
     __tablename__ = "reward_policies"
     __table_args__ = (_one_active("reward_policies"), {"schema": "platform"})

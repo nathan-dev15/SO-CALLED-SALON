@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Index, Numeric, Uuid, text
+from sqlalchemy import ForeignKey, Index, Numeric, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, created_at, updated_at, uuid_key
@@ -39,6 +39,10 @@ class Category(Base):
     name: Mapped[str]
     description: Mapped[str] = mapped_column(server_default=text("''"))
     active: Mapped[bool] = mapped_column(server_default=text("true"))
+    # Optional GST code for this category; nothing is taxed, it is reference data only.
+    gst_code_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("platform.gst_codes.id", ondelete="RESTRICT"), nullable=True
+    )
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 
