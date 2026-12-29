@@ -16,7 +16,9 @@ from app.modules.catalog import repository as catalog
 from app.modules.identity import repository as identity
 from app.modules.salons import repository as salons
 from app.modules.staff import repository as staff
+from app.modules.tenant_categories import repository as tenant_categories
 from app.modules.tenants import repository as tenants
+from app.modules.uploads import repository as uploads
 
 T, S, ID = uuid4(), uuid4(), uuid4()
 DAY = date(2026, 12, 20)
@@ -135,6 +137,8 @@ OTHERS = [
     lambda s: tenants.facets(s, tenants.TenantFilters(status=("pending",), plan="")),
     lambda s: salons.tenant(s, T),
     lambda s: salons.update_tenant(s, T, name="a"),
+    lambda s: tenant_categories.active(s),
+    lambda s: uploads.find_ready(s, [ID]),
     lambda s: staff.emails(s, [ID]),
     lambda s: identity.activate_account(s, ID),
     lambda s: identity.revoke_membership_sessions(s, ID),
@@ -181,6 +185,27 @@ def test_updates_and_deletes_are_never_unfiltered():
         for statement in sql(call):
             if statement.startswith(("UPDATE", "DELETE")):
                 assert "WHERE" in statement, statement
+
+
+def test_an_image_is_looked_up_among_ready_files_of_its_owner_only():
+    [owned] = sql(lambda s: uploads.find_ready(s, [ID], owner_id=ID))
+    [public] = sql(lambda s: uploads.find_ready(s, [ID]))
+    for statement in (owned, public):
+        assert "files.uploads.status = " in statement
+        assert "files.uploads.id IN " in statement
+    assert "files.uploads.user_id = " in owned
+    assert "files.uploads.user_id = " not in public
+
+
+def test_the_owner_reads_only_the_granted_category_columns():
+    [choices] = sql(tenant_categories.active)
+    assert "WHERE platform.tenant_categories.active" in choices
+    assert "ORDER BY platform.tenant_categories.position" in choices
+    [salon] = sql(lambda s: salons.tenant(s, T))
+    assert "LEFT OUTER JOIN platform.tenant_categories" in salon
+    for statement in (choices, salon):
+        for hidden in ("image_upload_id", "created_at", "updated_at"):
+            assert f"tenant_categories.{hidden}" not in statement
 
 
 def test_a_new_password_replaces_an_old_one():

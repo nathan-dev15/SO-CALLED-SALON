@@ -1,7 +1,8 @@
 """The owner's Salon and Branches screens.
 
-"Salon" is the business: name, address, phone and description are the tenant's. Its city and
-area are the primary branch's, which is what the public list is built from.
+"Salon" is the business, shown to its owner as the shop profile: everything is the tenant's
+except the city, area, state and PIN code. Those are the primary branch's, which is what the
+public list is built from.
 """
 
 from uuid import UUID
@@ -15,11 +16,17 @@ from app.db.session import advisory_lock
 from app.modules.identity.actor import Actor
 from app.modules.salons import repository
 from app.modules.salons.schemas import BranchChanges, NewBranch, SalonChanges
+from app.modules.tenant_categories import repository as tenant_categories
+from app.modules.tenants.repository import category_is_active
+from app.modules.uploads import repository as uploads
+from app.modules.uploads.service import is_image
 
-_LOCATION = ("city", "area")
+_LOCATION = ("city", "area", "state", "postal_code")
+_IMAGES = ("logo_upload_id", "banner_upload_id")
 
 
 def _values(found, place) -> dict[str, str]:
+    """The fields a business and a branch have in common."""
     return {
         "name": found.name,
         "address": found.address,
@@ -30,12 +37,25 @@ def _values(found, place) -> dict[str, str]:
     }
 
 
+def _profile(tenant, place) -> dict[str, str | int]:
+    return _values(tenant, place) | {
+        "state": place.state if place else "",
+        "postal_code": place.postal_code if place else "",
+        "chairs": tenant.chairs,
+        "category_id": str(tenant.category_id or ""),
+        "category": tenant.category_name or "",
+        "logo_upload_id": str(tenant.logo_upload_id or ""),
+        "banner_upload_id": str(tenant.banner_upload_id or ""),
+        "listing_id": str(place.id) if place else "",
+    }
+
+
 def _salon(session: Session, actor: Actor) -> ModuleData:
     tenant = repository.tenant(session, actor.tenant_id)
     if tenant is None:
         raise AppError(404)
     place = repository.primary_branch(session, actor.tenant_id)
-    return ModuleData(rows=[Row(id=str(tenant.id), values=_values(tenant, place))])
+    return ModuleData(rows=[Row(id=str(tenant.id), values=_profile(tenant, place))])
 
 
 def get_salon(actor: Actor) -> ModuleData:
@@ -43,12 +63,48 @@ def get_salon(actor: Actor) -> ModuleData:
         return _salon(session, actor)
 
 
+def list_categories(actor: Actor) -> ModuleData:
+    """The business categories an owner may choose, in the Super Admin's order."""
+    with actor.db.transaction() as session:
+        found = tenant_categories.active(session)
+    return ModuleData(rows=[Row(id=str(c.id), values={"name": c.name}) for c in found])
+
+
+def _refuse_unavailable_category(session: Session, actor: Actor, category_id: UUID) -> None:
+    """A retired category stays with a business that already has it."""
+    stored = repository.tenant(session, actor.tenant_id)
+    if stored is None:
+        raise AppError(404)
+    if category_id != stored.category_id and not category_is_active(session, category_id):
+        raise AppError(
+            422, code="category_not_available", message="Choose a category from the list."
+        )
+
+
+def _refuse_unavailable_images(session: Session, actor: Actor, upload_ids: set[UUID]) -> None:
+    """One answer for every reason, so nothing is learned about another person's file."""
+    owner_id = actor.principal.user_id
+    own = uploads.find_ready(session, upload_ids, owner_id=owner_id)
+    if {file.id for file in own if is_image(file)} != upload_ids:
+        raise AppError(
+            422, code="image_not_available", message="Choose a JPEG or PNG image you uploaded."
+        )
+
+
 def update_salon(actor: Actor, salon_id: UUID, changes: SalonChanges) -> ModuleData:
     if salon_id != actor.tenant_id:
         raise AppError(404)
     values = changes.given()
     place = {name: values.pop(name) for name in _LOCATION if name in values}
+    for name in _IMAGES:
+        if name in values:
+            values[name] = UUID(values[name]) if values[name] else None
+    images = {values[name] for name in _IMAGES if values.get(name)}
     with actor.db.transaction() as session:
+        if "category_id" in values:
+            _refuse_unavailable_category(session, actor, values["category_id"])
+        if images:
+            _refuse_unavailable_images(session, actor, images)
         if values:
             repository.update_tenant(session, actor.tenant_id, **values)
         if place:

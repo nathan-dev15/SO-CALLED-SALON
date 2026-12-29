@@ -97,6 +97,7 @@ The web marketplace sends no query and reads no headers, so it keeps receiving e
 type Salon = {
   id: string; name: string; city: string; area: string; address: string; phone: string; description: string;
   rating: number | null;            // 0-5
+  logo_url: string | null; banner_url: string | null;   // permanent public URLs of the business's images
   services: { id: string; name: string; category: 'Hair'|'Skin'|'Nails'|'Spa'|'Grooming'; price: number; minutes: number }[];
   stylists: { id: string; name: string; specialty: string; bio: string }[];
 };
@@ -104,7 +105,7 @@ type Salon = {
 
 Note: the path lacks the `/api/v1` prefix used elsewhere.
 
-The backend always sends every key (`rating` is `null`, missing text is `""`), caches the list for 60 seconds, and lists a branch only when its business is approved and not suspended, the branch has a city, and there is at least one stylist and one service. `id` is a branch id: the booking calls take it as `salon_id`.
+The backend always sends every key (`rating` is `null`, missing text is `""`, and `logo_url` and `banner_url` are `null` when there is no image or it cannot be read, which never fails the list), caches the list for 60 seconds, and lists a branch only when its business is approved and not suspended, the branch has a city, and there is at least one stylist and one service. `id` is a branch id: the booking calls take it as `salon_id`.
 
 ### `GET /public/salons/{salon_id}` (`API_MARKETPLACE_PATH` with the id appended), no auth
 
@@ -194,7 +195,7 @@ To edit a row, `values` must include every editable field name, or the form open
 | Screen | Path under `/api/v1/partner/` | Variable suffix (`TENANT_ADMIN_..._PATH`) | Writable fields |
 |---|---|---|---|
 | dashboard | `dashboard` | `DASHBOARD` | read only |
-| salon | `salon` | `SALON` | `name`, `address`, `phone` |
+| salon | `salon` | `SALON` | see [Shop profile](#shop-profile-role-tenant_admin); `POST` always answers `409`, `PATCH` updates |
 | branches | `branches` | `BRANCHES` | `name`, `address`, `phone` |
 | categories | `categories` | `CATEGORIES` | read only; `POST` and `PATCH` always answer `403`, because the global list belongs to the Super Admin |
 | services | `services` | `SERVICES` | `name`, `price` (number), `duration_minutes` (positive integer), `category` (the name of a global category; required) |
@@ -206,6 +207,18 @@ To edit a row, `values` must include every editable field name, or the form open
 | appointments | `appointments` | `APPOINTMENTS` | read only |
 | calendar | `calendar` | `CALENDAR` | read only, `events` |
 | stylist-calendar | `stylist-calendar` | `STYLIST_CALENDAR` | read only, `events` |
+
+### Shop profile (role `TENANT_ADMIN`)
+
+The owner's `salon` screen. Permissions `tenant_admin.salon.read` and `.write`.
+
+| Endpoint | Body | Answer and errors |
+|---|---|---|
+| `GET /api/v1/partner/salon` | | One row, whose `id` is the salon. Every key is always present: `name`, `address`, `phone`, `city`, `area`, `state`, `postal_code`, `description` (text, `""` when empty), `chairs` (integer, 0 when not stated), `category_id` and `category` (its name), `logo_upload_id`, `banner_upload_id` and `listing_id` (the primary branch, which is the id in the public list); each id is `""` when there is none |
+| `PATCH /api/v1/partner/salon` | `{"id", "values"}` with any of the text fields; `postal_code` (`""` or six digits not starting with 0); `chairs` (whole number, 0 to 200); `category_id` (a UUID); `logo_upload_id`, `banner_upload_id` (a UUID, or `""` to remove the image) | `200` with the row; `404` for another salon's id; `422` `category_not_available` when the category is unknown, or retired and not the one the salon already has; `422` `image_not_available` unless the file is the caller's own, ready, and an image, with the same answer for every reason; `422` `validation_error` for anything else |
+| `GET /api/v1/partner/salon/categories` | | Rows `{"id", "values": {"name"}}`: the active business categories, by position and then name. Not paged (`TENANT_ADMIN_SALON_CATEGORIES_PATH`) |
+
+`city`, `area`, `state` and `postal_code` are stored on the primary branch, which is created when there is none; everything else belongs to the business. Nothing is saved when any value is refused. Branches keep their own six fields: `name`, `address`, `phone`, `city`, `area`, `description`.
 
 ### Stylist (role `STYLIST`, permission prefix `stylist.`)
 
