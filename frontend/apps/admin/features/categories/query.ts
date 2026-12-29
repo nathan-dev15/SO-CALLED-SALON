@@ -1,5 +1,8 @@
 import type {ListConfig} from '../list/query';
 
+/** An active `salon_service` GST code a category may point at, as the add/edit form offers it. */
+export type GstOption = {id: string; code: string; name: string};
+
 export const CATEGORIES: ListConfig = {
   base: '/dashboard/categories',
   noun: ['category', 'categories'],

@@ -444,6 +444,17 @@ Permissions `super_admin.fees.read` and `super_admin.fees.write`. Configuration 
 | `DELETE /api/v1/admin/fees/{id}` | SUPER_ADMIN | none | 204; 404; 409 for the 0 slab |
 | `PATCH /api/v1/admin/fees/waiver` | SUPER_ADMIN | `{values: {launch_waiver}}` | 204 |
 
+## Super Admin: GST codes
+
+Permissions `super_admin.gst_codes.read` and `super_admin.gst_codes.write`. Variable `SUPER_ADMIN_GST_CODES_PATH`. Configuration only: no GST is calculated, charged or shown on bookings, invoices or subscriptions. Each row's values are `code` (exactly six digits, unique), `name`, `description`, `rate` (decimal string, 0 to 100 with up to 2 places), `itc_allowed` (boolean), `used_for` (`salon_service` or `platform_fee`) and `active` (boolean). A service category may point at one active `salon_service` code. Every change is audited.
+
+| Method and path | Role | Body | Answer |
+|---|---|---|---|
+| `GET /api/v1/admin/gst-codes` | SUPER_ADMIN | query `used_for` (`salon_service`, `platform_fee`), `active` (boolean) | `ModuleData` rows, active and retired alike unless `active` is given |
+| `POST /api/v1/admin/gst-codes` | SUPER_ADMIN | `{"values": {"code", "name", "description"?, "rate", "itc_allowed", "used_for", "active"?}}` | `201` `{id}`; `409` when the code already exists; `422` for a bad code, rate or `used_for` |
+| `PATCH /api/v1/admin/gst-codes` | SUPER_ADMIN | `{"id", "values": {...}}` with any of the fields above | `200` with the row; `404` unknown id; `409` on a duplicate code |
+| `DELETE /api/v1/admin/gst-codes/{code_id}` | SUPER_ADMIN | none | `204`; `404` unknown id; `409` while a category uses the code |
+
 ## Super Admin: Reward policy
 
 Permissions `super_admin.rewards.read` and `super_admin.rewards.write`. Variable `SUPER_ADMIN_REWARDS_PATH`. Configuration only: no points are granted or redeemed. A version is saved as a `draft`, at most one is `active`, and activating another makes the previous one `retired`. Only drafts can be edited, activated or deleted. Every change is audited. Each answer row is `{"id", "values": {"joining_points", "max_redemption", "point_value" (decimal string), "validity_days", "status"}}`.

@@ -31,6 +31,7 @@ from app.modules.campaigns import router as campaigns_router
 from app.modules.catalog import router as catalog_router
 from app.modules.customer import router as customer_account_router
 from app.modules.fees import router as fees_router
+from app.modules.gst import router as gst_router
 from app.modules.home import public_router as home_public_router
 from app.modules.identity import admin_account_router
 from app.modules.identity import router as identity_router
@@ -107,6 +108,7 @@ def create_app(
         booking_router,
         uploads_router,
         fees_router,
+        gst_router,
         rewards_router,
         memberships_router,
         offers_router,
