@@ -146,6 +146,45 @@ def test_a_code_in_use_cannot_be_deleted(signed_in, store):
     assert store.events == []
 
 
+@pytest.mark.parametrize(
+    "values",
+    [{"active": False}, {"used_for": "platform_fee"}, {"name": "New", "active": False}],
+)
+def test_a_code_in_use_cannot_be_retired_or_repurposed(signed_in, store, values):
+    store.in_use.add(store.hair)
+    r = signed_in().patch(CODES, json={"id": str(store.hair), "values": values})
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "gst_code_in_use"
+    kept = store.codes[store.hair]
+    assert (kept.name, kept.active, kept.used_for) == ("Hair", True, "salon_service")
+    assert store.events == []
+
+
+def test_a_code_in_use_can_still_be_edited(signed_in, store):
+    """The edit form always sends `used_for`, so an unchanged value is not a refusal."""
+    store.in_use.add(store.hair)
+    values = {"name": "Haircuts", "rate": "9.50", "used_for": "salon_service", "active": True}
+    r = signed_in().patch(CODES, json={"id": str(store.hair), "values": values})
+    assert r.status_code == 200
+    assert store.codes[store.hair].name == "Haircuts"
+
+
+def test_a_retired_code_still_in_use_can_be_edited_and_restored(signed_in, store):
+    """Codes retired before the rule existed must not be stuck."""
+    store.in_use.add(store.hair)
+    store.codes[store.hair].active = False
+    client = signed_in()
+    for values in ({"name": "Old", "active": False}, {"active": True}):
+        r = client.patch(CODES, json={"id": str(store.hair), "values": values})
+        assert r.status_code == 200
+
+
+def test_an_unused_code_can_be_retired_and_repurposed(signed_in, store):
+    values = {"active": False, "used_for": "platform_fee"}
+    r = signed_in().patch(CODES, json={"id": str(store.hair), "values": values})
+    assert r.status_code == 200
+
+
 def test_a_code_taken_by_a_category_during_the_delete_is_refused(signed_in, store, monkeypatch):
     """The category appears after the in-use check, so only the foreign key stops the delete."""
     def referenced(session, code_id):

@@ -452,7 +452,7 @@ Permissions `super_admin.gst_codes.read` and `super_admin.gst_codes.write`. Vari
 |---|---|---|---|
 | `GET /api/v1/admin/gst-codes` | SUPER_ADMIN | query `used_for` (`salon_service`, `platform_fee`), `active` (boolean) | `ModuleData` rows, active and retired alike unless `active` is given |
 | `POST /api/v1/admin/gst-codes` | SUPER_ADMIN | `{"values": {"code", "name", "description"?, "rate", "itc_allowed", "used_for", "active"?}}` | `201` `{id}`; `409` when the code already exists; `422` for a bad code, rate or `used_for` |
-| `PATCH /api/v1/admin/gst-codes` | SUPER_ADMIN | `{"id", "values": {...}}` with any of the fields above | `200` with the row; `404` unknown id; `409` on a duplicate code |
+| `PATCH /api/v1/admin/gst-codes` | SUPER_ADMIN | `{"id", "values": {...}}` with any of the fields above | `200` with the row; `404` unknown id; `409` on a duplicate code; `409` `gst_code_in_use` when retiring a code, or changing it to `platform_fee`, while a category uses it |
 | `DELETE /api/v1/admin/gst-codes/{code_id}` | SUPER_ADMIN | none | `204`; `404` unknown id; `409` while a category uses the code |
 
 ## Super Admin: Reward policy

@@ -1,4 +1,4 @@
-"""GST codes: the audit trail and the in-use delete guard. Configuration only; nothing is taxed.
+"""GST codes: the audit trail and the in-use guards. Configuration only; nothing is taxed.
 
 Every change is written to the audit log in the same transaction. A duplicate `code` breaks the
 unique constraint and is answered 409 by the global integrity-error handler.
@@ -56,12 +56,25 @@ def create_code(actor: Actor, values: GstCodeValues) -> dict:
     return {"id": str(code_id)}
 
 
+def _withdrawn(code, given: dict) -> bool:
+    """The edit stops categories from being offered this code: it retires or repurposes it."""
+    retired = code.active and given.get("active") is False
+    repurposed = code.used_for == "salon_service" and given.get("used_for") == "platform_fee"
+    return retired or repurposed
+
+
 def update_code(actor: Actor, code_id: UUID, patch: GstCodePatch) -> ModuleData:
     given = patch.given()
     with actor.db.transaction() as session:
         code = repository.get_code(session, code_id)
         if code is None:
             raise AppError(404)
+        if _withdrawn(code, given) and repository.in_use(session, code_id):
+            raise AppError(
+                409,
+                code="gst_code_in_use",
+                message="This code is used by a category and cannot be retired or repurposed",
+            )
         if given:
             code = repository.update_code(session, code_id, **given)
             if code is None:
