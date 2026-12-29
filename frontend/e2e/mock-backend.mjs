@@ -85,7 +85,14 @@ const ownerStylistRows = [
 const place = {name: longName, address: longAddress, phone: '+91 98765 43210'};
 const hours = listOf({day: 'Monday', start: '09:00', end: '18:30'}, {day: 'Wednesday', start: '10:00', end: '20:00'});
 const fullRows = {
-  '/api/v1/partner/salon': listOf(place),
+  '/api/v1/partner/salon': listOf({
+    ...place, city: 'Coimbatore', area: 'Gandhipuram', state: 'Tamil Nadu', postal_code: '641012', description: '', chairs: 6,
+    category_id: '11111111-1111-4111-8111-111111111111', category: 'Beauty parlour', logo_upload_id: '', banner_upload_id: '', listing_id: 'e2e-studio',
+  }),
+  '/api/v1/partner/salon/categories': [
+    {id: '11111111-1111-4111-8111-111111111111', values: {name: 'Beauty parlour'}},
+    {id: '22222222-2222-4222-8222-222222222222', values: {name: 'Spa'}},
+  ],
   '/api/v1/partner/branches': listOf(place, {name: 'Adyar', address: '', phone: ''}),
   '/api/v1/partner/categories': listOf({name: 'Grooming', description: 'Beard, shave and grooming services for every day and for special occasions.'}),
   '/api/v1/partner/services': listOf({name: longName, price: 12500, duration_minutes: 150, category: 'Spa'}, {name: 'Haircut', price: 500, duration_minutes: 30, category: 'Hair'}),
@@ -210,6 +217,10 @@ function handle(method, path, body, token) {
   received.push({method, path, body});
 
   if (path === '/public/salons') return [200, salons];
+  if (path.startsWith('/public/salons/')) {
+    const salon = salons.find((item) => path === `/public/salons/${item.id}`);
+    return salon ? [200, salon] : [404, {error: {code: 'not_found'}}];
+  }
   // Lets a test see how a form behaves when saving it fails.
   if (body?.name === 'Fail Test') return [503, {}];
   if (path === '/api/v1/auth/login') {

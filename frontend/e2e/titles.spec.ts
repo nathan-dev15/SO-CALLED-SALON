@@ -24,7 +24,7 @@ test('pages name themselves in the title', async ({page}) => {
   }
   expect(await titleOf(page, '/no-such-page', 404)).toBe('Page not found | SO-CALLED SALON');
   await signInAs(page, 'owner');
-  await expect(page).toHaveTitle('Salon profile | SO-CALLED SALON');
+  await expect(page).toHaveTitle('Shop profile | SO-CALLED SALON');
 });
 
 test('a screen a visitor may not open does not give its name away', async ({page}) => {
