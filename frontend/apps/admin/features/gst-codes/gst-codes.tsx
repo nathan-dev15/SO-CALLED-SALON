@@ -11,7 +11,7 @@ const USE: Record<string, string> = {salon_service: 'Salon service', platform_fe
 /**
  * Every GST service code the Super Admin keeps. Configuration only — these are not applied to any booking,
  * invoice or subscription. Retiring (`active: false`) hides a code from the category picker; a code a
- * category still points at cannot be deleted (the backend answers 409).
+ * category still points at cannot be retired, repurposed or deleted (the backend answers 409).
  */
 export function GstCodesView({codes, canWrite}: {codes: GstCode[]; canWrite: boolean}) {
   if (codes.length === 0) {
@@ -67,7 +67,7 @@ function Row({code, canWrite}: {code: GstCode; canWrite: boolean}) {
             <EditForm code={code} />
             <div className="mt-4 grid gap-3">
               {active
-                ? <ConfirmAction label="Retire" question={`Retire ${number} (${name})? The category picker will stop offering it.`} confirmLabel="Yes, retire" formLabel={`Confirm retire ${number}`} action={setGstCodeActive.bind(null, code.id, false)} />
+                ? <ConfirmAction label="Retire" question={`Retire ${number} (${name})? The category picker will stop offering it. A code a category uses cannot be retired.`} confirmLabel="Yes, retire" formLabel={`Confirm retire ${number}`} action={setGstCodeActive.bind(null, code.id, false)} />
                 : <RestoreButton id={code.id} number={number} />}
               <ConfirmAction label="Delete" question={`Delete ${number} (${name})? This cannot be undone. A code a category uses cannot be deleted.`} confirmLabel="Yes, delete" formLabel={`Confirm delete ${number}`} action={deleteGstCode.bind(null, code.id)} />
             </div>

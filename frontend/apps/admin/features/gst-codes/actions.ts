@@ -43,6 +43,15 @@ async function writer() {
 }
 type Writer = Awaited<ReturnType<typeof writer>>;
 
+const IN_USE = 'This code is used by a category. Choose another code for that category first.';
+const refusal = z.object({error: z.object({code: z.string()})});
+
+/** The API's error code: an edit answers 409 both for a duplicate number and for a code in use. */
+async function refusalCode(response: Response): Promise<string | undefined> {
+  const parsed = refusal.safeParse(await response.json().catch(() => null));
+  return parsed.success ? parsed.data.error.code : undefined;
+}
+
 async function send(who: Writer, method: string, body: unknown, suffix: string, done: string, conflict: string): Promise<ActionResult> {
   let status: number;
   try {
@@ -61,6 +70,7 @@ async function send(who: Writer, method: string, body: unknown, suffix: string, 
       return {ok: true, message: done};
     }
     status = response.status;
+    if (status === 409 && (await refusalCode(response)) === 'gst_code_in_use') return failed(IN_USE);
   } catch {
     return failed('Service unavailable. Try again.');
   }

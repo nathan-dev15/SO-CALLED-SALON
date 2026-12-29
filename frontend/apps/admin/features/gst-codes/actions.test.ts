@@ -21,12 +21,12 @@ const data = (values: Record<string, string>) => {
   return form;
 };
 const admin = {role: 'SUPER_ADMIN', mfa_verified: true, permissions: ['super_admin.gst_codes.read', 'super_admin.gst_codes.write']};
-const backendWith = (status = 200, session: object = admin) => {
+const backendWith = (status = 200, session: object = admin, body: object | null = null) => {
   const fetchMock = stubBackend({SESSION_ENDPOINT: {body: session}});
   vi.stubEnv('SUPER_ADMIN_GST_CODES_PATH', '/api/v1/admin/gst-codes');
   const answerSession = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (input) =>
-    new URL(String(input)).pathname === '/SESSION_ENDPOINT' ? answerSession(input) : new Response(null, {status}),
+    new URL(String(input)).pathname === '/SESSION_ENDPOINT' ? answerSession(input) : new Response(body && JSON.stringify(body), {status}),
   );
   return fetchMock;
 };
@@ -120,6 +120,20 @@ describe('GST code writes', () => {
     const result = await every.create();
     expect(result.ok).toBe(false);
     expect(result.message).toMatch(/already exists/i);
+  });
+
+  const inUse = {error: {code: 'gst_code_in_use', message: 'x', request_id: 'r'}};
+  it('says why a code in use cannot be retired', async () => {
+    backendWith(409, admin, inUse);
+    await expect(every.retire()).resolves.toEqual({ok: false, message: 'This code is used by a category. Choose another code for that category first.'});
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('tells an in-use refusal on edit apart from a duplicate number', async () => {
+    backendWith(409, admin, inUse);
+    expect((await every.edit()).message).toBe('This code is used by a category. Choose another code for that category first.');
+    backendWith(409, admin, {error: {code: 'conflict', message: 'x', request_id: 'r'}});
+    expect((await every.edit()).message).toMatch(/already exists/i);
   });
 
   it('refuses a non-UUID id before the backend', async () => {
