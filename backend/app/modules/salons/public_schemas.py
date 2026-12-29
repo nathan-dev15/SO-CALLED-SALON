@@ -1,6 +1,7 @@
 """`GET /public/salons`, exactly as the marketplace validates it (Sprint 3 contract).
 
-Every key is always present: `rating` is `null`, missing text is `""`, prices are numbers.
+Every key is always present: `rating` and a missing image are `null`, missing text is `""`,
+prices are numbers.
 """
 
 from pydantic import BaseModel
@@ -32,5 +33,7 @@ class PublicSalon(BaseModel):
     phone: str
     description: str
     rating: float | None
+    logo_url: str | None
+    banner_url: str | None
     services: list[PublicService]
     stylists: list[PublicStylist]

@@ -24,6 +24,8 @@ def branches(session: Session) -> Sequence[Row]:
             Tenant.address.label("tenant_address"),
             Tenant.phone.label("tenant_phone"),
             Tenant.description.label("tenant_description"),
+            Tenant.logo_upload_id,
+            Tenant.banner_upload_id,
             Branch.city,
             Branch.area,
             Branch.address,

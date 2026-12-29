@@ -13,6 +13,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import OperationalError
 
 from app.api.services import Services
 from app.core.paging import Page
@@ -37,6 +38,8 @@ def branch(**changes):
         "address": "",
         "phone": "",
         "description": "",
+        "logo_upload_id": None,
+        "banner_upload_id": None,
     }
     return Row(**values | changes)
 
@@ -76,6 +79,8 @@ def test_a_listed_branch_has_the_contract_shape():
         "phone": "044 000",
         "description": "About the business",
         "rating": None,
+        "logo_url": None,
+        "banner_url": None,
         "services": [
             {
                 "id": str(cut.id),
@@ -165,6 +170,77 @@ def test_a_call_for_one_salon_counts_against_the_same_limit_as_the_list():
     assert limiter.counted == [("public.ip", "203.0.113.7")] * 2
 
 
+class _Uploads:
+    """In place of the upload service: resolves the ids it knows, or fails."""
+
+    def __init__(self, urls=None, error=None):
+        self.urls, self.error = urls or {}, error
+        self.asked = []
+
+    def public_image_urls(self, upload_ids):
+        self.asked.append(set(upload_ids))
+        if self.error:
+            raise self.error
+        return self.urls
+
+
+@pytest.fixture
+def listed(monkeypatch):
+    """Two businesses with images, one of them with two branches, and one without images."""
+    logo, banner, unreadable = uuid4(), uuid4(), uuid4()
+    other, bare = uuid4(), uuid4()
+    rows = [
+        branch(logo_upload_id=logo, banner_upload_id=banner),
+        branch(id=uuid4(), logo_upload_id=logo, banner_upload_id=banner),
+        branch(id=uuid4(), tenant_id=other, logo_upload_id=unreadable, banner_upload_id=banner),
+        branch(id=uuid4(), tenant_id=bare),
+    ]
+    monkeypatch.setattr(public_repository, "branches", lambda session: rows)
+    monkeypatch.setattr(
+        public_repository,
+        "services",
+        lambda session: [service(tenant_id=t) for t in (TENANT, other, bare)],
+    )
+    monkeypatch.setattr(
+        public_repository, "stylists", lambda session: [stylist(branch_id=r.id) for r in rows]
+    )
+    return Row(logo=logo, banner=banner, unreadable=unreadable)
+
+
+def _images(salons):
+    return [(salon.logo_url, salon.banner_url) for salon in salons]
+
+
+def test_the_images_of_all_salons_are_read_once_and_an_unreadable_one_is_null(listed):
+    uploads = _Uploads({listed.logo: "https://x/logo", listed.banner: "https://x/banner"})
+    listing = PublicListing(_Database(), _Limiter(), lambda: 0.0, uploads)
+
+    salons = listing.salons(None)
+
+    both = ("https://x/logo", "https://x/banner")
+    assert _images(salons) == [both, both, (None, "https://x/banner"), (None, None)]
+    assert uploads.asked == [{listed.logo, listed.banner, listed.unreadable}]
+    assert listing.salon(None, salons[0].id).logo_url == "https://x/logo"
+
+
+def test_without_uploads_every_salon_is_listed_without_images(listed):
+    listing = PublicListing(_Database(), _Limiter(), lambda: 0.0)
+    assert _images(listing.salons(None)) == [(None, None)] * 4
+
+
+def test_a_failed_image_read_leaves_the_list_without_images_and_is_logged(listed, caplog):
+    uploads = _Uploads(error=OperationalError("SELECT secret", {}, Exception("down")))
+    listing = PublicListing(_Database(), _Limiter(), lambda: 0.0, uploads)
+    assert _images(listing.salons(None)) == [(None, None)] * 4
+    assert "images" in caplog.text
+
+
+def test_nothing_is_read_when_no_salon_has_an_image():
+    uploads = _Uploads()
+    PublicListing(_Database(), _Limiter(), lambda: 0.0, uploads).salons(None)
+    assert uploads.asked == []
+
+
 def _selected(statement) -> str:
     return str(statement.compile(dialect=postgresql.dialect()))
 
@@ -178,6 +254,8 @@ def test_only_columns_granted_to_salon_public_are_read():
 
     for hidden in ("approved_at", "plan_id", "subscription_status", "tenants.created_at"):
         assert hidden not in branches_sql
+    for shown in ("tenants.logo_upload_id", "tenants.banner_upload_id"):
+        assert shown in branches_sql
     for hidden in ("stylists.phone", "membership_id", "stylists.created_at"):
         assert hidden not in stylists_sql
     assert "users" not in branches_sql + services_sql + stylists_sql

@@ -114,7 +114,7 @@ def build_services(
         admin=admin,
         limiter=limiter,
         identity=identity,
-        listing=PublicListing(api, limiter, clock),
+        listing=PublicListing(api, limiter, clock, uploads),
         password_reset=PasswordReset(api, limiter, token_storage),
         acceptance=InvitationAcceptance(api, limiter, token_storage),
         password_change=PasswordChange(api, limiter),
