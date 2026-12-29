@@ -100,6 +100,11 @@ class Tenant(Base):
     category_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("platform.tenant_categories.id")
     )
+    # Ready images in files.uploads. No foreign key: uploads are never deleted.
+    logo_upload_id: Mapped[uuid.UUID | None]
+    banner_upload_id: Mapped[uuid.UUID | None]
+    # Shown to customers only; it never limits a booking. 0 means not stated. CHECK 0..200.
+    chairs: Mapped[int] = mapped_column(server_default=text("0"))
     subscription_status: Mapped[str] = mapped_column(server_default=text("'trial'"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
