@@ -12,6 +12,7 @@ import {UsersScreen} from '../users/screen';
 import {StylistsScreen} from '../stylists/screen';
 import {PlansScreen} from '../plans/screen';
 import {FeesScreen} from '../fees/screen';
+import {GstCodesScreen} from '../gst-codes/screen';
 import {RewardsScreen} from '../rewards/screen';
 import {MembershipsScreen} from '../memberships/screen';
 import {OffersScreen} from '../offers/screen';
@@ -27,7 +28,7 @@ import {Subscriptions, type Option} from '../subscriptions/subscriptions';
 
 /** The screens that draw their own page, header included, and check the session themselves. */
 const LISTS: Record<string, typeof TenantsScreen> = {tenants: TenantsScreen, categories: CategoriesScreen, users: UsersScreen, stylists: StylistsScreen, plans: PlansScreen, settings: SettingsScreen,
-  fees: FeesScreen, rewards: RewardsScreen, memberships: MembershipsScreen, offers: OffersScreen, 'salon-offers': SalonOffersScreen, campaigns: CampaignsScreen, reviews: ReviewsScreen,
+  fees: FeesScreen, 'gst-codes': GstCodesScreen, rewards: RewardsScreen, memberships: MembershipsScreen, offers: OffersScreen, 'salon-offers': SalonOffersScreen, campaigns: CampaignsScreen, reviews: ReviewsScreen,
   notifications: NotificationsScreen, menus: MenusScreen, 'tenant-categories': TenantCategoriesScreen, reports: ReportsScreen};
 
 const LEADS: Record<string, string> = {
