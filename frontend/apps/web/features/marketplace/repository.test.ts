@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {getMarketplace} from './repository';
+import {getMarketplace, getSalonImageUrl} from './repository';
 
 const salon = {
   id: 'salon-1',
@@ -74,5 +74,35 @@ describe('marketplace bad records', () => {
   it('treats an empty list as no salons, not as an error', async () => {
     withMarketplace([]);
     await expect(getMarketplace()).resolves.toEqual({salons: [], demo: false, error: false});
+  });
+});
+
+describe('salon images', () => {
+  const logo = 'https://files.example.test/logo.png';
+
+  it('tells pages which images exist but never their addresses, which would reach the page HTML', async () => {
+    withMarketplace([{...salon, logo_url: logo, banner_url: null}]);
+    const data = await getMarketplace();
+    expect(data.salons[0]).toMatchObject({id: 'salon-1', has_logo: true});
+    expect(data.salons[0].has_banner).toBeUndefined();
+    expect(JSON.stringify(data)).not.toContain('files.example.test');
+  });
+
+  it('looks one address up from the single salon, not from the whole list', async () => {
+    withMarketplace([]);
+    const fetchMock = stubBackend({'API_MARKETPLACE_PATH/salon-1': {body: {...salon, logo_url: logo, banner_url: null}}});
+    await expect(getSalonImageUrl('salon-1', 'logo')).resolves.toBe(logo);
+    await expect(getSalonImageUrl('salon-1', 'banner')).resolves.toBeNull();
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(Array(2).fill('/API_MARKETPLACE_PATH/salon-1'));
+  });
+
+  it('has no images in the demo data, and asks the backend for nothing', async () => {
+    const fetchMock = withMarketplace([]);
+    vi.stubEnv('MARKETPLACE_DEMO', 'true');
+    await expect(getSalonImageUrl('demo-studio', 'logo')).resolves.toBeNull();
+    const {salons, demo} = await getMarketplace();
+    expect(demo).toBe(true);
+    expect(salons.some((item) => item.has_logo || item.has_banner)).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
