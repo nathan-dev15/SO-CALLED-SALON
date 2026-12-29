@@ -162,12 +162,13 @@ def test_the_limit_is_per_trusted_client_ip_and_skipped_without_one():
     assert limiter.counted == [("public.ip", "203.0.113.7")]
 
 
-def test_a_call_for_one_salon_counts_against_the_same_limit_as_the_list():
+def test_a_call_for_one_salon_has_a_limit_of_its_own():
+    """The web server makes one for every salon image, which must not use up the list's limit."""
     limiter = _Limiter()
     listing = PublicListing(_Database(), limiter, lambda: 0.0)
     listing.page("203.0.113.7", Page())
     listing.salon("203.0.113.7", str(uuid4()))
-    assert limiter.counted == [("public.ip", "203.0.113.7")] * 2
+    assert limiter.counted == [("public.ip", "203.0.113.7"), ("public.salon.ip", "203.0.113.7")]
 
 
 class _Uploads:
