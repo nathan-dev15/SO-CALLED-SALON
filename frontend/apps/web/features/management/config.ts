@@ -11,7 +11,7 @@ export const modules = {
       "writePermission": "tenant_admin.dashboard.write"
     },
     "salon": {
-      "label": "Salon profile",
+      "label": "Shop profile",
       "fields": [
         {
           "name": "name",
