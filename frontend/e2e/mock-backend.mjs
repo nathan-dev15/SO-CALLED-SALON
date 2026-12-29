@@ -85,10 +85,10 @@ const ownerStylistRows = [
 const place = {name: longName, address: longAddress, phone: '+91 98765 43210'};
 const hours = listOf({day: 'Monday', start: '09:00', end: '18:30'}, {day: 'Wednesday', start: '10:00', end: '20:00'});
 const fullRows = {
-  '/api/v1/partner/salon': listOf({
+  '/api/v1/partner/salon': [{id: '3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0c3a', values: {
     ...place, city: 'Coimbatore', area: 'Gandhipuram', state: 'Tamil Nadu', postal_code: '641012', description: '', chairs: 6,
     category_id: '11111111-1111-4111-8111-111111111111', category: 'Beauty parlour', logo_upload_id: '', banner_upload_id: '', listing_id: 'e2e-studio',
-  }),
+  }}],
   '/api/v1/partner/salon/categories': [
     {id: '11111111-1111-4111-8111-111111111111', values: {name: 'Beauty parlour'}},
     {id: '22222222-2222-4222-8222-222222222222', values: {name: 'Spa'}},
