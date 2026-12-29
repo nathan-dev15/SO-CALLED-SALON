@@ -17,7 +17,7 @@ from uuid import UUID
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.paging import Page
-from app.core.rate_limit import PUBLIC_IP, RateLimiter
+from app.core.rate_limit import PUBLIC_IP, PUBLIC_SALON_IP, Limit, RateLimiter
 from app.db.roles import DbRole
 from app.db.session import Database
 from app.modules.salons import public_repository as repository
@@ -46,9 +46,9 @@ class PublicListing:
         self._cached: list[PublicSalon] = []
         self._expires = float("-inf")
 
-    def salons(self, client_ip: str | None) -> list[PublicSalon]:
+    def salons(self, client_ip: str | None, limit: Limit = PUBLIC_IP) -> list[PublicSalon]:
         if client_ip:
-            self._limiter.count([(PUBLIC_IP, client_ip)])
+            self._limiter.count([(limit, client_ip)])
         with self._lock:
             now = self._clock()
             if now >= self._expires:
@@ -76,7 +76,8 @@ class PublicListing:
         A branch that is not listed is not in the list at all, so an unapproved, suspended or
         inactive salon answers exactly as an id that never existed does (isolation rule T8).
         """
-        return next((salon for salon in self.salons(client_ip) if salon.id == salon_id), None)
+        listed = self.salons(client_ip, PUBLIC_SALON_IP)
+        return next((salon for salon in listed if salon.id == salon_id), None)
 
     def _load(self) -> list[PublicSalon]:
         with self._database.transaction(DbRole.PUBLIC) as session:

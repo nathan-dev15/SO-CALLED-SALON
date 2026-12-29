@@ -57,6 +57,8 @@ BOOKING_MUTATE = Limit("booking.mutate", 20, 60)
 
 # Per client IP, so skipped when the caller passed no trusted address.
 PUBLIC_IP = Limit("public.ip", 120, 60)
+# One salon, read by the web server for every logo and banner a page shows.
+PUBLIC_SALON_IP = Limit("public.salon.ip", 600, 60)
 
 _HOUR = 60 * 60
 

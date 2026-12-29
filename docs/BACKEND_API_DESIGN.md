@@ -317,7 +317,7 @@ All numbers are proposed and configurable. Limits are checked before password ha
 | Hold | 10 per min | Account |
 | Confirm, release, cancel | 20 per min | Account |
 | Other writes; other reads | 60; 300 per min | Account |
-| Public marketplace | 120 per min | Client IP, only after F1; before it rely on the cache |
+| Public marketplace | 120 per min; one salon 600 per min, counted apart | Client IP, only after F1; before it rely on the cache. The web server reads one salon for every logo and banner it serves |
 | Invitations | 20 per hour | Tenant |
 
 Data needed: hashed key, time window, count. A gateway limit in front of the API is still recommended (deployment TBD).
