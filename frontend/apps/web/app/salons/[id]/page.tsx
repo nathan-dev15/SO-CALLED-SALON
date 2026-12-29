@@ -4,6 +4,7 @@ import {getMarketplace} from '../../../features/marketplace/repository';
 import {Header,Footer,DataNotice,Unavailable} from '../../../features/marketplace/components';
 import {bookingEnabled} from '../../../features/marketplace/flags';
 import {formatLocation} from '../../../features/marketplace/model';
+import {SalonImage} from '../../../features/marketplace/salon-image';
 import {formatPrice} from '../../../lib/format';
 import {ShareOnWhatsApp} from '../../../features/marketing/share-on-whatsapp';
 import {siteUrl} from '../../../features/marketing/site';
@@ -32,7 +33,9 @@ export default async function Page({params}:{params:Promise<{id:string}>}) {
     <main className="mx-auto max-w-5xl px-6">
       <DataNotice {...data}/>
       <Link className="tap" href="/discover">← Discover</Link>
+      {salon.has_banner&&<SalonImage salonId={salon.id} kind="banner" className="mt-6 aspect-[3/1] rounded-3xl bg-[#e9eccf]"/>}
       <section className="my-6 rounded-3xl bg-[#20231f] p-10 text-white">
+        {salon.has_logo&&<SalonImage salonId={salon.id} kind="logo" className="mb-4 size-20 rounded-2xl"/>}
         <h1 className="text-4xl font-bold">{salon.name}</h1>
         <p>{formatLocation(salon)}</p>
         {salon.description.trim()&&<p className="mt-4">{salon.description}</p>}
