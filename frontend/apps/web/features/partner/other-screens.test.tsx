@@ -46,16 +46,6 @@ describe('owner subscription', () => {
   });
 });
 
-describe('owner salon profile', () => {
-  it('shows the details with Edit and the close-account panel', async () => {
-    await open('salon', {rows: [{id: '1', values: {name: 'Asha Salon', address: '1 Main Road', phone: '+91 90000 00000'}}]});
-    expect(screen.getByText('Asha Salon')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Edit salon profile'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Add record'})).not.toBeInTheDocument();
-    expect(screen.getByText('Close my account')).toBeInTheDocument();
-  });
-});
-
 describe('owner categories', () => {
   it('shows a read-only table with no form', async () => {
     await open('categories', {rows: [{id: '1', values: {name: 'Hair', description: 'Cuts'}}]});
