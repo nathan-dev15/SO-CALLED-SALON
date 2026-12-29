@@ -6,7 +6,9 @@ roles (customer, tenant admin, stylist) each own their rows by app.user_id, so
 row security does the owner check; the service adds the status rules and 404s.
 """
 
-from uuid import uuid4
+import logging
+from collections.abc import Collection
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
@@ -22,6 +24,8 @@ from app.modules.uploads import storage as keys
 from app.modules.uploads.repository import UploadRow
 from app.modules.uploads.schemas import PresignResponse, UploadList, UploadSummary
 from app.modules.uploads.storage import MAX_UPLOAD_BYTES, Storage
+
+logger = logging.getLogger("app.uploads")
 
 # Only these roles reach the service: the route's access rule refuses the rest.
 _DB_ROLE = {
@@ -42,6 +46,11 @@ def _summary(row: UploadRow, storage: Storage) -> UploadSummary:
         created_at=row.created_at.isoformat(),
         public_url=storage.public_url(row.s3_key),
     )
+
+
+def is_image(row: UploadRow) -> bool:
+    kind = kind_for_content_type(row.content_type)
+    return kind is not None and kind.is_image
 
 
 class UploadService:
@@ -175,12 +184,21 @@ class UploadService:
             lambda s: repo.find(s, upload_id=upload_id, status=UploadStatus.READY),
             DbRole.PUBLIC,
         )
-        if ready is None:
-            return None
-        kind = kind_for_content_type(ready.content_type)
-        if kind is None or not kind.is_image:
+        if ready is None or not is_image(ready):
             return None
         return self._storage.public_url(ready.s3_key)
+
+    def public_image_urls(self, upload_ids: Collection[UUID]) -> dict[UUID, str]:
+        """`public_image_url` for many ids in one query. An id without a URL is left out."""
+        ready = self._database.run(lambda s: repo.find_ready(s, upload_ids), DbRole.PUBLIC)
+        urls: dict[UUID, str] = {}
+        for row in ready:
+            if is_image(row):
+                try:
+                    urls[row.id] = self._storage.public_url(row.s3_key)
+                except ValueError:  # not a final object, so it has no public URL
+                    logger.warning("Ready upload without a public address: %s", row.id)
+        return urls
 
     def download_url(self, principal: Principal, upload_id, *, as_attachment: bool) -> str:
         """A short-lived URL for one of the caller's own ready files, else 404."""

@@ -1,4 +1,4 @@
-"""SQL for `platform.tenant_categories`, run as `salon_platform`."""
+"""SQL for `platform.tenant_categories`, run as `salon_platform` unless a function says so."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -105,6 +105,15 @@ def change(session: Session, stored: TenantCategory, **values) -> TenantCategory
 
 def remove(session: Session, category_id: UUID) -> None:
     session.execute(delete(TenantCategory).where(TenantCategory.id == category_id))
+
+
+def active(session: Session) -> Sequence:
+    """As `salon_tenant`: what an owner may choose. Only granted columns are read."""
+    return session.execute(
+        select(TenantCategory.id, TenantCategory.name)
+        .where(TenantCategory.active)
+        .order_by(TenantCategory.position, func.lower(TenantCategory.name))
+    ).all()
 
 
 def with_images(session: Session) -> Sequence:

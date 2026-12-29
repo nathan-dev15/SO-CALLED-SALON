@@ -2,7 +2,7 @@
 service logic with a stubbed repository and a fake storage (no DB, no AWS)."""
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from io import BytesIO
 from unittest.mock import MagicMock, patch
 
@@ -21,7 +21,7 @@ from app.modules.identity.principal import Principal
 from app.modules.uploads.repository import UploadRow
 from app.modules.uploads.schemas import PresignResponse, UploadList, UploadSummary
 from app.modules.uploads.service import UploadService
-from app.modules.uploads.storage import PresignedUpload
+from app.modules.uploads.storage import PresignedUpload, Storage
 
 # ---------------------------------------------------------------------------
 # Route access control: fake service, real access rule
@@ -383,6 +383,22 @@ def test_public_image_url_is_none_when_no_ready_row_and_for_a_null_id():
     with patch("app.modules.uploads.repository.find", return_value=None):
         assert _service(_FakeStorage()).public_image_url(uuid.uuid4()) is None
     assert _service(_FakeStorage()).public_image_url(None) is None
+
+
+def test_public_image_urls_reads_once_and_leaves_out_what_is_not_an_image():
+    image, pdf, misplaced, unknown = (uuid.uuid4() for _ in range(4))
+    rows = [
+        _ready(image),
+        _ready(pdf, content_type="application/pdf", ext="pdf"),
+        replace(_ready(misplaced), s3_key=f"tmp/u/{misplaced}"),
+    ]
+    storage = Storage("bucket", client=None, region="r")
+    asked = {image, pdf, misplaced, unknown}
+    with patch("app.modules.uploads.repository.find_ready", return_value=rows) as find_ready:
+        urls = _service(storage).public_image_urls(asked)
+    assert urls == {image: f"https://bucket.s3.r.amazonaws.com/SCPRO/u/images/{image}.png"}
+    [call] = find_ready.call_args_list
+    assert call.args[1] == asked
 
 
 # ---------------------------------------------------------------------------
