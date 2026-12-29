@@ -13,6 +13,8 @@ import {authorize} from '../management/repository';
 
 const name = z.string().trim().min(1).max(120);
 const description = z.string().trim().max(500);
+// A GST code id to attach, or "" for none. The backend turns "" into NULL and checks the code is eligible.
+const gstCodeId = z.string().refine((value) => value === '' || z.uuid().safeParse(value).success, 'not a valid GST code id');
 const categoryId = z.uuid();
 const failed = (message: string): ActionResult => ({ok: false, message});
 
@@ -46,23 +48,27 @@ async function write(token: string, {method, body, saved}: Write): Promise<Actio
   return failed('Service unavailable. Try again.');
 }
 
+type CategoryValues = {name: string; description?: string; gst_code_id?: string};
+
 export async function createCategory(_previous: ActionResult, form: FormData): Promise<ActionResult> {
   const token = await writerToken();
   if (!(form instanceof FormData)) return failed('Invalid request.');
-  const parsed = z.object({name, description: description.optional()}).safeParse(Object.fromEntries(form));
+  const parsed = z.object({name, description: description.optional(), gst_code_id: gstCodeId.optional()}).safeParse(Object.fromEntries(form));
   if (!parsed.success) return failed('Check all fields.');
-  const values: {name: string; description?: string} = {name: parsed.data.name};
+  const values: CategoryValues = {name: parsed.data.name};
   if (parsed.data.description) values.description = parsed.data.description;
+  if (parsed.data.gst_code_id !== undefined) values.gst_code_id = parsed.data.gst_code_id;
   return write(token, {method: 'POST', body: {values}, saved: 'Category created.'});
 }
 
 export async function renameCategory(id: string, _previous: ActionResult, form: FormData): Promise<ActionResult> {
   const token = await writerToken();
   if (!categoryId.safeParse(id).success || !(form instanceof FormData)) return failed('Invalid request.');
-  const parsed = z.object({name, description: description.optional()}).safeParse(Object.fromEntries(form));
+  const parsed = z.object({name, description: description.optional(), gst_code_id: gstCodeId.optional()}).safeParse(Object.fromEntries(form));
   if (!parsed.success) return failed('Check all fields.');
-  const values: {name: string; description?: string} = {name: parsed.data.name};
+  const values: CategoryValues = {name: parsed.data.name};
   if (parsed.data.description !== undefined) values.description = parsed.data.description;
+  if (parsed.data.gst_code_id !== undefined) values.gst_code_id = parsed.data.gst_code_id;
   return write(token, {method: 'PATCH', body: {id, values}, saved: 'Category saved.'});
 }
 

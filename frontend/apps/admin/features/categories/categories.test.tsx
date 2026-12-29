@@ -23,10 +23,11 @@ beforeAll(() => {
   };
 });
 
-const row = (id: string, name: string, active: boolean) => ({id, values: {name, description: `${name} care`, active, created_at: '2026-12-01T00:00:00Z', services: 3}});
+const GST = [{id: 'u1', code: '999721', name: 'Hair GST'}, {id: 'u2', code: '999722', name: 'Spa GST'}];
+const row = (id: string, name: string, active: boolean, gst_code = '999721') => ({id, values: {name, description: `${name} care`, active, created_at: '2026-12-01T00:00:00Z', services: 3, gst_code}});
 const rows = [row('c1', 'Hair', true), row('c2', 'Spa', false)];
-const view = (canWrite = true, items = rows) =>
-  render(<CategoriesView query={parseList(CATEGORIES, {})} result={{rows: items, total: items.length, all: items.length, page: 1, options: {}}} canWrite={canWrite} />);
+const view = (canWrite = true, items = rows, gstCodes = GST) =>
+  render(<CategoriesView query={parseList(CATEGORIES, {})} result={{rows: items, total: items.length, all: items.length, page: 1, options: {}}} canWrite={canWrite} gstCodes={gstCodes} />);
 const manage = async (name: string) => {
   await userEvent.click(screen.getByRole('button', {name: `Manage ${name}`}));
   return within(screen.getByRole('dialog', {name}));
@@ -107,5 +108,42 @@ describe('changing categories', () => {
     await clickThrice(restore);
     expect(setCategoryActive).toHaveBeenCalledTimes(1);
     expect(vi.mocked(setCategoryActive).mock.lastCall!.slice(0, 2)).toEqual(['c2', true]);
+  });
+});
+
+describe('a category GST code', () => {
+  it('offers the active salon-service codes and a None choice', async () => {
+    render(<AddCategory gstCodes={GST} />);
+    await userEvent.click(screen.getByRole('button', {name: 'Add category'}));
+    const select = screen.getByLabelText('GST code');
+    expect(within(select).getByRole('option', {name: 'None'})).toBeInTheDocument();
+    expect(within(select).getByRole('option', {name: /999721/})).toBeInTheDocument();
+    expect(within(select).getByRole('option', {name: /999722/})).toBeInTheDocument();
+  });
+
+  it('sends the chosen gst_code_id when creating', async () => {
+    render(<AddCategory gstCodes={GST} />);
+    await userEvent.click(screen.getByRole('button', {name: 'Add category'}));
+    await userEvent.type(screen.getByLabelText('Name'), 'Nails');
+    await userEvent.selectOptions(screen.getByLabelText('GST code'), 'u1');
+    await userEvent.click(screen.getByRole('button', {name: 'Create category'}));
+    await vi.waitFor(() => expect(createCategory).toHaveBeenCalled());
+    expect(Object.fromEntries(vi.mocked(createCategory).mock.lastCall![1])).toMatchObject({name: 'Nails', gst_code_id: 'u1'});
+  });
+
+  it('sends an empty gst_code_id for None', async () => {
+    render(<AddCategory gstCodes={GST} />);
+    await userEvent.click(screen.getByRole('button', {name: 'Add category'}));
+    await userEvent.type(screen.getByLabelText('Name'), 'Nails');
+    await userEvent.click(screen.getByRole('button', {name: 'Create category'}));
+    await vi.waitFor(() => expect(createCategory).toHaveBeenCalled());
+    expect(Object.fromEntries(vi.mocked(createCategory).mock.lastCall![1]).gst_code_id).toBe('');
+  });
+
+  it('preselects the current code and shows it on the row', async () => {
+    view(true, [row('c1', 'Hair', true, '999722')]);
+    expect(within(screen.getByRole('row', {name: /Hair/})).getByText('999722')).toBeInTheDocument();
+    const select = (await manage('Hair')).getByLabelText('GST code') as HTMLSelectElement;
+    expect(select.value).toBe('u2');
   });
 });
