@@ -54,8 +54,10 @@ def test_a_name_is_unique_whatever_its_capitals(admin, su):
         )
 
 
-def test_only_the_platform_reaches_it(api, admin):
-    refused(api, DbRole.TENANT, "SELECT name FROM platform.tenant_categories")
+def test_stylists_and_customers_do_not_reach_it(api):
+    # The owner reads it since 0041: test_shop_profile_tables.py.
+    for role in (DbRole.STYLIST, DbRole.CUSTOMER):
+        refused(api, role, "SELECT name FROM platform.tenant_categories")
 
 
 def test_the_public_sees_only_active_ones_with_a_picture(api, su):
