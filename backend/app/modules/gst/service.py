@@ -7,11 +7,15 @@ unique constraint and is answered 409 by the global integrity-error handler.
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
+
 from app.core.errors import AppError
 from app.core.schemas import ModuleData, Row
 from app.modules.gst import repository
 from app.modules.gst.schemas import GstCodePatch, GstCodeValues
 from app.modules.identity.actor import Actor
+
+_IN_USE = "This code is used by a category and cannot be deleted"
 
 
 def _row(code) -> Row:
@@ -72,12 +76,19 @@ def delete_code(actor: Actor, code_id: UUID) -> None:
         if code is None:
             raise AppError(404)
         if repository.in_use(session, code_id):
-            raise AppError(409, message="This code is used by a category and cannot be deleted")
+            raise AppError(409, message=_IN_USE)
         # Read before the delete: the audit entry is all that is left of the code.
         removed = {
             "code": code.code, "name": code.name, "rate": str(code.rate),
             "itc_allowed": code.itc_allowed, "used_for": code.used_for, "active": code.active,
         }
-        if not repository.delete_code(session, code_id):
+        try:
+            deleted = repository.delete_code(session, code_id)
+        except IntegrityError as error:
+            # A category took the code after the check above; the foreign key refused the delete.
+            if getattr(error.orig, "sqlstate", None) == "23503":
+                raise AppError(409, message=_IN_USE) from error
+            raise
+        if not deleted:
             raise AppError(404)
         actor.audit(session, "gst_code.deleted", "gst_code", code_id, changes=removed)

@@ -146,6 +146,28 @@ def test_a_code_in_use_cannot_be_deleted(signed_in, store):
     assert store.events == []
 
 
+def test_a_code_taken_by_a_category_during_the_delete_is_refused(signed_in, store, monkeypatch):
+    """The category appears after the in-use check, so only the foreign key stops the delete."""
+    def referenced(session, code_id):
+        raise IntegrityError("delete", {}, Found(sqlstate="23503"))
+
+    monkeypatch.setattr(repository, "delete_code", referenced)
+    r = signed_in().delete(f"{CODES}/{store.hair}")
+    assert r.status_code == 409
+    assert "used by a category" in r.json()["error"]["message"]
+    assert store.events == []
+
+
+def test_another_constraint_failure_during_the_delete_is_not_hidden(
+    signed_in, store, monkeypatch
+):
+    def broken(session, code_id):
+        raise IntegrityError("delete", {}, Found(sqlstate="23502"))
+
+    monkeypatch.setattr(repository, "delete_code", broken)
+    assert signed_in().delete(f"{CODES}/{store.hair}").status_code == 500
+
+
 def test_a_duplicate_code_is_refused(signed_in, store, monkeypatch):
     def clash(session, **values):
         raise IntegrityError("insert", {}, Found(sqlstate="23505"))
