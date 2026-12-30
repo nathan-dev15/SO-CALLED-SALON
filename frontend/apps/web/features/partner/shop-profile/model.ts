@@ -59,7 +59,8 @@ const changesSchema = z.strictObject(fields).partial();
 export type Changes = z.infer<typeof changesSchema>;
 export type FieldName = keyof typeof fields;
 export type FieldErrors = Partial<Record<FieldName, string>>;
-export type SaveResult = {ok: boolean; message: string; errors?: FieldErrors};
+/** `signIn`: the owner must sign in again before anything can be saved. */
+export type SaveResult = {ok: boolean; message: string; errors?: FieldErrors; signIn?: boolean};
 
 export const CHECK_FIELDS = 'Check the marked fields.';
 

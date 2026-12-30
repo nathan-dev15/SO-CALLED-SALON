@@ -162,7 +162,13 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
       </Field>
       <button type="submit" disabled={pending || uploading} className={`ui-btn ui-btn-primary ${styles.wide}`}>{pending ? 'Saving…' : 'Save changes'}</button>
       <p role="status" className={result.ok && result.message ? styles.saved : 'ui-sr-only'}>{result.ok ? result.message : ''}</p>
-      {!result.ok && <p role="alert" className="ui-field-error">{result.message}</p>}
+      {!result.ok && (
+        <p role="alert" className="ui-field-error">
+          {result.message}
+          {/* A new tab, so that this page and what is typed on it stay. */}
+          {result.signIn && <> <a href="/partner/login" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a>, then press Save changes.</>}
+        </p>
+      )}
     </form>
   );
 }

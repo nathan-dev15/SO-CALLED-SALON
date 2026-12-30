@@ -29,11 +29,19 @@ describe('who may save the shop profile', () => {
     await expect(saveShopProfile(SALON_ID, {name: 'New'})).rejects.toThrow('NOT_FOUND');
     expect(sent(calls)).toHaveLength(0);
   });
-  it('refuses a visitor', async () => {
+  // Answered, not thrown: a "not found" would replace the page and lose what the owner typed.
+  const signInAgain = {ok: false, signIn: true, message: 'We could not confirm your sign-in. What you typed is still here.'};
+  it('asks a visitor, whose sign-in cookie has expired, to sign in again', async () => {
     jar.get.mockReturnValue(undefined);
     const calls = start();
-    await expect(saveShopProfile(SALON_ID, {name: 'New'})).rejects.toThrow('NOT_FOUND');
+    expect(await saveShopProfile(SALON_ID, {name: 'New'})).toEqual(signInAgain);
     expect(calls).not.toHaveBeenCalled();
+  });
+  it('asks the same of a session the API no longer accepts', async () => {
+    const calls = stubBackend({SESSION_ENDPOINT: {body: {}, status: 401}, TENANT_ADMIN_SALON_PATH: {body: salonBody()}});
+    expect(await saveShopProfile(SALON_ID, {name: 'New'})).toEqual(signInAgain);
+    expect(sent(calls)).toHaveLength(0);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
   it('sends an owner with a temporary password to change it', async () => {
     const calls = start({...owner, must_change_password: true});
