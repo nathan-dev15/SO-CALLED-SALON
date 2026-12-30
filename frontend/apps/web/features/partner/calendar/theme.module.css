@@ -1,0 +1,29 @@
+/* The reference's colours and base type, kept to the calendar so the rest of the portal is not changed. */
+.theme {
+  --color-ink: #171c19;
+  --color-lime: #d6ed94;
+  --color-ground: #f4f3ed;
+  --color-line: #dfe2d9;
+  --color-line-strong: #cdd2c6;
+  --color-muted: #58665b;
+  --color-soft: #f0f6e3;
+  --color-track: #e4e6dc;
+  --color-today: #24864c;
+  --color-focus: #18754d;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.theme :where(button, a, input, [tabindex]):focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.theme :where(button:not(:disabled)) { cursor: pointer; }
+.muted { color: var(--color-muted); }
+
+/* Stylist colours, assigned by the order stylists are first seen. Doubled so a portal rule cannot override the text colour. */
+.tone0.tone0 { background: #d6ed94; color: #171c19; }
+.tone1.tone1 { background: #2f4a3c; color: #fff; }
+.tone2.tone2 { background: #f3c49a; color: #171c19; }
+.tone3.tone3 { background: #bcd9ee; color: #171c19; }
+.tone4.tone4 { background: #27466b; color: #fff; }
+.tone5.tone5 { background: #f0dc78; color: #171c19; }
+.tone6.tone6 { background: #6b3f5e; color: #fff; }
+.everyone.everyone { background: #dde4d8; }

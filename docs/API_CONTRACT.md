@@ -334,6 +334,7 @@ The three dashboards and the appointment, customer and calendar lists answer wit
 | `GET /api/v1/partner/customers` | Array of `{id, name, email, appointment_count, last_appointment_at}`; `email` can be `null`. Takes `limit` (1 to 200, default 50) and `offset`; there is no cursor |
 | `GET /api/v1/partner/calendar` | Array of `{id, title, starts_at, ends_at, stylist_id, stylist_name, status}`: every appointment. `from` and `days` are ignored; the screen picks the week |
 | `GET /api/v1/partner/stylist-calendar` | The same, with an optional `stylist_id` filter |
+| `GET /api/v1/partner/calendar-board?from=YYYY-MM-DD&to=YYYY-MM-DD` | TENANT_ADMIN. `{salon_name, branches: [{id, name}], stylists: [{id, name, specialty, branch_ids}], bookings: [{id, stylist_id, branch_id, customer_name, services, starts_at, ends_at, total, status}], leave: [{stylist_id, date}], closures: [{date, name}], working_hours: [{weekday, start_minute, end_minute}]}`. Both dates are India dates, inclusive, at most 62 days; otherwise `422`. Cancelled bookings are left out. `branches` and `branch_ids` hold active branches only (primary first); a booking's `branch_id` may be a branch closed since. `total` is a decimal string, `weekday` is 1 (Monday) to 7 (Sunday) |
 | `GET /api/v1/stylist/appointments` | Array of `{id, starts_at, ends_at, status, customer_first_name, services}` for the stylist's own appointments |
 | `GET /api/v1/stylist/calendar` | Array of `{id, title, starts_at, ends_at, status}` |
 

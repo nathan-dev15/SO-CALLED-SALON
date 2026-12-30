@@ -208,7 +208,7 @@ export const modules = {
       "writePermission": "tenant_admin.appointments.write"
     },
     "calendar": {
-      "label": "Appointment calendar",
+      "label": "Calendar",
       "fields": [],
       "editable": false,
       "endpoint": "TENANT_ADMIN_CALENDAR_PATH",

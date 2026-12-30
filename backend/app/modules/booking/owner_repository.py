@@ -6,7 +6,7 @@ app.current_tenant_id() and app.current_stylist_id().
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -171,3 +171,109 @@ def list_stylist_appointments(session: Session) -> list[StylistAppointmentRecord
 
 def list_stylist_calendar(session: Session) -> list[StylistAppointmentRecord]:
     return list_stylist_appointments(session)
+
+
+# ---------------------------------------------------------------------------
+# Owner calendar board. Row security keeps every query to the owner's salon.
+# Dates are calendar dates in India (the only branch time zone), both inclusive.
+# ---------------------------------------------------------------------------
+
+# Half-open bounds on starts_at, so that the (tenant_id, starts_at) index is usable.
+_STARTS_IN_RANGE = """
+        a.status <> 'cancelled'
+        AND a.starts_at >= CAST(:first AS date)::timestamp AT TIME ZONE 'Asia/Kolkata'
+        AND a.starts_at < (CAST(:last AS date) + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'
+"""
+
+_BOARD_SALON_SQL = text("SELECT name FROM salon.tenants")
+
+_BOARD_BRANCHES_SQL = text("""
+    SELECT id, name
+    FROM salon.branches
+    WHERE active
+    ORDER BY is_primary DESC, name, id
+""")
+
+# branch_ids lists active branches only, so each of them is in the branch list.
+_BOARD_STYLISTS_SQL = text(f"""
+    SELECT
+        s.id,
+        s.display_name AS name,
+        s.specialty,
+        ARRAY(
+            SELECT sb.branch_id
+            FROM salon.stylist_branches sb
+            JOIN salon.branches b ON b.tenant_id = sb.tenant_id AND b.id = sb.branch_id
+            WHERE sb.tenant_id = s.tenant_id AND sb.stylist_id = s.id AND b.active
+            ORDER BY b.is_primary DESC, b.name, b.id
+        ) AS branch_ids
+    FROM salon.stylists s
+    WHERE s.active OR EXISTS (
+        SELECT 1 FROM booking.appointments a
+        WHERE a.tenant_id = s.tenant_id AND a.stylist_id = s.id AND {_STARTS_IN_RANGE}
+    )
+    ORDER BY s.display_name, s.id
+""")
+
+_BOARD_BOOKINGS_SQL = text(f"""
+    SELECT
+        a.id,
+        a.stylist_id,
+        a.branch_id,
+        u.name AS customer_name,
+        ARRAY(
+            SELECT ai.service_name
+            FROM booking.appointment_items ai
+            WHERE ai.tenant_id = a.tenant_id AND ai.appointment_id = a.id
+            ORDER BY ai.created_at, ai.service_name
+        ) AS services,
+        a.starts_at,
+        a.ends_at,
+        a.total,
+        a.status
+    FROM booking.appointments a
+    JOIN identity.users u ON u.id = a.customer_id
+    WHERE {_STARTS_IN_RANGE}
+    ORDER BY a.starts_at, a.id
+""")
+
+_BOARD_LEAVE_SQL = text("""
+    SELECT stylist_id, on_date AS date
+    FROM salon.stylist_days_off
+    WHERE on_date BETWEEN :first AND :last
+    ORDER BY on_date, stylist_id
+""")
+
+_BOARD_CLOSURES_SQL = text("""
+    SELECT on_date AS date, name
+    FROM salon.closures
+    WHERE on_date BETWEEN :first AND :last
+    ORDER BY on_date
+""")
+
+_BOARD_HOURS_SQL = text("""
+    SELECT weekday, start_minute, end_minute
+    FROM salon.working_hours
+    ORDER BY weekday, start_minute
+""")
+
+
+def calendar_board(session: Session, first: date, last: date) -> dict[str, object]:
+    """The parts of the owner calendar for `first` to `last`, named as in the answer."""
+    dates = {"first": first, "last": last}
+
+    def rows(statement, parameters=None) -> list[dict]:
+        return [dict(row) for row in session.execute(statement, parameters).mappings()]
+
+    stylists = rows(_BOARD_STYLISTS_SQL, dates)
+    listed = {stylist["id"] for stylist in stylists}
+    return {
+        "salon_name": session.execute(_BOARD_SALON_SQL).scalar_one(),
+        "branches": rows(_BOARD_BRANCHES_SQL),
+        "stylists": stylists,
+        "bookings": rows(_BOARD_BOOKINGS_SQL, dates),
+        # A day off of a stylist who is not listed has nothing to be drawn on.
+        "leave": [r for r in rows(_BOARD_LEAVE_SQL, dates) if r["stylist_id"] in listed],
+        "closures": rows(_BOARD_CLOSURES_SQL, dates),
+        "working_hours": rows(_BOARD_HOURS_SQL),
+    }
