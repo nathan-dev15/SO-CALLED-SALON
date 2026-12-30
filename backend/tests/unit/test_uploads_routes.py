@@ -164,6 +164,7 @@ class _FakeDatabase:
 class _FakeStorage:
     data: bytes = b""
     puts: list = field(default_factory=list)
+    written: bytes = b""
     deletes: list = field(default_factory=list)
 
     def presign_upload(self, *, key, content_type) -> PresignedUpload:
@@ -181,6 +182,7 @@ class _FakeStorage:
 
     def put_bytes(self, key, data, *, content_type):
         self.puts.append((key, len(data), content_type))
+        self.written = data
 
     def delete(self, key):
         self.deletes.append(key)
@@ -312,6 +314,24 @@ def test_complete_promotes_a_valid_file():
     assert storage.deletes == [f"tmp/{who.user_id}/{uid}"]
     mark_ready.assert_called_once()
     mark_rejected.assert_not_called()
+
+
+@pytest.mark.parametrize("content_type", ["image/png", "application/pdf"])
+def test_complete_stores_an_image_without_hidden_details_and_a_pdf_as_sent(content_type):
+    who, uid = _principal(), uuid.uuid4()
+    is_image = content_type == "image/png"
+    sent = _png() + b"<script>" if is_image else _pdf()
+    storage = _FakeStorage(data=sent)
+    with (
+        patch(
+            "app.modules.uploads.repository.find",
+            return_value=_pending(who.user_id, uid, content_type),
+        ),
+        patch("app.modules.uploads.repository.mark_ready") as mark_ready,
+    ):
+        summary = _service(storage).complete(who, uid)
+    assert (b"<script>" in storage.written, storage.written == sent) == (False, not is_image)
+    assert summary.size == mark_ready.call_args.kwargs["size"] == len(storage.written)
 
 
 def test_complete_rejects_a_file_whose_bytes_disagree():

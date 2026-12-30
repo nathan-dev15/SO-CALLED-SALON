@@ -15,12 +15,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from io import BytesIO
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.core.errors import AppError
 
 MAX_BYTES = 5 * 1024 * 1024  # 5 MiB
 MAX_PIXELS = 40_000_000  # 40 megapixels, for images only
+PUBLISHED_SIDE = 2400  # pixels; the longest side of a stored image
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,41 @@ def validate_content(data: bytes, *, expected: FileKind) -> ValidatedContent:
     return ValidatedContent(kind=expected, size=len(data))
 
 
+def publishable_image(data: bytes, kind: FileKind) -> bytes:
+    """The picture alone, written again from the pixels of a checked image.
+
+    A finished file can be read by anyone, and a phone writes into a photo where it was taken.
+    So nothing but the pixels and their colour profile is kept: no EXIF, comment or text, and
+    nothing that followed the end of the image. It is also shrunk to `PUBLISHED_SIDE`, because
+    a small file can still be a picture that is far too large for a phone to show.
+    """
+    try:
+        image = ImageOps.exif_transpose(Image.open(BytesIO(data)))
+        profile = image.info.get("icc_profile")
+        if image.has_transparency_data:
+            image = image.convert("RGBA")
+        elif image.mode in ("P", "CMYK", "YCCK"):
+            # The profile of a print image describes its inks, not the colours it is turned into.
+            profile = None if image.mode != "P" else profile
+            image = image.convert("RGB")
+        image.info = {}  # Pillow writes some of it, such as a comment, without being asked
+        image.thumbnail((PUBLISHED_SIDE, PUBLISHED_SIDE))
+        while len(written := _written(image, kind, profile)) > MAX_BYTES:
+            image = image.resize((max(1, image.width * 3 // 4), max(1, image.height * 3 // 4)))
+        return written
+    except (OSError, ValueError) as exc:
+        raise _reject("The image could not be read.", code="corrupt_image") from exc
+
+
+def _written(image: Image.Image, kind: FileKind, profile: bytes | None) -> bytes:
+    buffer = BytesIO()
+    if kind is JPEG:
+        image.save(buffer, format="JPEG", quality=90, icc_profile=profile)
+    else:
+        image.save(buffer, format="PNG", icc_profile=profile)
+    return buffer.getvalue()
+
+
 def _check_size(size: int) -> None:
     if size <= 0:
         raise _reject("The file is empty.", code="empty_file")
@@ -161,7 +197,8 @@ def _sniff(data: bytes) -> FileKind | None:
 
 
 def _decode_image(data: bytes, expected: FileKind) -> None:
-    pillow_format = {"jpg": "JPEG", "png": "PNG"}[expected.ext]
+    # MPO: a JPEG with further pictures after the first, as many phones write it.
+    allowed = {"jpg": ("JPEG", "MPO"), "png": ("PNG",)}[expected.ext]
     try:
         image = Image.open(BytesIO(data))
         # ``size`` comes from the header, so the pixel cap is enforced before a
@@ -169,7 +206,7 @@ def _decode_image(data: bytes, expected: FileKind) -> None:
         width, height = image.size
         if width * height > MAX_PIXELS:
             raise _reject("The image is larger than 40 megapixels.", code="image_too_large")
-        if image.format != pillow_format:
+        if image.format not in allowed:
             raise _reject(
                 "The file contents do not match the declared type.", code="content_type_mismatch"
             )

@@ -13,7 +13,12 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.core.file_validation import kind_for_content_type, validate_content, validate_declared
+from app.core.file_validation import (
+    kind_for_content_type,
+    publishable_image,
+    validate_content,
+    validate_declared,
+)
 from app.core.permissions import Role
 from app.db.models.uploads import UploadStatus
 from app.db.roles import DbRole
@@ -99,9 +104,10 @@ class UploadService:
     def complete(self, principal: Principal, upload_id) -> UploadSummary:
         """Validate the uploaded bytes and promote the file, or reject it.
 
-        Reads the temporary object, decodes/checks it, and on success writes the
-        same checked bytes to the final key, deletes the temporary one and marks
-        the row ready. An invalid file is deleted and the row marked rejected.
+        Reads the temporary object, decodes/checks it, and on success writes it to
+        the final key, deletes the temporary one and marks the row ready. A PDF is
+        written as it was sent, an image without its hidden details such as GPS.
+        An invalid file is deleted and the row marked rejected.
         A missing or already-handled upload is a 404.
         """
         # The platform role can read every row, so ownership is filtered here as well as by RLS.
@@ -120,6 +126,8 @@ class UploadService:
         try:
             data = self._storage.read_bytes(pending.s3_key, limit=MAX_UPLOAD_BYTES)
             validate_content(data, expected=expected)
+            if expected.is_image:
+                data = publishable_image(data, expected)
         except (AppError, ValueError) as problem:
             self._safe_delete(pending.s3_key)
             self._run(principal, lambda s: repo.mark_rejected(s, upload_id=upload_id))

@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from app.api.access import current_principal
 from app.api.scope import caller_database
@@ -419,3 +420,17 @@ def test_a_branch_row_has_only_its_six_fields(shop, monkeypatch):
     )
     [row] = shop.client.get(BRANCHES).json()["rows"]
     assert row == {"id": str(shop.branch.id), "values": six}
+
+
+@pytest.mark.parametrize("sqlstate, status", [("23503", 422), ("XX000", 500)])
+def test_a_category_deleted_while_saving_is_refused_like_an_unknown_one(
+    shop, monkeypatch, sqlstate, status
+):
+    def update_tenant(session, tenant_id, **values):
+        raise IntegrityError("UPDATE", {}, Found(sqlstate=sqlstate))
+
+    monkeypatch.setattr(salons.repository, "update_tenant", update_tenant)
+    response = shop.save(category_id=str(SPA))
+    assert response.status_code == status
+    if status == 422:
+        refused(shop, response, "category_not_available")

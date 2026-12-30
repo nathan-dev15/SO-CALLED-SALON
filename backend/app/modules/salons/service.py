@@ -7,6 +7,7 @@ public list is built from.
 
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -21,6 +22,7 @@ from app.modules.tenants.repository import category_is_active
 from app.modules.uploads import repository as uploads
 from app.modules.uploads.service import is_image
 
+FOREIGN_KEY_VIOLATION = "23503"
 _LOCATION = ("city", "area", "state", "postal_code")
 _IMAGES = ("logo_upload_id", "banner_upload_id")
 
@@ -70,15 +72,19 @@ def list_categories(actor: Actor) -> ModuleData:
     return ModuleData(rows=[Row(id=str(c.id), values={"name": c.name}) for c in found])
 
 
+def _category_not_available() -> AppError:
+    return AppError(
+        422, code="category_not_available", message="Choose a category from the list."
+    )
+
+
 def _refuse_unavailable_category(session: Session, actor: Actor, category_id: UUID) -> None:
     """A retired category stays with a business that already has it."""
     stored = repository.tenant(session, actor.tenant_id)
     if stored is None:
         raise AppError(404)
     if category_id != stored.category_id and not category_is_active(session, category_id):
-        raise AppError(
-            422, code="category_not_available", message="Choose a category from the list."
-        )
+        raise _category_not_available()
 
 
 def _refuse_unavailable_images(session: Session, actor: Actor, upload_ids: set[UUID]) -> None:
@@ -106,7 +112,13 @@ def update_salon(actor: Actor, salon_id: UUID, changes: SalonChanges) -> ModuleD
         if images:
             _refuse_unavailable_images(session, actor, images)
         if values:
-            repository.update_tenant(session, actor.tenant_id, **values)
+            try:
+                repository.update_tenant(session, actor.tenant_id, **values)
+            except IntegrityError as error:
+                # Its category, the only reference among these fields, was deleted after the check.
+                if getattr(error.orig, "sqlstate", None) != FOREIGN_KEY_VIOLATION:
+                    raise
+                raise _category_not_available() from error
         if place:
             advisory_lock(session, "catalog", actor.tenant_id)
             primary = repository.primary_branch(session, actor.tenant_id)
