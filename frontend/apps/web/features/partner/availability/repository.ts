@@ -1,5 +1,5 @@
 import 'server-only';
-import type {z} from 'zod';
+import {z} from 'zod';
 import {backend} from '../../../lib/backend';
 import {addDays, type DateKey} from '../calendar/dates';
 import {availabilityResponse, toData, type Failure, type LoadResult} from './model';
@@ -21,11 +21,17 @@ function refusal(status: number): Failure {
   return {ok: false, status, message};
 }
 
+const errorBody = z.object({error: z.object({code: z.string()})});
+async function refused(response: Response): Promise<Failure> {
+  const body = errorBody.safeParse(await response.json().catch(() => null));
+  return {...refusal(response.status), ...(body.success ? {code: body.data.error.code} : {})};
+}
+
 export async function send<T>(token: string, schema: z.ZodType<T>, method: string, suffix: string, body?: unknown, query?: Record<string, string>): Promise<{ok: true; data: T} | Failure> {
   try {
     const headers = {Authorization: `Bearer ${token}`, ...(body === undefined ? {} : {'Content-Type': 'application/json'})};
     const response = await backend(ENDPOINT, {method, headers, ...(body === undefined ? {} : {body: JSON.stringify(body)})}, query, suffix);
-    return response.ok ? {ok: true, data: schema.parse(await response.json())} : refusal(response.status);
+    return response.ok ? {ok: true, data: schema.parse(await response.json())} : await refused(response);
   } catch {
     return refusal(0);
   }

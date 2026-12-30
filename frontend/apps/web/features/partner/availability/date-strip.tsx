@@ -58,17 +58,22 @@ export function DateStrip({state}: {state: AvailabilityState}) {
 
 function Tile({state, day}: {state: AvailabilityState; day: DateKey}) {
   const {data, date, today, stylist, view, move, ready} = state;
-  // Days that share the chosen weekdays show unsaved edits, so the owner sees the result straight away.
-  const edited = day === date || (state.changed && state.days.includes(isoWeekday(day)));
-  const rule = edited ? state.rule : dayRule(stylist.hours, isoWeekday(day)).rule;
+  const wd = isoWeekday(day);
+  const periods = ready ? stylist.dateHours.filter((h) => h.date === day) : [];
+  const own = periods.length > 0;
+  // The days an unsaved edit would change show it, so the owner sees the result straight away.
+  const edited = day === date || (state.dirty && (state.scope === 'weekly' ? !own && state.scopeDays.includes(wd) : state.targets.includes(day)));
+  const rule = edited ? state.rule : dayRule(own ? periods.map((p) => ({weekday: wd, start: p.start, end: p.end})) : stylist.hours, wd).rule;
+  const blocks = ready ? stylist.blocks.filter((b) => b.date === day) : [];
   const leave = ready ? stylist.leave.find((l) => l.date === day) : undefined;
   const closure = ready ? data.closures.find((c) => c.date === day) : undefined;
-  const away = leave ? leave.reason || 'On leave' : closure?.name;
+  const away = closure ? closure.name : leave ? leave.reason || 'On leave' : undefined;
   const count = ready ? state.bookingsOn(day) : 0;
   const sessions = openSessions(rule);
-  const kind = leave ? 'leave' : closure || !rule.enabled ? 'closed' : day === today ? 'today' : day < today ? 'past' : 'open';
+  const tag = count ? plural(count, 'booking') : own ? 'Own hours' : blocks.length && !leave ? plural(blocks.length, 'block') : null;
+  const kind = leave && !closure ? 'leave' : closure || !rule.enabled ? 'closed' : day === today ? 'today' : day < today ? 'past' : 'open';
   const hours = away ? [away] : !rule.enabled ? ['Closed'] : sessions.map((s) => `${briefTime(s.start)} – ${briefTime(s.end)}`);
-  const label = [formatDate(day, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}), hours.join(', '), ready && plural(count, 'booking'), day === today && 'today'].filter(Boolean).join(', ');
+  const label = [formatDate(day, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}), hours.join(', '), ready && plural(count, 'booking'), own && 'own hours', blocks.length > 0 && plural(blocks.length, 'block'), day === today && 'today'].filter(Boolean).join(', ');
 
   return (
     <button type="button" className={styles.tile} data-date={day} data-kind={kind} data-outside={view === 'Month' && !sameMonth(day, date)} aria-pressed={day === date} aria-label={label} onClick={() => move({date: day})}>
@@ -78,12 +83,13 @@ function Tile({state, day}: {state: AvailabilityState; day: DateKey}) {
           <>
             {sessions.map((s) => <i key={s.start} className={styles.open} ref={place(s.start, s.end)} />)}
             {breaks(rule).map((s) => <i key={s.start} className={styles.break} ref={place(s.start, s.end)} />)}
+            {blocks.map((b) => <i key={`block-${b.start}`} className={styles.blocked} ref={place(b.start, b.end)} />)}
           </>
         )}
       </span>
       {view !== 'Month' && <span className={styles.hours}>{hours.map((line) => <span key={line}>{line}</span>)}</span>}
-      {count > 0 && <span className={styles.tag} data-busy="true">{plural(count, 'booking')}</span>}
-      {(count > 0 || leave) && <span className={styles.mark} data-mark={count ? 'busy' : 'leave'} />}
+      {tag && <span className={styles.tag} data-busy={count > 0}>{tag}</span>}
+      {(count > 0 || own || leave) && <span className={styles.mark} data-mark={count ? 'busy' : own ? 'own' : 'leave'} />}
     </button>
   );
 }

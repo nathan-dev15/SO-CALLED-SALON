@@ -46,6 +46,8 @@ export function failureFor(status: number, body: unknown): Failure {
   return {kind: 'unavailable'};
 }
 
+export const EDITING_OFF = 'Your salon owner has switched off editing, so this was not saved. Ask the owner to make the change.';
+
 /** The text shown to the person; the backend's own text is never shown. */
 export function messageFor(failure: Failure, owner: boolean): string {
   switch (failure.kind) {
@@ -58,7 +60,8 @@ export function messageFor(failure: Failure, owner: boolean): string {
     case 'conflict': return 'This conflicts with a saved day off. Reload the page.';
     case 'invalid': return 'The server did not accept this date. Choose today or a later date.';
     case 'not_found': return 'This day off no longer exists. Reload the page.';
-    case 'forbidden': return 'You do not have permission to change days off.';
+    // The owner can switch off stylists' editing; the server then refuses their changes with 403.
+    case 'forbidden': return owner ? 'You do not have permission to change days off.' : EDITING_OFF;
     case 'session': return 'Your session has ended. Sign in again.';
     case 'rate_limited': return 'Too many requests. Wait a moment and try again.';
     case 'unavailable': return 'Service unavailable.';

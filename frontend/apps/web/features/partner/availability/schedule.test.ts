@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {applyRule, checkDay, checkLeave, checkWeek, dayRule, defaultDay, groupLeave, openMinutes, rangesFromRule, sameHours} from './schedule';
+import {applyRule, checkBlock, checkDay, checkLeave, checkReason, contiguous, scopeDates, checkWeek, dayRule, defaultDay, groupLeave, openMinutes, rangesFromRule, sameHours} from './schedule';
 
 const r = (weekday: number, start: number, end: number) => ({weekday, start, end});
 const spans = (ranges: {start: number; end: number}[]) => ranges.map(({start, end}) => [start, end]);
@@ -80,5 +80,53 @@ describe('stored ranges and the form', () => {
       {from: '2027-01-03', to: '2027-01-03', reason: ''},
       {from: '2027-01-05', to: '2027-01-05', reason: ''},
     ]);
+  });
+});
+
+describe('scope, blocks and reasons', () => {
+  it('takes the chosen weekdays from today to a year ahead', () => {
+    const all = [1, 2, 3, 4, 5, 6, 7];
+    expect(scopeDates('date', '2026-12-29', [], '2026-12-30')).toEqual([]);
+    expect(scopeDates('week', '2026-12-31', [1, 3, 4, 7], '2026-12-30')).toEqual(['2026-12-30', '2026-12-31', '2027-01-03']);
+    expect(scopeDates('month', '2027-01-15', all, '2026-12-30')).toHaveLength(31);
+    expect(scopeDates('month', '2027-12-15', all, '2026-12-30')).toHaveLength(31);
+    expect(scopeDates('date', '2028-01-01', all, '2026-12-30')).toEqual([]);
+  });
+
+  const every = [1, 2, 3, 4, 5, 6, 7];
+  it.each([
+    ['week', '2026-12-01', '2026-11-30', '2026-11-30', '2026-12-06', 7],
+    ['month', '2026-11-30', '2026-11-30', '2026-11-30', '2026-11-30', 1],
+    ['week', '2027-01-01', '2026-12-31', '2026-12-31', '2027-01-03', 4],
+    ['month', '2027-01-01', '2026-12-31', '2027-01-01', '2027-01-31', 31],
+    ['month', '2026-12-31', '2026-12-31', '2026-12-31', '2026-12-31', 1],
+  ] as const)('takes the %s of %s on %s across a month or year end', (scope, date, today, first, last, count) => {
+    const dates = scopeDates(scope, date, every, today);
+    expect([dates[0], dates.at(-1), dates.length]).toEqual([first, last, count]);
+  });
+
+  it('groups dates into unbroken ranges', () => {
+    expect(contiguous(['2026-12-31', '2027-01-01', '2027-01-03'])).toEqual([{from: '2026-12-31', to: '2027-01-01'}, {from: '2027-01-03', to: '2027-01-03'}]);
+  });
+
+  const block = {from: '2026-12-30', to: '2026-12-31', start: '09:00', end: '10:00', reason: ''};
+  it.each([
+    [{}, 599, null],
+    [{}, 600, /after the present time/],
+    [{from: '2026-12-31'}, 600, null],
+    [{end: '09:00'}, 0, /end time must be after/],
+    [{start: ''}, 0, /end time must be after/],
+    [{from: '2026-12-29'}, 0, /in the past/],
+    [{to: '2027-03-02'}, 0, /62 days/],
+    [{reason: 'a\0b'}, 0, /cannot be saved/],
+  ])('checks a block %o at minute %i', (change, now, message) => {
+    const found = checkBlock({...block, ...change}, '2026-12-30', now);
+    if (message) expect(found).toMatch(message);
+    else expect(found).toBeNull();
+  });
+
+  it('limits a reason to 80 characters', () => {
+    expect(checkReason(` ${'x'.repeat(80)} `)).toBeNull();
+    expect(checkReason('x'.repeat(81))).toMatch(/80/);
   });
 });

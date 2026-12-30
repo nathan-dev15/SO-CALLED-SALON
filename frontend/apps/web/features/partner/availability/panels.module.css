@@ -18,9 +18,15 @@
 .primary:disabled { background: #daded4; color: var(--color-muted); }
 .secondary { min-height: 44px; border: 1px solid var(--color-line-strong); background: #fff; }
 .secondary:disabled { opacity: 0.55; }
+.group { min-width: 0; padding: 16px 0; border-top: 1px solid #e9ebe4; }
+.service { display: flex; min-height: 50px; align-items: center; gap: 12px; padding: 0 14px; border-radius: 13px; background: var(--color-ground); cursor: pointer; }
+.service[data-on="true"] { background: var(--color-soft); }
+.service input { flex: none; width: 20px; height: 20px; accent-color: var(--color-focus); }
+.row.phoneRow { display: none; }
 
 @media (max-width: 860px) {
   .row { flex-wrap: wrap; gap: 10px 12px; padding: 10px 0; }
+  .row.phoneRow { display: flex; flex-wrap: nowrap; }
   .times { width: 100%; }
   .times .field { flex: 1; }
   /* The page has its own save bar on a phone. */

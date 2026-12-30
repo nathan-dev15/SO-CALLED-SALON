@@ -345,3 +345,8 @@ describe('suspended salon banner on the day off screen', () => {
     });
   });
 });
+
+it('says the owner switched editing off when a stylist is refused', () => {
+  expect(messageFor({kind: 'forbidden'}, false)).toBe('Your salon owner has switched off editing, so this was not saved. Ask the owner to make the change.');
+  expect(messageFor({kind: 'forbidden'}, true)).toBe('You do not have permission to change days off.');
+});
