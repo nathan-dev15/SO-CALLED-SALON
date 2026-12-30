@@ -76,3 +76,9 @@ change. Merging into `development` needs the Product Owner's approval.
 - A missing or wrong `from` / `to`, `to` before `from`, or a range over 62 days answers 422.
 - The screen asks for the whole weeks around what it shows, never more than 62 days.
 - The old `/calendar` and `/stylist-calendar` backend routes stay as they are.
+
+## Added after the first release (2026-12-30)
+- `later`: `[{stylist_id, branch_id, date}]`, the first non-cancelled booking after `to` for each
+  stylist and branch. "Next booking" uses it for dates beyond those loaded.
+- The hover pop-up names a holiday.
+- Coming back to the page (at most every 30 seconds) reads the shown dates again.

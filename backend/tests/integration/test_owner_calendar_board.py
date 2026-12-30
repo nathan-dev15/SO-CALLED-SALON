@@ -126,7 +126,8 @@ def test_the_board_of_a_salon(client, data, salon, owner, customer):
     board = _board(client, owner)
 
     assert set(board) == {
-        "salon_name", "branches", "stylists", "bookings", "leave", "closures", "working_hours"
+        "salon_name", "branches", "stylists", "bookings", "leave", "closures", "working_hours",
+        "later",
     }
     assert board["salon_name"] == f"Salon {salon.tenant.hex[:8]}"
     assert board["branches"] == [{"id": str(salon.branch), "name": "Main"}]
@@ -201,6 +202,21 @@ def test_cancelled_is_left_out(client, data, salon, owner, customer):
     assert [(b["id"], b["status"]) for b in bookings] == [
         (str(done), "completed"),
         (str(missed), "no_show"),
+    ]
+
+
+def test_later_names_the_first_booking_after_the_range(client, data, salon, owner, customer):
+    _book(data, salon, customer.id, 0)  # 1 March, in range
+    _book(data, salon, customer.id, 90 * DAY)  # 30 May
+    _book(data, salon, customer.id, 40 * DAY)  # 10 April, the first after March
+    _book(data, salon, customer.id, 35 * DAY, status="cancelled")
+    _book(data, salon, customer.id, 50 * DAY, stylist=salon.colleague)  # 20 April
+
+    later = _board(client, owner)["later"]
+
+    assert later == [
+        {"stylist_id": str(salon.stylist), "branch_id": str(salon.branch), "date": "2027-04-10"},
+        {"stylist_id": str(salon.colleague), "branch_id": str(salon.branch), "date": "2027-04-20"},
     ]
 
 
