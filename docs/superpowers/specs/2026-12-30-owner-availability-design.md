@@ -97,3 +97,22 @@ never the reason, which may be personal). No viewing screen for owners in stage 
 
 Errors use the usual envelope: 404 unknown stylist or service, 409 stale version or conflict, 422
 bad input. Web setting: `TENANT_ADMIN_AVAILABILITY_PATH=/api/v1/partner/availability`.
+
+### Additions from review (Team Lead, 2026-12-30)
+These replace the rules above where they differ.
+
+1. Every write of a stylist's hours or leave takes `advisory_lock(session, "stylist", stylist_id)`
+   before reading; version check, conflict check and write are one transaction. This replaces the
+   row lock. Stylist-portal hour create and update take the same lock.
+2. Customer booking (leave, closures, whole-slot fit) is changed separately on `feat/avail-engine`.
+   The owner routes use the current slot code plus `db/days_off.py` and closures.
+3. `version` is an opaque string: a hash of the stylist's sorted own rows. No rows differs from a
+   copy of the salon hours.
+4. Leave `POST` and `DELETE`: today <= `from` <= `to` <= today+366, at most 62 days. Hours: at most
+   28 ranges, weekday 1-7, 0 <= start < end <= 1440; overlap is 422.
+5. Every `{stylist_id}` route looks the stylist up under the owner's salon, else 404. The preview's
+   service must be this salon's and active.
+6. `GET` and conflicts give the customer's name only.
+7. Audit: `entity_type` `stylist`, `entity_id` the stylist; `before`/`after` entries are
+   `{day, start "HH:MM", end "HH:MM"}`.
+8. Preview and check are POSTs that change nothing; they count against the account read limit.

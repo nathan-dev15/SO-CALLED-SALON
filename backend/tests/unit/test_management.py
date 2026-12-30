@@ -303,6 +303,7 @@ def hours(monkeypatch):
         row = rows.get(period_id)
         return row if row and row.owner == (tenant_id, stylist_id) else None
 
+    monkeypatch.setattr(availability, "advisory_lock", lambda session, namespace, key: None)
     monkeypatch.setattr(repository, "add_period", add)
     monkeypatch.setattr(repository, "period", get)
     monkeypatch.setattr(
