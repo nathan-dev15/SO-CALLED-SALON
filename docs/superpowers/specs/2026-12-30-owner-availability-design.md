@@ -164,3 +164,47 @@ tenant 404, no repeated writes) apply to every new write. Reference: `features/a
 Customer availability, hold and confirm obey date hours, blocks, interval, notice,
 `accepts_bookings` and excluded services; "any stylist" considers only stylists who do the service.
 With no new rows, slots are identical to before.
+
+### Correctness rules for every stage (Product Owner, 2026-12-31)
+The screen helps; the server decides; the database is the last guard. Each rule needs a test.
+
+**No duplicates, no double clicks**
+1. Screen: a ref set synchronously on the first press (not only React state) stops a second press,
+   Enter key or phone-sheet press before the next render. The button stays disabled with progress
+   text until the answer arrives. One save at a time per stylist; one at a time for the switch.
+2. Server: every write takes the stylist lock first (`/settings`: a lock on the salon), then compares
+   with what is stored. Same as stored: 200, `changed: false` or `added: 0`, no log entry. This is
+   checked before `version`, so a retry of a save that succeeded is not an error.
+3. Changed by someone else: 409 `stale_version`. The screen keeps the typed values and says so.
+4. Removing something already gone answers 200 with `removed: 0`.
+5. A block is the same block when its dates and times match and the reason matches after trimming.
+   A block over several dates is saved for all of them or none.
+6. Database: keys and exclusion constraints make overlapping date hours, overlapping blocks, a second
+   rules row and a repeated exclusion impossible. A violation becomes a 409, never a 500.
+7. After a timeout or lost connection the screen reloads the data before offering another save.
+
+**Validation (same rule and same meaning on screen and server)**
+8. Times: whole minutes, 0 <= start < end <= 1440. Periods of one day do not overlap.
+   A date has at most 4 periods; breaks may not leave the day without open time.
+9. Dates: real dates, no repeats, today to today+366. Hours: 1 to 31 dates. Leave, blocks: 62 days.
+   For week and month the screen sends only today and later dates.
+10. A block for today must end after the present time. A block that touches no open time is allowed.
+11. Interval and notice: only the listed values. Services: unique, active, of this salon.
+    Accepting appointments needs at least one service offered.
+12. Reason: optional, trimmed, at most 80 characters, no NUL. Unknown fields are refused.
+13. Another salon's stylist, service or block is 404, never 403 or a hint that it exists.
+
+**Order of precedence on one date**
+14. Salon holiday, then full-day leave, then date hours, else own weekly hours, else salon hours.
+    Blocks and confirmed bookings are then taken out. `accepts_bookings` off closes every date.
+15. A weekly change never alters a date with its own hours; the conflict check follows rule 14.
+    Resetting a date is checked against the weekly hours it returns to.
+16. Booking uses one shared function for availability, hold and confirm, so all three agree. Confirm
+    takes the stylist lock (shared) and rechecks leave, holidays, hours and blocks. An existing hold
+    survives a change to hours, interval, notice, `accepts_bookings` or services, as decided on
+    2026-12-30; leave, holidays and blocks stop it with a clear message.
+
+**Required race tests (real database, two connections)**
+17. Two identical saves together: one change, one log entry. Two different saves with one version:
+    one succeeds, one gets 409. Leave or block saved while a customer confirms: either the save
+    reports the booking or the confirm is refused, never both succeeding.
