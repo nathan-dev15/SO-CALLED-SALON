@@ -52,5 +52,6 @@
   .bar { width: 80%; height: 6px; }
   .mark { display: block; width: 7px; height: 7px; border-radius: 50%; }
   .mark[data-mark="busy"] { background: var(--color-ink); }
+  .mark[data-mark="own"] { background: #db8a29; }
   .mark[data-mark="leave"] { background: #c64040; }
 }

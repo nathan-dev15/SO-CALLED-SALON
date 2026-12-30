@@ -2,11 +2,11 @@
  * Pure rules, with no React. The server stores only open ranges: a break is the gap between two of them.
  * The form shows the reference's four parts of a day, so this file turns one into the other.
  */
-import {addDays, formatDate, formatTime, type DateKey} from '../calendar/dates';
+import {addDays, addMonths, daysBetween, formatDate, formatTime, monthStart, weekStart, type DateKey} from '../calendar/dates';
 
 /** An open range, in minutes after midnight. `weekday` is ISO: 1 Monday to 7 Sunday. */
 export type Range = {weekday: number; start: number; end: number};
-type Span = {start: number; end: number};
+export type Span = {start: number; end: number};
 export type Session = {on: boolean; start: string; end: string};
 export type SessionKey = 'morning' | 'evening' | 'lunch' | 'rest';
 export type DayRule = Record<SessionKey, Session> & {enabled: boolean};
@@ -21,6 +21,13 @@ export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MAX_RANGES = 28;
 export const MAX_LEAVE_DAYS = 62;
 export const MAX_LEAVE_AHEAD = 366;
+/** The most open periods one date may have. */
+export const MAX_PERIODS = 4;
+export const MAX_REASON = 80;
+export const INTERVALS = [5, 10, 15, 20, 30, 60];
+export const NOTICES = [0, 5, 10, 15, 30, 60, 120];
+/** Where a change of hours applies: `weekly` is the regular schedule, the others are dates with their own hours. */
+export type Scope = 'date' | 'week' | 'month' | 'weekly';
 
 export const defaultDay = (): DayRule => ({
   enabled: true,
@@ -122,7 +129,9 @@ export function checkDay(rule: DayRule): string | null {
   if (!rule.morning.on && !rule.evening.on) return 'Turn on a session, or switch off “Open for bookings”.';
   const [first, second] = openSessions(rule);
   if (first && second && second.start < first.end) return 'Morning and evening sessions must not overlap.';
-  return rangesFromRule(rule).length ? null : 'The breaks leave no open time.';
+  const periods = rangesFromRule(rule).length;
+  if (periods > MAX_PERIODS) return `A day can have at most ${MAX_PERIODS} open periods. Switch off a break.`;
+  return periods ? null : 'The breaks leave no open time.';
 }
 
 export function checkWeek(week: Range[]): string | null {
@@ -130,10 +139,10 @@ export function checkWeek(week: Range[]): string | null {
   return week.length > MAX_RANGES ? 'This week has too many breaks to save. Switch some of them off.' : null;
 }
 
-export function checkLeave(from: DateKey, to: DateKey, today: DateKey): string | null {
+export function checkLeave(from: DateKey, to: DateKey, today: DateKey, what: 'Leave' | 'A block' = 'Leave'): string | null {
   if (!from || !to || to < from) return 'The last day must be on or after the first day.';
-  if (from < today) return 'Leave cannot start in the past.';
-  if (to > addDays(today, MAX_LEAVE_AHEAD)) return `Leave can be added up to ${MAX_LEAVE_AHEAD} days ahead.`;
+  if (from < today) return `${what} cannot start in the past.`;
+  if (to > addDays(today, MAX_LEAVE_AHEAD)) return `${what} can be added up to ${MAX_LEAVE_AHEAD} days ahead.`;
   return to > addDays(from, MAX_LEAVE_DAYS - 1) ? `Add at most ${MAX_LEAVE_DAYS} days at a time.` : null;
 }
 
@@ -154,3 +163,56 @@ export const shortDate = (date: DateKey) =>
 export const briefTime = (minutes: number) => formatTime(minutes).replace(':00', '');
 /** 1 Monday to 7 Sunday. */
 export const isoWeekday = (date: DateKey) => new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
+
+export function checkReason(reason: string): string | null {
+  if (reason.includes('\0')) return 'The reason has a character that cannot be saved.';
+  return reason.trim().length > MAX_REASON ? `The reason can be at most ${MAX_REASON} characters.` : null;
+}
+
+/** What the "Leave and blocks" form holds. Times are `HH:MM`. */
+export type BlockDraft = {allDay: boolean; from: DateKey; to: DateKey; start: string; end: string; reason: string};
+
+/** `now` is the salon's time of day, in minutes after midnight. */
+export function checkBlock(block: Omit<BlockDraft, 'allDay'>, today: DateKey, now: number): string | null {
+  const days = checkLeave(block.from, block.to, today, 'A block');
+  if (days) return days;
+  const start = toMinutes(block.start);
+  const end = toMinutes(block.end);
+  if (!(start < end)) return 'The end time must be after the start time.';
+  if (block.from === today && end <= now) return 'A block for today must end after the present time.';
+  return checkReason(block.reason);
+}
+
+/** The dates a date, week or month scope changes: the chosen weekdays, from today to a year ahead. */
+export function scopeDates(scope: Scope, date: DateKey, days: number[], today: DateKey): DateKey[] {
+  if (scope === 'weekly') return [];
+  const all = scope === 'date' ? [date]
+    : scope === 'week' ? daysBetween(weekStart(date), addDays(weekStart(date), 6))
+    : daysBetween(monthStart(date), addDays(addMonths(date, 1), -1));
+  const latest = addDays(today, MAX_LEAVE_AHEAD);
+  return all.filter((day) => day >= today && day <= latest && (scope === 'date' || days.includes(isoWeekday(day))));
+}
+
+/** Ordered dates as unbroken ranges. */
+export function contiguous(dates: DateKey[]): {from: DateKey; to: DateKey}[] {
+  const ranges: {from: DateKey; to: DateKey}[] = [];
+  for (const date of dates) {
+    const last = ranges.at(-1);
+    if (last && addDays(last.to, 1) === date) last.to = date;
+    else ranges.push({from: date, to: date});
+  }
+  return ranges;
+}
+
+export type TimeBlock = Span & {groupId: string; date: DateKey; reason: string};
+export type BlockGroup = Span & {groupId: string; from: DateKey; to: DateKey; days: number; reason: string};
+/** The days of one saved block, shown and removed as one. */
+export function groupBlocks(blocks: TimeBlock[]): BlockGroup[] {
+  const groups = new Map<string, BlockGroup>();
+  for (const {date, ...block} of [...blocks].sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)) {
+    const group = groups.get(block.groupId);
+    if (group) Object.assign(group, {to: date, days: group.days + 1});
+    else groups.set(block.groupId, {...block, from: date, to: date, days: 1});
+  }
+  return [...groups.values()];
+}

@@ -1,5 +1,5 @@
 import 'server-only';
-import {cookies} from 'next/headers';import {notFound,redirect} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,getSession} from '../../lib/session';import {moduleFor,type Module} from './config';import {adaptOwnerResponse} from './adapt';import {adaptStylistResponse} from './adapt-stylist';
+import {cookies} from 'next/headers';import {notFound,redirect} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,getSession} from '../../lib/session';import {moduleFor,type Module} from './config';import {adaptOwnerResponse} from './adapt';import {adaptStylistResponse} from './adapt-stylist';import {EDITING_OFF} from './day-off-model';
 const row=z.object({id:z.string().min(1),values:z.record(z.string(),z.union([z.string(),z.number(),z.boolean(),z.null()]))});
 const event=z.object({id:z.string(),title:z.string(),start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true}),stylist_id:z.string(),stylist_name:z.string(),status:z.string()});
 const dataSchema=z.object({rows:z.array(row).optional(),metrics:z.array(z.object({label:z.string(),value:z.union([z.string(),z.number()])})).optional(),events:z.array(event).optional(),next_cursor:z.string().nullable().optional()});
@@ -84,7 +84,8 @@ function refusal(slug:string,status:number){
     ?'The server did not accept these values. To correct a stylist’s email, deactivate them and invite them at the new address.'
     :'The server did not accept these values. Check them and try again.';
   if(status===401)return 'Your session has ended. Sign in again.';
-  if(status===403)return 'You do not have permission to save this.';
+  // A stylist is refused here when the owner has switched off their editing.
+  if(status===403)return slug==='availability'?EDITING_OFF:'You do not have permission to save this.';
   if(status===404)return 'This record no longer exists. Reload the page.';
   if(status===429)return 'Too many requests. Wait a moment and try again.';
   return status>=500?'Service unavailable.':'Request rejected by backend.';

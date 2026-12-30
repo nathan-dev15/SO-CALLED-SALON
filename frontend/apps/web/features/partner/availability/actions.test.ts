@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {fakeApi, HAIRCUT, KUMAR} from '../../../../../test/availability';
-import {addLeave, checkChange, loadAvailability, previewSlots, removeLeave, saveHours} from './actions';
+import {fakeApi, GROUP, HAIRCUT, KUMAR, SHAVE} from '../../../../../test/availability';
+import {addBlock, addLeave, checkChange, loadAvailability, previewSlots, removeBlock, removeLeave, saveDateHours, saveHours, saveRules, saveSettings} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 vi.mock('next/headers', () => ({cookies: async () => jar, headers: async () => new Headers()}));
@@ -12,6 +12,11 @@ const writes = [
   ['saveHours', () => saveHours(KUMAR, 'v1', hours)],
   ['addLeave', () => addLeave(KUMAR, '2027-01-04', '2027-01-05', 'Trip')],
   ['removeLeave', () => removeLeave(KUMAR, '2027-01-04', '2027-01-05')],
+  ['saveDateHours', () => saveDateHours(KUMAR, 'v1', ['2027-01-04'], null)],
+  ['addBlock', () => addBlock(KUMAR, {from: '2027-01-04', to: '2027-01-04', start: 600, end: 660}, '')],
+  ['removeBlock', () => removeBlock(KUMAR, GROUP)],
+  ['saveRules', () => saveRules(KUMAR, 'r1', {interval: 15, notice: 60, accepts: true, excluded: []})],
+  ['saveSettings', () => saveSettings(false)],
 ] as const;
 
 describe('who may change availability', () => {
@@ -75,5 +80,54 @@ describe('the requests', () => {
   it.each([[401, /sign/i], [403, /permission/], [404, /could not be found/], [409, /changed/], [422, /did not accept/], [429, /Too many requests/], [500, /unavailable/]])('words a %i refusal', async (status, message) => {
     fakeApi({'PUT hours': () => ({body: {error: {code: 'x', message: 'raw backend text'}}, status})});
     await expect(saveHours(KUMAR, 'v1', hours)).resolves.toMatchObject({ok: false, status, message: expect.stringMatching(message)});
+  });
+});
+
+describe('stage 2 and 3 requests', () => {
+  const span = {from: '2027-01-04', to: '2027-01-05', start: 600, end: 660};
+  const chosen = {interval: 20, notice: 0, accepts: false, excluded: [SHAVE]};
+
+  it('sends the wire shapes', async () => {
+    const api = fakeApi();
+    await expect(saveDateHours(KUMAR, 'v1', ['2027-01-04'], [{start: 600, end: 660}])).resolves.toEqual({ok: true, version: 'v2', changed: true});
+    await expect(addBlock(KUMAR, span, ' Course ')).resolves.toEqual({ok: true, count: 1, groupId: GROUP});
+    await expect(removeBlock(KUMAR, GROUP)).resolves.toEqual({ok: true, count: 1});
+    await expect(saveRules(KUMAR, 'r1', chosen)).resolves.toEqual({ok: true, version: 'r2', changed: true});
+    await expect(saveSettings(false)).resolves.toEqual({ok: true, changed: true});
+    await checkChange(KUMAR, {block: span});
+    const wire = {from: '2027-01-04', to: '2027-01-05', start_minute: 600, end_minute: 660};
+    expect(api.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ['PUT', `/${KUMAR}/date-hours`, {version: 'v1', dates: ['2027-01-04'], hours: [{start_minute: 600, end_minute: 660}]}],
+      ['POST', `/${KUMAR}/blocks`, {...wire, reason: 'Course'}],
+      ['DELETE', `/${KUMAR}/blocks/${GROUP}`, undefined],
+      ['PUT', `/${KUMAR}/rules`, {version: 'r1', slot_interval_minutes: 20, advance_notice_minutes: 0, accepts_bookings: false, excluded_service_ids: [SHAVE]}],
+      ['PUT', '/settings', {stylists_can_edit: false}],
+      ['POST', `/${KUMAR}/check`, {block: wire}],
+    ]);
+  });
+
+  const period = (start: number) => ({start, end: start + 30});
+  it.each([
+    ['no dates', () => saveDateHours(KUMAR, 'v1', [], null)],
+    ['32 dates', () => saveDateHours(KUMAR, 'v1', Array.from({length: 32}, (_, i) => `2027-03-${String(i + 1).padStart(2, '0')}`), null)],
+    ['a repeated date', () => saveDateHours(KUMAR, 'v1', ['2027-01-04', '2027-01-04'], null)],
+    ['an empty day', () => saveDateHours(KUMAR, 'v1', ['2027-01-04'], [])],
+    ['5 periods', () => saveDateHours(KUMAR, 'v1', ['2027-01-04'], [0, 60, 120, 180, 240].map(period))],
+    ['overlapping periods', () => saveDateHours(KUMAR, 'v1', ['2027-01-04'], [period(600), period(620)])],
+    ['a block that ends first', () => addBlock(KUMAR, {...span, end: 600}, '')],
+    ['a NUL in the reason', () => addBlock(KUMAR, span, 'a\0b')],
+    ['another interval', () => saveRules(KUMAR, 'r1', {...chosen, interval: 25})],
+    ['another notice', () => saveRules(KUMAR, 'r1', {...chosen, notice: 45})],
+    ['a repeated service', () => saveRules(KUMAR, 'r1', {...chosen, excluded: [SHAVE, SHAVE]})],
+    ['a group id that is a path', () => removeBlock(KUMAR, '../x')],
+  ])('refuses %s without a request', async (_what, run) => {
+    const api = fakeApi();
+    await expect(run()).resolves.toMatchObject({ok: false});
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('passes on the error code of a refusal', async () => {
+    fakeApi({'PUT rules': () => ({body: {error: {code: 'stale_version'}}, status: 409})});
+    await expect(saveRules(KUMAR, 'r1', chosen)).resolves.toMatchObject({ok: false, status: 409, code: 'stale_version'});
   });
 });
