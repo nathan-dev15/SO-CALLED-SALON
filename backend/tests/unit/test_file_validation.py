@@ -187,3 +187,83 @@ def test_content_rejects_an_image_over_the_pixel_cap(monkeypatch):
     with pytest.raises(AppError) as exc:
         fv.validate_content(data, expected=fv.PNG)
     assert exc.value.code == "image_too_large"
+
+
+# ---------------------------------------------------------------------------
+# publishable_image — what is stored, and may be read by anyone
+# ---------------------------------------------------------------------------
+
+
+def _photo(fmt="JPEG", size=(60, 40), **options) -> bytes:
+    """A photo as a phone writes it: where it was taken, and that it must be turned."""
+    exif = Image.Exif()
+    exif[0x0112] = 6  # turn 90 degrees clockwise to show it
+    exif.get_ifd(0x8825).update({1: "N", 2: (13.0, 0.0, 23.0), 3: "E", 4: (80.0, 15.0, 0.0)})
+    buffer = BytesIO()
+    Image.new("RGB", size, "red").save(buffer, format=fmt, exif=exif, **options)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("kind, fmt", [(fv.JPEG, "JPEG"), (fv.PNG, "PNG")])
+def test_a_published_image_says_nothing_about_where_it_was_taken(kind, fmt):
+    data = _photo(fmt)
+    assert dict(Image.open(BytesIO(data)).getexif().get_ifd(0x8825))  # the photo does
+
+    image = Image.open(BytesIO(fv.publishable_image(data, kind)))
+
+    image.load()
+    assert (image.format, dict(image.getexif())) == (fmt, {})
+    assert image.size == (40, 60)  # turned, because the note that said so is gone
+
+
+def test_a_published_image_has_no_comment_and_nothing_after_its_end():
+    data = _photo(comment=b"my home address") + b"<html><script>"
+    published = fv.publishable_image(data, fv.JPEG)
+    assert b"home address" not in published and b"<script>" not in published
+
+
+def test_a_published_png_has_no_text_and_stays_transparent():
+    from PIL.PngImagePlugin import PngInfo
+
+    text, buffer = PngInfo(), BytesIO()
+    text.add_text("Author", "my full name")
+    Image.new("RGBA", (10, 10), (255, 0, 0, 0)).save(buffer, format="PNG", pnginfo=text)
+
+    published = fv.publishable_image(buffer.getvalue(), fv.PNG)
+
+    assert b"full name" not in published
+    assert Image.open(BytesIO(published)).getpixel((0, 0))[3] == 0
+
+
+def test_a_palette_png_stays_transparent():
+    source, buffer = Image.new("P", (10, 10), 0), BytesIO()
+    source.putpalette([255, 0, 0, 0, 0, 255])
+    source.save(buffer, format="PNG", transparency=0)
+    published = Image.open(BytesIO(fv.publishable_image(buffer.getvalue(), fv.PNG)))
+    assert published.convert("RGBA").getpixel((0, 0))[3] == 0
+
+
+@pytest.mark.parametrize("size, expected", [((4800, 1200), (2400, 600)), ((300, 200), (300, 200))])
+def test_a_published_image_is_shrunk_to_a_sensible_size_and_never_enlarged(size, expected):
+    published = fv.publishable_image(_image_bytes("PNG", size), fv.PNG)
+    assert Image.open(BytesIO(published)).size == expected
+
+
+def test_a_published_image_fits_the_size_limit(monkeypatch):
+    data = BytesIO()
+    Image.effect_noise((400, 400), 100).save(data, format="PNG")
+    monkeypatch.setattr(fv, "MAX_BYTES", 60_000)
+    assert 0 < len(fv.publishable_image(data.getvalue(), fv.PNG)) <= 60_000
+
+
+def test_a_phone_jpeg_with_a_second_picture_inside_is_accepted_and_only_the_first_is_kept():
+    buffer, picture = BytesIO(), Image.new("RGB", (30, 20), "red")
+    picture.save(buffer, format="MPO", save_all=True, append_images=[picture])
+    assert fv.validate_content(buffer.getvalue(), expected=fv.JPEG).kind is fv.JPEG
+    published = Image.open(BytesIO(fv.publishable_image(buffer.getvalue(), fv.JPEG)))
+    assert (published.format, published.size) == ("JPEG", (30, 20))
+
+
+def test_a_print_jpeg_becomes_one_a_browser_shows():
+    published = fv.publishable_image(_image_bytes("JPEG", mode="CMYK"), fv.JPEG)
+    assert Image.open(BytesIO(published)).mode == "RGB"

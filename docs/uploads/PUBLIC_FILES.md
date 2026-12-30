@@ -37,6 +37,10 @@ consequences below stated in advance.
 
 ## What is still protected
 
+- **Images are stored without hidden details.** An accepted JPEG or PNG is written again from
+  its pixels: GPS position, camera details, comments and trailing bytes are dropped, and the
+  longest side is at most 2400 pixels. A PDF is stored exactly as sent. Images accepted before
+  2026-12-30 were stored as sent and keep whatever they carried.
 - `tmp/*` is **private**. Unchecked bytes are never anonymously readable, and
   `Storage.public_url` refuses any key outside `SCPRO/`.
 - **Listing is still owner-only.** `GET /api/v1/uploads` returns the caller's own
