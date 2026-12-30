@@ -1,6 +1,7 @@
 'use server';
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
+import {getSession} from '../../../lib/session';
 import {authorize} from '../../management/repository';
 import {CHECK_FIELDS, checkChanges, type SaveResult} from './model';
 import {patchShopProfile} from './repository';
@@ -21,6 +22,8 @@ function wordRefusal({status, code}: {status: number; code?: string}): SaveResul
 
 /** Saves the changed fields of the owner's shop profile. The arguments are whatever the caller sent. */
 export async function saveShopProfile(id: unknown, changes: unknown): Promise<SaveResult> {
+  // `authorize` answers "not found" to an expired sign-in too, which would replace the form and lose what was typed.
+  if (!(await getSession())) return {ok: false, signIn: true, message: 'We could not confirm your sign-in. What you typed is still here.'};
   const {token} = await authorize('TENANT_ADMIN', 'salon', true);
   const salonId = z.guid().safeParse(id);
   const checked = checkChanges(changes);

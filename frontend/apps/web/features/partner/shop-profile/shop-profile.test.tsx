@@ -290,6 +290,27 @@ describe('a profile that changed elsewhere, such as in another tab', () => {
   });
 });
 
+describe('saving after the sign-in has expired', () => {
+  it('keeps what was typed, links to sign-in in a new tab, and saves on the next try', async () => {
+    api.save.mockResolvedValueOnce({ok: false, signIn: true, message: 'We could not confirm your sign-in. What you typed is still here.'});
+    await open();
+    await userEvent.type(field('City'), 'x');
+    await userEvent.click(saveButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('What you typed is still here.');
+    const link = within(alert).getByRole('link', {name: /Sign in again/});
+    expect(link).toHaveAttribute('href', '/partner/login');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(field('City')).toHaveValue('Chennaix');
+
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('Your shop profile is saved.')).toBeInTheDocument();
+    expect(api.save).toHaveBeenLastCalledWith(SALON_ID, {city: 'Chennaix'});
+    expect(screen.queryByRole('link', {name: /Sign in again/})).not.toBeInTheDocument();
+  });
+});
+
 describe('the logo and banner pickers', () => {
   it('uploads, previews and sends the new logo', async () => {
     sized(200, 200);
