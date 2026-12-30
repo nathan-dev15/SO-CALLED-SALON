@@ -1,0 +1,13 @@
+.panel { display: flex; min-width: 0; flex: 1 1 300px; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--color-line); border-radius: 20px; background: #fff; }
+.title { font-size: 22px; font-weight: 750; line-height: 1.2; letter-spacing: -0.032em; }
+.leave { padding: 10px 12px; border-radius: 11px; background: #f8e3e0; color: #7f2424; font-weight: 600; }
+.next { padding-top: 14px; border-top: 1px solid var(--color-line); font-weight: 750; }
+.card { overflow: hidden; border-radius: 14px; background: var(--color-ground); }
+.summary { display: flex; width: 100%; align-items: center; gap: 12px; padding: 12px; line-height: 1.4; text-align: left; }
+.summary:focus-visible { outline-offset: -3px; border-radius: 14px; }
+.avatar { display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 12px; font-weight: 800; }
+.details { display: grid; gap: 6px; margin: 0 12px 12px; padding-top: 10px; border-top: 1px solid var(--color-line); font-size: 13px; }
+.details div { display: flex; justify-content: space-between; gap: 14px; }
+.details dt { color: var(--color-muted); }
+.details dd { min-width: 0; font-weight: 650; overflow-wrap: anywhere; text-align: right; }
+.openDay { min-height: 46px; border: 1px solid var(--color-line-strong); border-radius: 12px; font-weight: 700; }

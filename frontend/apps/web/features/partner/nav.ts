@@ -3,7 +3,7 @@ import {moduleFor} from '../management/config';
 
 const GROUPS: [label: string, slugs: string[]][] = [
   ['Home', ['dashboard']],
-  ['Bookings', ['appointments', 'calendar', 'stylist-calendar']],
+  ['Bookings', ['appointments', 'calendar']],
   ['Salon', ['salon', 'branches', 'categories', 'services']],
   ['Team', ['stylists', 'working-hours', 'stylist-day-off', 'holidays']],
   ['Business', ['customers', 'subscriptions']],

@@ -8,7 +8,9 @@ import {branchesScreen} from './views/branches';
 import {stylistsScreen} from './views/stylists';
 import {appointmentsScreen} from './views/appointments';
 import {customersScreen} from './views/customers';
-import {CalendarView} from './views/calendar';
+import {monthWeeks, toSalonTime} from './calendar/dates';
+import {readBoard} from './calendar/repository';
+import {SalonCalendar} from './calendar/salon-calendar';
 import {OverviewView} from './views/overview';
 import {SubscriptionView} from './views/subscription';
 import {readCategories, readListing, readShopProfile} from './shop-profile/repository';
@@ -25,7 +27,7 @@ const LEADS: Record<string, string> = {dashboard: 'How your salon is doing.', su
 
 /** An owner screen. A slug with a redesigned view is drawn here; the rest still use the general management page. */
 export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
-  const calendar = slug === 'calendar' || slug === 'stylist-calendar';
+  const calendar = slug === 'calendar';
   const profile = slug === 'salon';
   const custom = slug === 'dashboard' || slug === 'subscriptions' || slug === 'categories';
   const desc = SCREENS[slug];
@@ -52,12 +54,10 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
     return <PartnerFrame title={mod.label} lead={LEADS[slug]} suspended={suspended}>{body}</PartnerFrame>;
   }
   if (calendar) {
-    const raw = typeof query.from === 'string' ? query.from : '';
-    const from = /^\d{4}-\d{2}-\d{2}$/.test(raw) && Number.isFinite(Date.parse(raw)) ? raw : new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
-    const week = await readModule('TENANT_ADMIN', slug, {from, days: '7'});
+    const today = toSalonTime(Date.now()).date;
     return (
-      <PartnerFrame title={mod.label} lead="Appointments for the week, in Asia/Kolkata." suspended={suspended}>
-        {week ? <CalendarView events={week.events} from={from} grouped={slug === 'stylist-calendar'} /> : unavailable}
+      <PartnerFrame suspended={suspended}>
+        <SalonCalendar initial={await readBoard(token, monthWeeks(today).from)} today={today} />
       </PartnerFrame>
     );
   }
