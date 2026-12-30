@@ -338,6 +338,19 @@ The three dashboards and the appointment, customer and calendar lists answer wit
 | `GET /api/v1/stylist/appointments` | Array of `{id, starts_at, ends_at, status, customer_first_name, services}` for the stylist's own appointments |
 | `GET /api/v1/stylist/calendar` | Array of `{id, title, starts_at, ends_at, status}` |
 
+## Owner availability
+
+TENANT_ADMIN, `tenant_admin.working-hours.read` / `.write`. Source: [owner_schemas.py](../backend/app/modules/availability/owner_schemas.py). `weekday` is 1 (Monday) to 7 (Sunday), minutes count from midnight in India, dates are `YYYY-MM-DD`. `{hours}` is `[{weekday, start_minute, end_minute}]`: 1 to 28 ranges with 0 <= start < end <= 1440 and no overlap on a day; `null` means the salon's hours. An id that is not an active stylist of the salon is `404`. Preview and check change nothing and count against the account read limit.
+
+| Endpoint | Request and answer |
+|---|---|
+| `GET /api/v1/partner/availability?from=&to=` | At most 62 days. `{today, now_minute, salon_name, branches: [{id, name}], services: [{id, name, duration_minutes}], salon_hours, closures: [{date, name}], stylists: [{id, name, specialty, branch_ids, own_hours, version, hours, leave: [{date, reason}]}], bookings: [{id, stylist_id, customer_name, starts_at, ends_at, status}]}`. `hours` is what applies (own or salon); `version` is an opaque string. Cancelled bookings are left out |
+| `PUT /api/v1/partner/availability/{stylist_id}/hours` | `{version, hours}` -> `{version, changed}`. A week equal to the stored one is `200` with `changed: false`, whatever the version. Otherwise `409 stale_version` or `409 booking_conflict` |
+| `POST /api/v1/partner/availability/{stylist_id}/leave` | `{from, to, reason}` (reason optional, up to 80) -> `{added}`. today <= `from` <= `to` <= today+366, at most 62 days; days already there are skipped. `409 booking_conflict` |
+| `DELETE /api/v1/partner/availability/{stylist_id}/leave?from=&to=` | Same date limits -> `{removed}` |
+| `POST /api/v1/partner/availability/{stylist_id}/check` | `{hours}` or `{leave: {from, to}}` -> `{conflicts: [{id, customer_name, starts_at, ends_at}]}`: future confirmed bookings that fit now and would not |
+| `POST /api/v1/partner/availability/{stylist_id}/preview` | `{date, service_id, hours?}` (without `hours`, the stored ones) -> `{slots: [{start_minute, reason}], closed_reason}`. `reason` is `null` (bookable), `past`, `too_soon`, `booked` or `break`; `closed_reason` is `null`, `past`, `too_far`, `holiday`, `leave` or `closed`. `404` for a service that is not an active one of the salon |
+
 ## Owner email codes (Super Admin)
 
 Admin audience, permission `super_admin.tenants.write`.

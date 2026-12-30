@@ -12,7 +12,9 @@ from app.core.errors import AppError
 from app.core.paging import Page
 from app.core.permissions import Role
 from app.core.schemas import ModuleData, Row
+from app.db.session import advisory_lock
 from app.modules.availability import repository
+from app.modules.availability.owner_service import STYLIST_LOCK
 from app.modules.availability.schemas import (
     WEEKDAYS,
     HolidayChanges,
@@ -31,6 +33,12 @@ def _stylist(actor: Actor) -> UUID | None:
 
 def _entity(actor: Actor) -> str:
     return "working_hours" if _stylist(actor) is None else "stylist_hours"
+
+
+def _lock(session: Session, actor: Actor) -> None:
+    """A stylist's own hours are also written by the owner's availability screen."""
+    if _stylist(actor) is not None:
+        advisory_lock(session, STYLIST_LOCK, _stylist(actor))
 
 
 def _hours_row(found) -> Row:
@@ -74,6 +82,7 @@ def create_hours(actor: Actor, new: NewHours) -> ModuleData:
     columns = _columns(new.given())
     _ordered(columns["start_minute"], columns["end_minute"])
     with actor.db.transaction() as session:
+        _lock(session, actor)
         period_id = repository.add_period(session, actor.tenant_id, _stylist(actor), **columns)
         actor.audit(session, f"{_entity(actor)}.created", _entity(actor), period_id)
         return _one_period(session, actor, period_id)
@@ -83,6 +92,7 @@ def update_hours(actor: Actor, period_id: UUID, changes: HoursChanges) -> Module
     columns = _columns(changes.given())
     with actor.db.transaction() as session:
         stylist_id = _stylist(actor)
+        _lock(session, actor)
         stored = repository.period(session, actor.tenant_id, stylist_id, period_id)
         if stored is None:
             raise AppError(404)
