@@ -431,6 +431,13 @@ def insert_stylist_claim_for_hold(
 # ---------------------------------------------------------------------------
 
 
+def get_hold_stylist_id(session: Session, customer_id: UUID, hold_id: UUID) -> UUID | None:
+    """Read without a row lock, so confirm() can lock the stylist first."""
+    return session.execute(
+        select(Hold.stylist_id).where(Hold.id == hold_id, Hold.customer_id == customer_id)
+    ).scalar_one_or_none()
+
+
 def get_hold_for_confirm(
     session: Session, customer_id: UUID, hold_id: UUID
 ) -> Row | None:
