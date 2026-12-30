@@ -1,6 +1,7 @@
 # Advance booking window and available dates
 
-Status: draft, awaiting the Product Owner. Part of the Availability release if approved.
+Status: approved by the Product Owner on 2026-12-31, with the booking check on the salon Working hours
+and Holidays screens. Part of the Availability release. Contract frozen below.
 
 ## Goal
 The owner chooses how far ahead customers can book. New dates open every Monday. Customers see
@@ -57,3 +58,35 @@ confirm, so the list cannot disagree with them.
 | Divya, Rahul | Clock tests: Sunday 23:59, Monday 00:00, year end; all choices; full, closed and leave dates; every listed date has a slot and no unlisted date does; speed with 10 stylists over 60 days |
 
 A direct request for a date outside the window returns no slots, and a hold on it is refused.
+
+## Contract (frozen 2026-12-31)
+### Window
+- Migration `0044`: `salon.tenants.advance_booking_weeks smallint NULL`, `CHECK` 1 to 4, null is
+  60 days. The owner may update it; customer booking must be able to read it.
+- `last_open_date(now, weeks)` in `app/booking/slots.py` is the only place that knows the rule.
+  The owner preview, dates, slots and hold use it. Confirm does not recheck it.
+- `GET /partner/availability` adds `advance_booking: {weeks|null, open_until, next_opening|null,
+  choices[{weeks|null, open_until, next_opening|null}]}`. `next_opening` is the next Monday.
+- `PUT /partner/availability/settings` takes `stylists_can_edit` and/or `advance_booking_weeks`
+  (null allowed; at least one field) -> `{changed}`. Lock on the salon, no-op logs nothing, audit
+  `salon.advance_booking_changed` with before and after.
+- Preview beyond the window: `closed_reason` `too_far`, shown as "Not open for booking yet".
+
+### Available dates
+- `POST /api/v1/booking/available-dates {salon_id, service_ids, stylist_id|null}` ->
+  `{dates["YYYY-MM-DD"...], open_until, next_opening|null}`. Same access and errors as
+  `/booking/availability`. Web setting `BOOKING_AVAILABLE_DATES_PATH`.
+- Data is read once for the whole window. A date is listed exactly when `/booking/availability`
+  returns at least one time for it.
+
+### Booking check on salon Working hours and Holidays
+- Applies to adding, changing or removing opening hours, and to adding or moving a holiday. Removing
+  a holiday needs no check.
+- Refused with 409 `booking_conflict` when a future confirmed appointment that fits now would stop
+  fitting. Opening hours affect only stylists without own hours, and not on dates with date hours.
+  A holiday affects every stylist. Appointments that already do not fit never block a save.
+- The answer lists `conflicts[{id, customer_name, stylist_name, starts_at, ends_at}]`: the first 20,
+  with `total`. The screen shows them, keeps the typed values and says to reschedule or cancel first.
+- The write takes the exclusive stylist lock of every active stylist, in ascending id, before it
+  checks. A customer confirming at the same moment cannot slip through.
+- The same-tick guard, no-op and one-log-entry rules of the Availability contract apply here too.
