@@ -1,6 +1,6 @@
 # Owner calendar
 
-Status: draft, waiting for Product Owner approval.
+Status: approved by the Product Owner on 2026-12-30. The contract below is frozen.
 
 ## Goal
 The owner's Calendar screen looks and behaves like the reference package
@@ -64,7 +64,15 @@ load every appointment ever made.
 One branch and worktree each, at most three agents at once. Karthik is not needed: no database
 change. Merging into `development` needs the Product Owner's approval.
 
-## Open decisions
-1. "At home" in the reference: leave out (recommended), or store it, which also changes customer booking.
-2. "Stylist calendar" menu item: remove and redirect to Calendar, since the new screen filters by
-   stylist (recommended), or keep both.
+## Decisions
+1. "At home" is left out.
+2. "Stylist calendar" leaves the side menu; `/partner/stylist-calendar` redirects to `/partner/calendar`.
+
+## Contract details
+- Web setting: `TENANT_ADMIN_CALENDAR_BOARD_PATH=/api/v1/partner/calendar-board` in `apps/web/.env.example`.
+- `salon_name`, ids and names are strings; `starts_at` / `ends_at` carry an offset; `total` is a
+  decimal string; `weekday` is ISO (1 Monday, 7 Sunday).
+- `branches`: active ones, primary first. `stylists`: active ones, plus any with a booking in range.
+- A missing or wrong `from` / `to`, `to` before `from`, or a range over 62 days answers 422.
+- The screen asks for the whole weeks around what it shows, never more than 62 days.
+- The old `/calendar` and `/stylist-calendar` backend routes stay as they are.
