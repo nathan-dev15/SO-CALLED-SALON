@@ -116,3 +116,51 @@ These replace the rules above where they differ.
 7. Audit: `entity_type` `stylist`, `entity_id` the stylist; `before`/`after` entries are
    `{day, start "HH:MM", end "HH:MM"}`.
 8. Preview and check are POSTs that change nothing; they count against the account read limit.
+
+## Stages 2 and 3 contract (frozen 2026-12-31)
+The Product Owner asked for all stages in one release. Stage 1 rules (locks, versions, logs, limits,
+tenant 404, no repeated writes) apply to every new write. Reference: `features/availability`.
+
+### Decisions (Team Lead)
+- Slot interval is one value per stylist, not per weekday or date (the reference sets it per day).
+- "Accept scheduled appointments" is `accepts_bookings`. "Accept instant bookings" is left out:
+  there is no live queue.
+- A closed date is full-day leave. "Open" off with a date, week or month scope saves leave.
+- Changing rules never cancels or blocks on confirmed appointments.
+
+### Migrations (Karthik; forward only)
+- `0042`: `salon.stylist_date_hours(tenant_id, stylist_id, on_date, start_minute, end_minute)`;
+  `salon.stylist_time_blocks(... same, group_id uuid, reason varchar(80))`. No overlaps per
+  stylist and date. Customers never read a leave or block reason.
+- `0043`: `salon.tenants.stylists_can_edit` (default true);
+  `salon.stylist_booking_rules(tenant_id, stylist_id, slot_interval_minutes 5|10|15|20|30|60
+  default 15, advance_notice_minutes 0|5|10|15|30|60|120 default 60, accepts_bookings default true)`;
+  `salon.stylist_service_exclusions(tenant_id, stylist_id, service_id)`. Switch off blocks
+  salon_stylist writes to hours and days off in row security.
+
+### Routes (added under `/api/v1/partner/availability`)
+- `GET` adds: top level `stylists_can_edit`; per stylist
+  `date_hours[{date,start_minute,end_minute}]`,
+  `blocks[{group_id,date,start_minute,end_minute,reason}]`,
+  `rules{slot_interval_minutes,advance_notice_minutes,accepts_bookings,excluded_service_ids[],version}`.
+- `version` of a stylist now hashes weekly rows and date rows.
+- `PUT /{id}/date-hours {version, dates[1..31], hours:[{start_minute,end_minute}]|null}`; null
+  returns those dates to the weekly schedule; an empty list is 422 -> `{version, changed}`.
+- `POST /{id}/blocks {from,to,start_minute,end_minute,reason}` (today..+366, at most 62 days; an
+  overlap with another block is 409 `block_overlap`; the same block again adds nothing)
+  -> `{added, group_id}`. `DELETE /{id}/blocks/{group_id}` -> `{removed}`.
+- `POST /{id}/check` also takes `{date_hours:{dates,hours}}` or
+  `{block:{from,to,start_minute,end_minute}}`. Both saves refuse with 409 `booking_conflict`.
+- `POST /{id}/preview` uses saved date hours, blocks and rules; its `hours` override replaces that
+  date's hours. New `closed_reason` `not_accepting`; blocked slots have `reason` `blocked`;
+  an excluded service gives `closed_reason` `service_not_offered`.
+- `PUT /{id}/rules {version, slot_interval_minutes, advance_notice_minutes, accepts_bookings,
+  excluded_service_ids[]}` -> `{version, changed}`; all services excluded while accepting is 422.
+- `PUT /settings {stylists_can_edit}` -> `{changed}`. Stylist portal writes then answer 403.
+- Audit: `stylist_date_hours.replaced`, `stylist_block.created` / `.deleted` (no reason),
+  `stylist_rules.updated`, `salon.stylists_can_edit_changed`.
+
+### Booking (Surya, Priya)
+Customer availability, hold and confirm obey date hours, blocks, interval, notice,
+`accepts_bookings` and excluded services; "any stylist" considers only stylists who do the service.
+With no new rows, slots are identical to before.
