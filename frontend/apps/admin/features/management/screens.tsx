@@ -46,6 +46,9 @@ const auditActions: Record<string, string> = {
   'plan.created': 'Plan created',
   'plan.updated': 'Plan changed',
   'subscription.assigned': 'Plan assigned to salon',
+  'stylist_hours.replaced': 'Stylist hours changed',
+  'stylist_day_off.created': 'Stylist leave added',
+  'stylist_day_off.deleted': 'Stylist leave removed',
 };
 const auditAction = (action: string) => auditActions[action] ?? titleCase(action);
 
