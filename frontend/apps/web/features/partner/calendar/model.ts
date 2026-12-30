@@ -17,6 +17,7 @@ export const boardResponse = z.object({
   })),
   leave: z.array(z.object({stylist_id: id, date: z.iso.date()})),
   closures: z.array(z.object({date: z.iso.date(), name: z.string()})),
+  later: z.array(z.object({stylist_id: id, branch_id: id, date: z.iso.date()})).default([]),
   working_hours: z.array(z.object({weekday: z.number().int().min(1).max(7), start_minute: minute, end_minute: minute})),
 });
 
@@ -40,6 +41,8 @@ export type Board = {
   leave: {stylistId: string; date: DateKey}[];
   closures: {date: DateKey; name: string}[];
   hours: OpeningHours[];
+  /** The first booking after the loaded dates, for each stylist and branch. */
+  later: {stylistId: string; branchId: string; date: DateKey}[];
 };
 
 /** The dates a board was asked for, and "today" in the salon. */
@@ -70,6 +73,7 @@ export function toBoard(data: z.infer<typeof boardResponse>): Board {
     }),
     leave: data.leave.map((leave) => ({stylistId: leave.stylist_id, date: leave.date})),
     closures: data.closures,
+    later: data.later.map((entry) => ({stylistId: entry.stylist_id, branchId: entry.branch_id, date: entry.date})),
     hours: data.working_hours.map((range) => ({weekday: range.weekday, start: range.start_minute, end: range.end_minute})),
   };
 }
