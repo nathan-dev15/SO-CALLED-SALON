@@ -19,13 +19,12 @@ from app.booking.slots import (
     instant,
     merge_any,
     parse_slot_id,
-    slots,
     start_allowed,
 )
 from app.booking.slots import slot_id as make_slot_id
 from app.core.errors import AppError
 from app.db.models.messaging import EmailKind
-from app.db.session import Scope, set_scope
+from app.db.session import Scope, advisory_lock, set_scope
 from app.modules.booking import repository as repo
 from app.modules.booking.repository import BranchInfo, StylistInfo
 from app.modules.booking.schemas import (
@@ -34,8 +33,17 @@ from app.modules.booking.schemas import (
     ReleaseResponse,
     SlotResponse,
 )
+from app.modules.booking.stylist_day import (
+    STYLIST_LOCK,
+    confirm_refusal,
+    stylist_day,
+    windows_for_weekday,
+)
 
 INDIA = ZoneInfo("Asia/Kolkata")
+
+# Old name, still imported by the owner availability service.
+_windows_for_stylist = windows_for_weekday
 
 
 def _can_cancel(starts_at: datetime, server_now: datetime, status: str) -> bool:
@@ -50,18 +58,8 @@ def _can_reschedule(
     return _can_cancel(starts_at, server_now, status) and bookable
 
 
-def _windows_for_stylist(
-    weekday: int,
-    working_hours: list,
-    stylist_hours: list,
-) -> list[tuple[int, int]]:
-    """The bookable window for a stylist on a given ISO weekday (G18).
-
-    If the stylist has ANY hours configured, use them; a weekday without a row is a day off.
-    Otherwise fall back to branch working hours.
-    """
-    source = stylist_hours if stylist_hours else working_hours
-    return [(r[1], r[2]) for r in source if r[0] == weekday]
+def _india_date(moment: datetime) -> date:
+    return moment.astimezone(INDIA).date()
 
 
 def _parse_date(date_str: str) -> date:
@@ -131,37 +129,23 @@ def availability(
     if stylist_id is not None and not stylists:
         raise AppError(404, message="Stylist not found on this branch")
 
-    working_hours = repo.get_working_hours(session, branch.tenant_id)
-    closed = repo.has_closure_on(session, branch.tenant_id, req_date)
-
-    if not within_horizon or closed:
+    if not within_horizon:
         return []
 
-    india_weekday = req_date.isoweekday()
     day_start = instant(req_date, 0)
     day_end = instant(req_date, 24 * 60)
 
     per_stylist: list[list[datetime]] = []
 
     for stylist in stylists:
-        stylist_hrs = repo.get_stylist_hours(session, branch.tenant_id, stylist.id)
-        windows = _windows_for_stylist(india_weekday, working_hours, stylist_hrs)
-
+        day = stylist_day(
+            session, branch.tenant_id, stylist.id, req_date, service_ids=service_ids
+        )
         busy = repo.get_busy_for_stylist(
             session, branch.tenant_id, stylist.id, day_start, day_end
         )
 
-        starts = slots(
-            req_date,
-            now,
-            windows,
-            total_duration,
-            busy,
-            customer_id=customer_id,
-            closed=False,
-            bookable=True,
-        )
-        per_stylist.append(starts)
+        per_stylist.append(day.starts(now, total_duration, busy, customer_id=customer_id))
 
     combined = merge_any(per_stylist)
 
@@ -299,6 +283,17 @@ def hold(
         if not stylists:
             raise AppError(404, message="Stylist not found")
         chosen_stylist = stylists[0]
+        # Held to commit, so an owner's hours or leave write cannot slip past this check.
+        advisory_lock(session, STYLIST_LOCK, chosen_stylist.id, shared=True)
+        day = stylist_day(
+            session,
+            branch.tenant_id,
+            chosen_stylist.id,
+            _india_date(slot_start),
+            service_ids=service_ids,
+        )
+        if not day.fits(slot_start, slot_end):
+            chosen_stylist = None
     else:
         all_stylists = repo.get_stylists_for_branch(session, branch.tenant_id, branch_id)
         if not all_stylists:
@@ -307,9 +302,9 @@ def hold(
             session,
             branch,
             all_stylists,
+            service_ids,
             slot_start,
             slot_end,
-            req_date,
             reschedule_id,
             customer_id,
         )
@@ -360,22 +355,24 @@ def _pick_stylist(
     session: Session,
     branch: BranchInfo,
     stylists: list[StylistInfo],
+    service_ids: list[UUID],
     slot_start: datetime,
     slot_end: datetime,
-    req_date: date,
     reschedule_id: UUID | None,
     customer_id: UUID,
 ) -> StylistInfo | None:
     """Find first stylist who can handle this slot."""
-    working_hours = repo.get_working_hours(session, branch.tenant_id)
-    india_weekday = req_date.isoweekday()
-    day_start = instant(req_date, 0)
-    day_end = instant(req_date, 24 * 60)
+    slot_date = _india_date(slot_start)
+    day_start = instant(slot_date, 0)
+    day_end = instant(slot_date, 24 * 60)
 
-    for stylist in stylists:
-        stylist_hrs = repo.get_stylist_hours(session, branch.tenant_id, stylist.id)
-        windows = _windows_for_stylist(india_weekday, working_hours, stylist_hrs)
-        if not windows:
+    # Ascending id is the booking lock order (design 4.2).
+    for stylist in sorted(stylists, key=lambda s: s.id):
+        advisory_lock(session, STYLIST_LOCK, stylist.id, shared=True)
+        day = stylist_day(
+            session, branch.tenant_id, stylist.id, slot_date, service_ids=service_ids
+        )
+        if not day.fits(slot_start, slot_end):
             continue
 
         busy = repo.get_busy_for_stylist(
@@ -391,12 +388,6 @@ def _pick_stylist(
         if any(b.start < slot_end and slot_start < b.end for b in blocking):
             continue
 
-        slot_local = slot_start.astimezone(INDIA)
-        m = slot_local.hour * 60 + slot_local.minute
-        in_window = any(ws <= m < we for ws, we in windows)
-        if not in_window:
-            continue
-
         return stylist
     return None
 
@@ -410,6 +401,14 @@ def confirm(
 ) -> AppointmentResponse:
     """POST /api/v1/booking/confirm — T4."""
     now = datetime.now(UTC)
+
+    # The stylist lock comes before the hold's row lock. The other order can deadlock: hold()
+    # holds the lock and updates this row when it replaces an earlier hold, and a queued owner
+    # write makes a new shared request wait. A hold's stylist never changes.
+    stylist_id = repo.get_hold_stylist_id(session, customer_id, hold_id)
+    if stylist_id is None:
+        raise AppError(404)
+    advisory_lock(session, STYLIST_LOCK, stylist_id, shared=True)
 
     hold_row = repo.get_hold_for_confirm(session, customer_id, hold_id)
     if hold_row is None:
@@ -463,6 +462,10 @@ def confirm(
 
     h_starts_at_utc = _to_utc(h_starts_at)
     h_ends_at_utc = _to_utc(h_ends_at)
+
+    refusal = confirm_refusal(session, h_tenant_id, h_stylist_id, h_starts_at_utc, h_ends_at_utc)
+    if refusal:
+        raise AppError(409, code="slot_unavailable", message=refusal)
 
     previous_starts_at: datetime | None = None
 
