@@ -35,6 +35,15 @@ function Field({name, label, error, hint, children}: {name: string; label: strin
   );
 }
 
+/** What a box shows for a saved field. 0 chairs is "not stated". */
+const shownValue = (profile: ShopProfile, name: FieldName) => (name === 'chairs' && !profile.chairs ? '' : String(profile[name]));
+
+/** Whether what a box holds means the saved value, however it was typed. */
+function means(typed: string, profile: ShopProfile, name: FieldName) {
+  const checked = checkChanges({[name]: typed});
+  return (checked.ok ? checked.changes[name] : typed) === profile[name];
+}
+
 /** The business details, edited in place. Only what changed is sent, and a failed save keeps what was typed. */
 export function ShopProfileForm({profile, categories}: {profile: ShopProfile; categories: Category[] | null}) {
   const form = useRef<HTMLFormElement>(null);
@@ -47,6 +56,20 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
   const [logoBusy, setLogoBusy] = useState(false);
   const [bannerBusy, setBannerBusy] = useState(false);
   const uploading = logoBusy || bannerBusy;
+  // The profile the boxes were filled from. A change is what differs from this.
+  const filledFrom = useRef(profile);
+
+  // The page brings the latest profile after a save, which may hold changes made elsewhere. A box nobody
+  // has touched takes the new value, so that a later save cannot put the old one back.
+  useEffect(() => {
+    const before = filledFrom.current;
+    for (const name of ORDER) {
+      const control = form.current?.elements.namedItem(name);
+      if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) continue;
+      if (control.value === shownValue(before, name) || means(control.value, profile, name)) control.value = shownValue(profile, name);
+    }
+    filledFrom.current = profile;
+  }, [profile]);
 
   // After the messages are on the page, so that the focused field is read out with its own.
   useEffect(() => {
@@ -76,7 +99,7 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
     });
     if (!checked.ok) return refuse({ok: false, message: CHECK_FIELDS, errors: checked.errors});
     setErrors({});
-    const changes = onlyChanged(checked.changes, profile);
+    const changes = onlyChanged(checked.changes, filledFrom.current);
     if (!Object.keys(changes).length) return setResult({ok: true, message: 'There are no changes to save.'});
     setResult(NOTHING);
     startSaving(async () => {

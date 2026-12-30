@@ -234,6 +234,62 @@ describe('saving', () => {
   });
 });
 
+describe('a profile that changed elsewhere, such as in another tab', () => {
+  const elsewhere = {category_id: SPA_ID, category: 'Spa', area: 'Besant Nagar', description: 'New words.'};
+
+  /** Saves the phone, then shows the page again as the server now has it. */
+  async function savePhone(phone: string, rerender: ReturnType<typeof render>['rerender'], now: Partial<typeof salonValues>) {
+    await userEvent.clear(field('Phone'));
+    await userEvent.type(field('Phone'), phone);
+    await userEvent.click(saveButton());
+    await screen.findByText('Your shop profile is saved.');
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: ['tenant_admin.salon.read', 'tenant_admin.salon.write']}},
+      TENANT_ADMIN_SALON_PATH: {body: salonBody({...now, phone})},
+      TENANT_ADMIN_SALON_CATEGORIES_PATH: {body: categoriesBody},
+      TENANT_ADMIN_SUBSCRIPTIONS_PATH: {body: {rows: [{id: 's', values: {subscription_status: 'active'}}]}},
+      [`API_MARKETPLACE_PATH/${LISTING_ID}`]: {body: {id: LISTING_ID}},
+    });
+    rerender(await PartnerPage({slug: 'salon', query: {}}));
+  }
+
+  it('is never undone by later saves here, and is shown here after the first one', async () => {
+    const {rerender} = await open();
+
+    await savePhone('111', rerender, elsewhere);
+
+    expect(field('Category')).toHaveValue(SPA_ID);
+    expect(field('Area')).toHaveValue('Besant Nagar');
+    expect(field('Description')).toHaveValue('New words.');
+    await savePhone('222', rerender, elsewhere);
+    expect(api.save.mock.calls.map(([, changes]) => changes)).toEqual([{phone: '111'}, {phone: '222'}]);
+  });
+
+  it('keeps what was typed and not yet saved, and saves it next time', async () => {
+    api.save.mockImplementation(async () => {
+      await userEvent.type(field('City'), 'x'); // typed while the save is on its way
+      return {ok: true, message: 'Your shop profile is saved.'};
+    });
+    const {rerender} = await open();
+
+    await savePhone('111', rerender, elsewhere);
+
+    expect(field('City')).toHaveValue('Chennaix');
+  });
+
+  it('follows a value the server tidied, so that it can change elsewhere later', async () => {
+    const {rerender} = await open();
+    await userEvent.clear(field('PIN code'));
+    await userEvent.type(field('PIN code'), '600 041');
+    await savePhone('111', rerender, {postal_code: '600041'});
+
+    await savePhone('222', rerender, {postal_code: '600090'});
+
+    expect(field('PIN code')).toHaveValue('600090');
+    expect(api.save).toHaveBeenLastCalledWith(SALON_ID, {phone: '222'});
+  });
+});
+
 describe('the logo and banner pickers', () => {
   it('uploads, previews and sends the new logo', async () => {
     sized(200, 200);
