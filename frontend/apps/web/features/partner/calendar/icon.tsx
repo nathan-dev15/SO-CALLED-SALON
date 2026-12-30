@@ -4,6 +4,7 @@ const PATHS = {
   left: 'm15 5-7 7 7 7',
   right: 'm9 5 7 7-7 7',
   down: 'm6 9 6 6 6-6',
+  close: 'M6 6l12 12M18 6 6 18',
 } as const;
 
 export function Icon({name, size = 19, weight = 1.7, className = ''}: {name: keyof typeof PATHS; size?: number; weight?: number; className?: string}) {

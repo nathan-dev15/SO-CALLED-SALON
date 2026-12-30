@@ -10,6 +10,11 @@ const render0 = (slug: string, rows: object[], extra: Partial<Parameters<typeof 
 const appt = (id: string, status: string, customer: string) => ({id, values: {starts_at: '2026-12-10T09:30:00Z', salon_name: 'Lime Studio', stylist_name: 'Mia', customer_name: customer, services: 'Haircut', total: '450.00', status}});
 
 describe('generic screens', () => {
+  it('words the availability audit actions', () => {
+    const rows = ['stylist_hours.replaced', 'stylist_day_off.created', 'stylist_day_off.deleted'].map((action, i) => ({id: String(i), values: {actor: 'Asha', action, target: 'stylist', created_at: '2026-12-30T10:00:00+00:00', changes: ''}}));
+    render0('audit', rows);
+    for (const label of ['Stylist hours changed', 'Stylist leave added', 'Stylist leave removed']) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+  });
   it('appointments: offers date range and status chips, with a per-row status badge', () => {
     render0('appointments', [appt('a1', 'confirmed', 'Rob'), appt('a2', 'no_show', 'Sam')], {query: {status: 'confirmed'}});
     expect(screen.getByRole('group', {name: 'Filter by status'})).toBeInTheDocument();
