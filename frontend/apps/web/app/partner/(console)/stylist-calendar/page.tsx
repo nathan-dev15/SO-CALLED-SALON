@@ -1,4 +1,4 @@
-import {screenTitle} from '../../../../lib/titles';
-import {PartnerPage} from '../../../../features/partner/page';
-export const generateMetadata=screenTitle('TENANT_ADMIN','stylist-calendar');
-export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){return <PartnerPage slug="stylist-calendar" query={await searchParams}/>;}
+import {redirect} from 'next/navigation';
+
+// The owner's calendar has a stylist filter, so this address only forwards.
+export default function Page(){redirect('/partner/calendar');}
