@@ -143,6 +143,14 @@ export const modules = {
       "permission": "tenant_admin.working-hours.read",
       "writePermission": "tenant_admin.working-hours.write"
     },
+    "availability": {
+      "label": "Availability",
+      "fields": [],
+      "editable": true,
+      "endpoint": "TENANT_ADMIN_AVAILABILITY_PATH",
+      "permission": "tenant_admin.working-hours.read",
+      "writePermission": "tenant_admin.working-hours.write"
+    },
     "holidays": {
       "label": "Holidays",
       "fields": [
@@ -314,7 +322,7 @@ type Column={name:string;type:string;options?:readonly string[];maxLength?:numbe
 export type Module={label:string;fields:readonly Column[];columns?:readonly Column[];editable:boolean;singleton?:boolean;endpoint:string;permission:string;writePermission:string};
 // Screens whose endpoints exist (Phase 3). The others are neither linked nor served until their phase.
 const released:Record<string,readonly string[]>={
-  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','holidays','stylist-day-off','dashboard','appointments','calendar','stylist-calendar','customers','subscriptions'],
+  TENANT_ADMIN:['salon','branches','categories','services','stylists','working-hours','availability','holidays','stylist-day-off','dashboard','appointments','calendar','stylist-calendar','customers','subscriptions'],
   STYLIST:['dashboard','appointments','calendar','availability','day-off','profile'],
 };
 export function moduleFor(role:string,slug:string):Module|undefined {if(typeof role!=='string'||typeof slug!=='string'||!Object.hasOwn(modules,role)||!released[role]?.includes(slug))return undefined;const group=(modules as unknown as Record<string,Record<string,Module>>)[role];return Object.hasOwn(group,slug)?group[slug]:undefined;}

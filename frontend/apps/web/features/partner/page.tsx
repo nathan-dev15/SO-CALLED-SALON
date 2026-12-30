@@ -9,6 +9,8 @@ import {stylistsScreen} from './views/stylists';
 import {appointmentsScreen} from './views/appointments';
 import {customersScreen} from './views/customers';
 import {monthWeeks, toSalonTime} from './calendar/dates';
+import {AvailabilityScreen} from './availability/availability-screen';
+import {readAvailability} from './availability/repository';
 import {readBoard} from './calendar/repository';
 import {SalonCalendar} from './calendar/salon-calendar';
 import {OverviewView} from './views/overview';
@@ -29,9 +31,10 @@ const LEADS: Record<string, string> = {dashboard: 'How your salon is doing.', su
 export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
   const calendar = slug === 'calendar';
   const profile = slug === 'salon';
+  const availability = slug === 'availability';
   const custom = slug === 'dashboard' || slug === 'subscriptions' || slug === 'categories';
   const desc = SCREENS[slug];
-  if (!desc && !calendar && !custom && !profile) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
+  if (!desc && !calendar && !availability && !custom && !profile) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
 
   const {mod, session, token} = await authorize('TENANT_ADMIN', slug);
   if (profile) {
@@ -62,6 +65,14 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
     );
   }
   const canWrite = session.permissions.includes(mod.writePermission);
+  if (availability) {
+    const today = toSalonTime(Date.now()).date;
+    return (
+      <PartnerFrame suspended={suspended}>
+        <AvailabilityScreen initial={await readAvailability(token, monthWeeks(today).from)} today={today} canWrite={canWrite} />
+      </PartnerFrame>
+    );
+  }
   const screen = desc!;
   const cursor = typeof query.cursor === 'string' ? query.cursor.slice(0, 500) : '';
   const data = await readModule('TENANT_ADMIN', slug, {...(cursor ? {cursor} : {}), limit: '50'});

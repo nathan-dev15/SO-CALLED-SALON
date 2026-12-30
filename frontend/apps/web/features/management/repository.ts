@@ -90,6 +90,8 @@ function refusal(slug:string,status:number){
   return status>=500?'Service unavailable.':'Request rejected by backend.';
 }
 export async function saveModule(role:string,slug:string,id:string|undefined,form:FormData){const {mod,token}=await authorize(role,slug,true);
+// A screen with no fields saves through actions of its own, never through this general one.
+if(!mod.fields.length)notFound();
 // Server action arguments are whatever the caller sent, so the declared types are no guarantee.
 if(id!==undefined&&(typeof id!=='string'||!recordId.test(id)))return 'Invalid request.';
 if(mod.singleton&&id===undefined)return 'This screen has one record. Edit it instead.';

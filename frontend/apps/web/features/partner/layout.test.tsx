@@ -25,7 +25,7 @@ describe('ownerNav', () => {
   it('groups every released screen', () => {
     const groups = ownerNav(all);
     expect(groups.map((g) => g.label)).toEqual(['Home', 'Bookings', 'Salon', 'Team', 'Business']);
-    expect(groups.flatMap((g) => g.items.map((i) => i.slug))).toEqual(['dashboard', 'appointments', 'calendar', 'salon', 'branches', 'categories', 'services', 'stylists', 'working-hours', 'stylist-day-off', 'holidays', 'customers', 'subscriptions']);
+    expect(groups.flatMap((g) => g.items.map((i) => i.slug))).toEqual(['dashboard', 'appointments', 'calendar', 'salon', 'branches', 'categories', 'services', 'stylists', 'working-hours', 'availability', 'holidays', 'customers', 'subscriptions']);
   });
 
   it('shows only what the session may read, and no empty group', () => {
