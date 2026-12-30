@@ -6,7 +6,7 @@ import type {CalendarState} from './useCalendar';
 import styles from './day-panel.module.css';
 
 export function DayPanel({calendar}: {calendar: CalendarState}) {
-  const {date, today, view, openRef, stylists, board, ready, failure, nextBusyDay, bookingsOn, awayOn, closureOn, setOpenRef, setView, select, tone} = calendar;
+  const {date, today, view, openRef, stylists, board, ready, failure, nextBusyDay, laterDay, bookingsOn, awayOn, closureOn, setOpenRef, setView, select, tone} = calendar;
   const mine = bookingsOn(date);
   const next = ready && mine.length === 0 ? nextBusyDay : null;
   const target = next ?? date;
@@ -26,6 +26,11 @@ export function DayPanel({calendar}: {calendar: CalendarState}) {
       {closure && mine.length > 0 && <p className={styles.leave}>{closed}</p>}
       {away.length > 0 && <p className={styles.leave}>{names} {away.length === 1 ? 'is' : 'are'} on personal leave</p>}
       {next && <h3 className={styles.next}>Next bookings: {formatDate(next, {weekday: 'short', day: 'numeric', month: 'short'})}</h3>}
+      {ready && mine.length === 0 && !next && laterDay && (
+        <button type="button" className={styles.openDay} onClick={() => select(laterDay)}>
+          Next booking: {formatDate(laterDay, {weekday: 'short', day: 'numeric', month: 'short'})}
+        </button>
+      )}
       <ul className="grid gap-2">
         {bookingsOn(target).map((booking) => {
           const stylist = stylists.get(booking.stylistId);

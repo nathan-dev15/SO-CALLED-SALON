@@ -201,4 +201,52 @@ describe('owner calendar', () => {
     press('Day');
     expect(screen.getByText('No stylists to show.')).toBeInTheDocument();
   });
+
+  it('names the holiday in the pop-up', async () => {
+    await open();
+    press('Next month');
+    await waitFor(() => expect(day('2027-01-01')).toHaveAccessibleName(/closed for New Year/));
+    fireEvent.pointerEnter(day('2027-01-01'), {pointerType: 'mouse'});
+    const popover = await screen.findByTestId('day-popover');
+    expect(popover).toHaveTextContent('Closed for New Year.');
+    expect(popover).not.toHaveTextContent('No appointments for this date.');
+  });
+
+  it('offers a booking that is later than the loaded dates, within the chosen filters', async () => {
+    const later = [
+      {stylist_id: 's1', branch_id: 'b2', date: '2027-02-10'},
+      {stylist_id: 's1', branch_id: 'b1', date: '2027-03-05'},
+    ];
+    const {fetchMock} = await open({body: board({bookings: [], later})});
+    press(/Next booking: Fri,? 5 Mar/);
+    await waitFor(() => expect(boardCalls(fetchMock).at(-1)!.searchParams.get('from')).toBe('2027-03-01'));
+    expect(screen.getByRole('heading', {name: 'March 2027'})).toBeInTheDocument();
+  });
+
+  it('reads the dates again when the owner comes back to the page', async () => {
+    const {fetchMock} = await open();
+    const comeBack = () => fireEvent(document, new Event('visibilitychange'));
+    comeBack();
+    expect(boardCalls(fetchMock)).toHaveLength(1);
+    stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: [PERMISSION], display_name: 'Asha'}},
+      TENANT_ADMIN_CALENDAR_BOARD_PATH: {body: board({bookings: [booking('new', {customer_name: 'Farah'})]})},
+    });
+    vi.setSystemTime(new Date('2026-12-29T20:01:00Z'));
+    comeBack();
+    expect(await panel().findByText('Farah')).toBeInTheDocument();
+  });
+
+  it('keeps what is shown when reading again fails', async () => {
+    await open();
+    const failing = stubBackend({
+      SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: [PERMISSION], display_name: 'Asha'}},
+      TENANT_ADMIN_CALENDAR_BOARD_PATH: {body: {}, status: 500},
+    });
+    vi.setSystemTime(new Date('2026-12-29T20:01:00Z'));
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(boardCalls(failing)).toHaveLength(1));
+    expect(panel().getByText('Meena')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

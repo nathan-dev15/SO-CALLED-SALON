@@ -26,6 +26,7 @@ function place(anchor: DOMRect, width: number, height: number) {
 export function DayPopover({calendar, day, anchor}: {calendar: CalendarState; day: DateKey; anchor: HTMLElement}) {
   const box = useRef<HTMLDivElement>(null);
   const bookings = calendar.bookingsOn(day);
+  const closure = calendar.closureOn(day);
   const manyBranches = calendar.branchIds.length > 1;
 
   // Placed before the first paint, through the style object: the CSP allows no style attribute.
@@ -40,6 +41,7 @@ export function DayPopover({calendar, day, anchor}: {calendar: CalendarState; da
   return createPortal(
     <div ref={box} aria-hidden="true" data-testid="day-popover" className={`${theme.theme} ${styles.popover}`}>
       <p className={styles.title}>{formatDate(day, {day: 'numeric', month: 'long'})}, <span>{formatDate(day, {weekday: 'long'})}</span></p>
+      {closure && <p className={`pt-[15px] text-[13px] ${theme.muted}`}>Closed for {closure.name}.</p>}
       {bookings.map((booking) => {
         const stylist = calendar.stylists.get(booking.stylistId);
         const branch = calendar.board.branches.find((b) => b.id === booking.branchId);
@@ -55,7 +57,7 @@ export function DayPopover({calendar, day, anchor}: {calendar: CalendarState; da
           </div>
         );
       })}
-      {bookings.length === 0 && <p className={`py-[15px] text-[13px] ${theme.muted}`}>No appointments for this date.</p>}
+      {bookings.length === 0 && !closure && <p className={`py-[15px] text-[13px] ${theme.muted}`}>No appointments for this date.</p>}
       <p className={styles.total}>Total bookings <strong>{bookings.length}</strong></p>
     </div>,
     document.body,

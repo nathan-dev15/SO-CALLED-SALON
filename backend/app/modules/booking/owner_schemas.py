@@ -89,6 +89,12 @@ class BoardHours(BaseModel):
     end_minute: int
 
 
+class BoardLater(BaseModel):
+    stylist_id: UUID
+    branch_id: UUID
+    date: dt.date
+
+
 class CalendarBoard(BaseModel):
     salon_name: str
     branches: list[BoardBranch]
@@ -97,3 +103,4 @@ class CalendarBoard(BaseModel):
     leave: list[BoardLeave]
     closures: list[BoardClosure]
     working_hours: list[BoardHours]
+    later: list[BoardLater]

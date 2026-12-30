@@ -258,6 +258,17 @@ _BOARD_HOURS_SQL = text("""
 """)
 
 
+# One row per stylist and branch, so the screen's filters can pick the next booking it can show.
+_BOARD_LATER_SQL = text("""
+    SELECT DISTINCT ON (a.stylist_id, a.branch_id)
+        a.stylist_id, a.branch_id, (a.starts_at AT TIME ZONE 'Asia/Kolkata')::date AS date
+    FROM booking.appointments a
+    WHERE a.status <> 'cancelled'
+        AND a.starts_at >= (CAST(:last AS date) + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'
+    ORDER BY a.stylist_id, a.branch_id, a.starts_at
+""")
+
+
 def calendar_board(session: Session, first: date, last: date) -> dict[str, object]:
     """The parts of the owner calendar for `first` to `last`, named as in the answer."""
     dates = {"first": first, "last": last}
@@ -272,6 +283,7 @@ def calendar_board(session: Session, first: date, last: date) -> dict[str, objec
         "branches": rows(_BOARD_BRANCHES_SQL),
         "stylists": stylists,
         "bookings": rows(_BOARD_BOOKINGS_SQL, dates),
+        "later": sorted(rows(_BOARD_LATER_SQL, dates), key=lambda row: row["date"]),
         # A day off of a stylist who is not listed has nothing to be drawn on.
         "leave": [r for r in rows(_BOARD_LEAVE_SQL, dates) if r["stylist_id"] in listed],
         "closures": rows(_BOARD_CLOSURES_SQL, dates),
