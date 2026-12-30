@@ -1,6 +1,6 @@
 # Owner availability
 
-Status: draft plan, waiting for Product Owner approval.
+Status: approved by the Product Owner on 2026-12-30. Stage 1 contract frozen below.
 
 ## Reference
 `so-called-salon-calendar-ui` (1), in the Product Owner's Downloads folder: `features/availability`.
@@ -47,3 +47,53 @@ At most three agents at once, one branch and worktree each. Every merge needs th
 ## Menu (proposed)
 "Availability" replaces the empty "Stylist day off" item. "Working hours" (salon opening hours, the
 default for stylists with none of their own) and "Holidays" stay.
+
+## Stage 1 contract (frozen)
+
+### Screen
+Owner screen `/partner/availability`. Stage 1 shows: branch and stylist picker, date strip, day
+timeline, weekly hours (morning, evening, lunch, extra break, open toggle, apply to chosen weekdays,
+every week only), "use salon hours", full-day leave, holidays, preview. Hidden until later: hours for
+a date, week or month, part-day blocks, slot interval, booking rules tab, stylists-can-edit switch.
+No "Undo" button: a second save puts hours back.
+
+### Rules
+- `stylist_hours` holds ranges; a break is the gap between two ranges. A stylist with no rows uses the
+  salon's `working_hours`. A custom week with every day closed is refused (it would mean salon hours).
+- The preview and the conflict check use the same window and slot code as customer booking.
+- A save is refused if a future confirmed appointment that fits now would stop fitting.
+- Permission: the existing `tenant_admin.working-hours.read` / `.write`. No migration.
+
+### Repeated submits and double clicks
+- Screen: the pressed button is disabled and shows progress until the answer arrives; other saves for
+  that stylist wait too.
+- Server: saving hours replaces the week. If the stored week already equals the request, answer 200
+  with `changed: false` and log nothing. Otherwise `version` must match the stored week, else 409.
+- Adding leave skips days already there; removing skips days already gone. Both answer 200.
+- Writes for one stylist are serialised (row lock), so two requests at once cannot both apply.
+
+### Log
+`audit.events`, written in the same transaction, only when something changed:
+`stylist_hours.replaced` (`before`, `after`), `stylist_day_off.created` / `.deleted` (dates only,
+never the reason, which may be personal). No viewing screen for owners in stage 1.
+
+### Routes (all owner only, under `/api/v1/partner/availability`)
+- `GET ?from&to` (at most 62 days) ->
+  `{today, now_minute, salon_name, branches[{id,name}], services[{id,name,duration_minutes}],
+  salon_hours[{weekday,start_minute,end_minute}], closures[{date,name}],
+  stylists[{id,name,specialty,branch_ids[], own_hours, version,
+  hours[{weekday,start_minute,end_minute}], leave[{date,reason}]}],
+  bookings[{id,stylist_id,customer_name,starts_at,ends_at,status}]}`
+  `hours` is what applies (own or salon). `weekday` is ISO 1-7. Cancelled bookings are left out.
+- `PUT /{stylist_id}/hours` `{version, hours: [...] | null}` (null = salon hours) -> `{version, changed}`
+- `POST /{stylist_id}/leave` `{from, to, reason}` (reason up to 80, at most 62 days) -> `{added}`
+- `DELETE /{stylist_id}/leave?from&to` -> `{removed}`
+- `POST /{stylist_id}/check` `{hours: [...] | null}` or `{leave: {from, to}}` ->
+  `{conflicts[{id,customer_name,starts_at,ends_at}]}`
+- `POST /{stylist_id}/preview` `{date, service_id, hours?: [...] | null}` ->
+  `{slots[{start_minute, reason}], closed_reason}`; `reason` is null when bookable, else
+  `past`, `too_soon`, `booked` or `break`; `closed_reason` is null or `past`, `too_far`,
+  `holiday`, `leave`, `closed`.
+
+Errors use the usual envelope: 404 unknown stylist or service, 409 stale version or conflict, 422
+bad input. Web setting: `TENANT_ADMIN_AVAILABILITY_PATH=/api/v1/partner/availability`.
