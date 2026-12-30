@@ -28,7 +28,7 @@ export async function GET(_request: Request, {params}: {params: Promise<{kind: s
     const image = await fetch(url, {cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000)});
     const type = image.headers.get('content-type')?.split(';')[0]!.trim() ?? '';
     if (!image.ok || !imageTypes.has(type)) return missing();
-    return new Response(image.body, {headers: {'Content-Type': type, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox"}});
+    return new Response(image.body, {headers: {'Content-Type': type, 'Cache-Control': 'private, no-store'}});
   } catch {
     return missing();
   }
