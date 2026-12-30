@@ -233,8 +233,10 @@ def test_the_salon_is_one_row_and_city_and_area_go_to_the_primary_branch(
     switching(monkeypatch, salons)
     client = signed_in()
     tenant_id = client.who.principal.tenant_id
-    tenant = Found(id=tenant_id, name="Studio", address="", phone="", description="")
-    branch = Found(id=uuid4(), city="", area="")
+    tenant = Found(
+        id=tenant_id, name="Studio", address="", phone="", description="", **SHOP, **IMAGES
+    )
+    branch = Found(id=uuid4(), city="", area="", **PLACE)
     repository = salons.repository
     monkeypatch.setattr(repository, "tenant", lambda s, t: tenant)
     monkeypatch.setattr(repository, "primary_branch", lambda s, t: branch)
@@ -260,7 +262,15 @@ def test_the_salon_is_one_row_and_city_and_area_go_to_the_primary_branch(
                 "phone": "044",
                 "city": "Chennai",
                 "area": "",
+                "state": "",
+                "postal_code": "",
                 "description": "",
+                "chairs": 0,
+                "category_id": "",
+                "category": "",
+                "logo_upload_id": "",
+                "banner_upload_id": "",
+                "listing_id": str(branch.id),
             },
         }
     ]
@@ -445,6 +455,9 @@ def test_times_are_hours_and_minutes_only(signed_in, monkeypatch):
 
 
 # The frontend's Salon and Branches forms have these three fields only.
+SHOP = {"chairs": 0, "category_id": None, "category_name": None}
+IMAGES = {"logo_upload_id": None, "banner_upload_id": None}
+PLACE = {"state": "", "postal_code": ""}
 THREE_FIELDS = {"name": "Renamed", "address": "1 Road", "phone": "044"}
 KEPT = {"city": "Chennai", "area": "Adyar", "description": "Since 2001"}
 
@@ -456,7 +469,8 @@ def test_saving_the_frontend_fields_keeps_city_area_and_description(
     switching(monkeypatch, salons)
     client = signed_in()
     record_id = client.who.principal.tenant_id if screen == "salon" else uuid4()
-    record = Found(id=record_id, name="Studio", address="", phone="", **KEPT)
+    stored = KEPT | SHOP | IMAGES | PLACE
+    record = Found(id=record_id, name="Studio", address="", phone="", **stored)
     written: dict = {}
 
     def save(session, *keys, **values):
@@ -477,4 +491,4 @@ def test_saving_the_frontend_fields_keeps_city_area_and_description(
     assert response.status_code == 200
     assert written == THREE_FIELDS
     [row] = response.json()["rows"]
-    assert row["values"] == THREE_FIELDS | KEPT
+    assert row["values"].items() >= (THREE_FIELDS | KEPT).items()

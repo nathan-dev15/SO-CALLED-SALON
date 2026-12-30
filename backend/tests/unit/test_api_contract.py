@@ -77,6 +77,7 @@ UNUSED_FRONTEND_PATHS = {
 FRONTEND_PREFIXES = {
     ("frontend/apps/admin/.env.example", "UPLOADS_PATH"): "/{id}/complete",
     ("frontend/apps/admin/.env.example", "PUBLIC_UPLOADS_PATH"): "/{id}",
+    ("frontend/apps/web/.env.example", "PUBLIC_UPLOADS_PATH"): "/{id}",
 }
 
 # Screens whose API is not built yet. The exemption lapses by itself with the first route of the

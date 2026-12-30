@@ -24,6 +24,13 @@ def salon(actor: Actor = Depends(get_actor)) -> ModuleData:
     return service.get_salon(actor)
 
 
+@router.get(
+    "/salon/categories", dependencies=_owner("salon.read"), response_model_exclude_none=True
+)
+def salon_categories(actor: Actor = Depends(get_actor)) -> ModuleData:
+    return service.list_categories(actor)
+
+
 # An owner has exactly one salon, so there is nothing to create.
 @router.post("/salon", dependencies=_owner("salon.write"))
 def create_salon() -> None:

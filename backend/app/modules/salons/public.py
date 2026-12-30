@@ -8,34 +8,47 @@ therefore shows within the cache time.
 the same ordering, so a caller that wants one salon does not download the whole catalogue.
 """
 
+import logging
 import threading
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from uuid import UUID
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.paging import Page
-from app.core.rate_limit import PUBLIC_IP, RateLimiter
+from app.core.rate_limit import PUBLIC_IP, PUBLIC_SALON_IP, Limit, RateLimiter
 from app.db.roles import DbRole
 from app.db.session import Database
 from app.modules.salons import public_repository as repository
 from app.modules.salons.public_schemas import PublicSalon, PublicService, PublicStylist
+from app.modules.uploads.service import UploadService
+
+logger = logging.getLogger("app.salons")
 
 CACHE_SECONDS = 60
 
 
 class PublicListing:
     def __init__(
-        self, database: Database, limiter: RateLimiter, clock: Callable[[], float]
+        self,
+        database: Database,
+        limiter: RateLimiter,
+        clock: Callable[[], float],
+        uploads: UploadService | None = None,
     ) -> None:
+        """Without `uploads` (switched off in the settings) no salon has an image."""
         self._database = database
         self._limiter = limiter
         self._clock = clock
+        self._uploads = uploads
         self._lock = threading.Lock()  # one refresh at a time
         self._cached: list[PublicSalon] = []
         self._expires = float("-inf")
 
-    def salons(self, client_ip: str | None) -> list[PublicSalon]:
+    def salons(self, client_ip: str | None, limit: Limit = PUBLIC_IP) -> list[PublicSalon]:
         if client_ip:
-            self._limiter.count([(PUBLIC_IP, client_ip)])
+            self._limiter.count([(limit, client_ip)])
         with self._lock:
             now = self._clock()
             if now >= self._expires:
@@ -63,18 +76,45 @@ class PublicListing:
         A branch that is not listed is not in the list at all, so an unapproved, suspended or
         inactive salon answers exactly as an id that never existed does (isolation rule T8).
         """
-        return next((salon for salon in self.salons(client_ip) if salon.id == salon_id), None)
+        listed = self.salons(client_ip, PUBLIC_SALON_IP)
+        return next((salon for salon in listed if salon.id == salon_id), None)
 
     def _load(self) -> list[PublicSalon]:
         with self._database.transaction(DbRole.PUBLIC) as session:
             branches = repository.branches(session)
             services = repository.services(session)
             stylists = repository.stylists(session)
-        return assemble(branches, services, stylists)
+        return assemble(branches, services, stylists, self._image_urls(branches))
+
+    def _image_urls(self, branches) -> dict[UUID, str]:
+        """The addresses of every logo and banner, read together.
+
+        In a transaction of its own: an error would abort the one that reads the salons, and
+        customers can do without pictures but not without the list.
+        """
+        wanted = {
+            upload_id
+            for branch in branches
+            for upload_id in (branch.logo_upload_id, branch.banner_upload_id)
+            if upload_id
+        }
+        if not wanted or self._uploads is None:
+            return {}
+        try:
+            return self._uploads.public_image_urls(wanted)
+        except SQLAlchemyError as error:
+            logger.error("Salon images could not be read", exc_info=error)
+            return {}
 
 
-def assemble(branches, services, stylists) -> list[PublicSalon]:
-    """Branch `address`, `phone` and `description` fall back to the business's own."""
+def assemble(
+    branches, services, stylists, images: Mapping[UUID, str] | None = None
+) -> list[PublicSalon]:
+    """Branch `address`, `phone` and `description` fall back to the business's own.
+
+    `images` maps an upload id to its address; an id that is not in it is no image.
+    """
+    images = images or {}
     offered = defaultdict(list)
     for row in services:
         offered[row.tenant_id].append(
@@ -103,6 +143,8 @@ def assemble(branches, services, stylists) -> list[PublicSalon]:
             phone=branch.phone or branch.tenant_phone,
             description=branch.description or branch.tenant_description,
             rating=None,
+            logo_url=images.get(branch.logo_upload_id),
+            banner_url=images.get(branch.banner_upload_id),
             services=offered[branch.tenant_id],
             stylists=working[branch.id],
         )

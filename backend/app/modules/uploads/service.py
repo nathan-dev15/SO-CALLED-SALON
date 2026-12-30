@@ -6,12 +6,19 @@ roles (customer, tenant admin, stylist) each own their rows by app.user_id, so
 row security does the owner check; the service adds the status rules and 404s.
 """
 
-from uuid import uuid4
+import logging
+from collections.abc import Collection
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.core.file_validation import kind_for_content_type, validate_content, validate_declared
+from app.core.file_validation import (
+    kind_for_content_type,
+    publishable_image,
+    validate_content,
+    validate_declared,
+)
 from app.core.permissions import Role
 from app.db.models.uploads import UploadStatus
 from app.db.roles import DbRole
@@ -22,6 +29,8 @@ from app.modules.uploads import storage as keys
 from app.modules.uploads.repository import UploadRow
 from app.modules.uploads.schemas import PresignResponse, UploadList, UploadSummary
 from app.modules.uploads.storage import MAX_UPLOAD_BYTES, Storage
+
+logger = logging.getLogger("app.uploads")
 
 # Only these roles reach the service: the route's access rule refuses the rest.
 _DB_ROLE = {
@@ -42,6 +51,11 @@ def _summary(row: UploadRow, storage: Storage) -> UploadSummary:
         created_at=row.created_at.isoformat(),
         public_url=storage.public_url(row.s3_key),
     )
+
+
+def is_image(row: UploadRow) -> bool:
+    kind = kind_for_content_type(row.content_type)
+    return kind is not None and kind.is_image
 
 
 class UploadService:
@@ -90,9 +104,10 @@ class UploadService:
     def complete(self, principal: Principal, upload_id) -> UploadSummary:
         """Validate the uploaded bytes and promote the file, or reject it.
 
-        Reads the temporary object, decodes/checks it, and on success writes the
-        same checked bytes to the final key, deletes the temporary one and marks
-        the row ready. An invalid file is deleted and the row marked rejected.
+        Reads the temporary object, decodes/checks it, and on success writes it to
+        the final key, deletes the temporary one and marks the row ready. A PDF is
+        written as it was sent, an image without its hidden details such as GPS.
+        An invalid file is deleted and the row marked rejected.
         A missing or already-handled upload is a 404.
         """
         # The platform role can read every row, so ownership is filtered here as well as by RLS.
@@ -111,6 +126,8 @@ class UploadService:
         try:
             data = self._storage.read_bytes(pending.s3_key, limit=MAX_UPLOAD_BYTES)
             validate_content(data, expected=expected)
+            if expected.is_image:
+                data = publishable_image(data, expected)
         except (AppError, ValueError) as problem:
             self._safe_delete(pending.s3_key)
             self._run(principal, lambda s: repo.mark_rejected(s, upload_id=upload_id))
@@ -175,12 +192,21 @@ class UploadService:
             lambda s: repo.find(s, upload_id=upload_id, status=UploadStatus.READY),
             DbRole.PUBLIC,
         )
-        if ready is None:
-            return None
-        kind = kind_for_content_type(ready.content_type)
-        if kind is None or not kind.is_image:
+        if ready is None or not is_image(ready):
             return None
         return self._storage.public_url(ready.s3_key)
+
+    def public_image_urls(self, upload_ids: Collection[UUID]) -> dict[UUID, str]:
+        """`public_image_url` for many ids in one query. An id without a URL is left out."""
+        ready = self._database.run(lambda s: repo.find_ready(s, upload_ids), DbRole.PUBLIC)
+        urls: dict[UUID, str] = {}
+        for row in ready:
+            if is_image(row):
+                try:
+                    urls[row.id] = self._storage.public_url(row.s3_key)
+                except ValueError:  # not a final object, so it has no public URL
+                    logger.warning("Ready upload without a public address: %s", row.id)
+        return urls
 
     def download_url(self, principal: Principal, upload_id, *, as_attachment: bool) -> str:
         """A short-lived URL for one of the caller's own ready files, else 404."""

@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Row, func, insert, select, update
 from sqlalchemy.orm import Session
 
+from app.db.models.platform_pages import TenantCategory
 from app.db.models.salon import Branch, Tenant
 
 _BRANCH = (
@@ -15,15 +16,28 @@ _BRANCH = (
     Branch.phone,
     Branch.city,
     Branch.area,
+    Branch.state,
+    Branch.postal_code,
     Branch.description,
 )
 
 
 def tenant(session: Session, tenant_id: UUID) -> Row | None:
     return session.execute(
-        select(Tenant.id, Tenant.name, Tenant.address, Tenant.phone, Tenant.description).where(
-            Tenant.id == tenant_id
+        select(
+            Tenant.id,
+            Tenant.name,
+            Tenant.address,
+            Tenant.phone,
+            Tenant.description,
+            Tenant.chairs,
+            Tenant.category_id,
+            TenantCategory.name.label("category_name"),
+            Tenant.logo_upload_id,
+            Tenant.banner_upload_id,
         )
+        .outerjoin(TenantCategory, TenantCategory.id == Tenant.category_id)
+        .where(Tenant.id == tenant_id)
     ).first()
 
 

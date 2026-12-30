@@ -24,6 +24,10 @@ describe('web proxy', () => {
     expect(visit().headers.get(POLICY)).not.toBe(visit().headers.get(POLICY));
   });
 
+  it.each(['/salon-image/salon-1/logo', '/partner/salon-image/banner'])('lets an uploaded image at %s do nothing, even when opened on its own', (path) => {
+    expect(proxy(new NextRequest(`http://localhost:3000${path}`)).headers.get(POLICY)).toBe("default-src 'none'; sandbox");
+  });
+
   it('is the only source of the policy, so a response never carries two', async () => {
     const fromConfig = (await nextConfig.headers!()).flatMap((rule) => rule.headers.map((header) => header.key.toLowerCase()));
     expect(fromConfig).not.toContain(POLICY);

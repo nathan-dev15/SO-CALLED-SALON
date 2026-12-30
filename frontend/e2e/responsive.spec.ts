@@ -101,7 +101,7 @@ const framed = (name: string, path: string, items: string[], primary: ((page: Pa
 });
 
 const customerMenu = ['Dashboard', 'My appointments', 'Profile', 'Discover salons'];
-const ownerMenu = ['Salon profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays', 'Stylist day off'];
+const ownerMenu = ['Shop profile', 'Branches', 'Categories', 'Services', 'Stylists', 'Working hours', 'Holidays', 'Stylist day off'];
 const stylistMenu = ['Availability', 'Day off', 'My profile'];
 const adminMenu = ['Salons & tenants', 'Users', 'Subscription plans', 'Subscriptions', 'Global categories', 'Audit logs', 'Notifications', 'Dynamic menus', 'System configuration', 'Reports & insights'];
 const save = [button('Save')];
@@ -111,7 +111,7 @@ const addBranch = [button('Add branch')];
 const addStylist = [button('Add stylist')];
 const addHours = [button('Add hours')];
 const addHoliday = [button('Add holiday')];
-const editSalon = [button('Edit salon profile')];
+const saveSalon = [button('Save changes')];
 const addDayOff = [button('Add day off'), button(/^Remove day off on/)];
 
 const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens: Screen[]}[] = [
@@ -136,7 +136,7 @@ const signedIn: {role: string; signIn: (page: Page) => Promise<unknown>; screens
       await expect(page).toHaveURL('/partner/salon');
     },
     screens: [
-      framed('owner-salon', '/partner/salon', ownerMenu, editSalon),
+      framed('owner-salon', '/partner/salon', ownerMenu, saveSalon),
       framed('owner-branches', '/partner/branches', ownerMenu, addBranch),
       framed('owner-categories', '/partner/categories', ownerMenu),
       framed('owner-services', '/partner/services', ownerMenu, addService),

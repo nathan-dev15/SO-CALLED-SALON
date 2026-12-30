@@ -1,0 +1,47 @@
+/* The owner's Shop profile screen. Colours and cards come from packages/ui/tokens.css. */
+.columns { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+.details { display: grid; gap: 18px; }
+.preview { display: grid; gap: 14px; }
+.columns > .details, .columns > .preview { padding: 26px; }
+.cardTitle { margin: 0; font: var(--weight-heading) 20px/28px var(--font-display); }
+
+.field { display: grid; gap: 7px; min-width: 0; }
+.label { font-size: 14px; font-weight: 700; }
+.input { width: 100%; min-width: 0; min-height: 50px; box-sizing: border-box; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); color: var(--ink); font: 400 16px/24px var(--font-body); }
+.input:focus-visible { outline: 3px solid var(--sage); outline-offset: 2px; }
+.input[aria-invalid='true'] { border-color: var(--danger); }
+.input[readonly] { background: var(--ivory); }
+textarea.input { resize: vertical; }
+.quiet { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.saved { margin: 0; color: var(--green); font-size: 14px; font-weight: 700; }
+.wide { width: 100%; }
+
+.picker { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.pickerButtons { display: flex; flex-wrap: wrap; gap: 8px; }
+.logoThumb { width: 84px; height: 84px; border-radius: 18px; object-fit: cover; }
+.bannerThumb { width: 252px; max-width: 100%; height: 84px; border-radius: 14px; object-fit: cover; }
+.noImage { display: grid; place-items: center; box-sizing: border-box; border: 1px dashed var(--sage); background: var(--ivory); color: var(--muted); font-size: 12px; }
+/* The file box covers its button, so the whole button is the target and takes the focus. */
+.choose { position: relative; overflow: hidden; }
+.choose:focus-within { outline: 3px solid var(--sage); outline-offset: 3px; }
+.choose[data-blocked] { opacity: 0.45; }
+.choose .file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.choose[data-blocked] .file { cursor: not-allowed; }
+.progress { width: 100%; accent-color: var(--green); }
+
+.banner { display: block; width: 100%; aspect-ratio: 12 / 5; border-radius: 14px; object-fit: cover; }
+.shop { display: flex; align-items: center; gap: 12px; }
+.shopLogo { width: 52px; height: 52px; flex: none; border-radius: 14px; object-fit: cover; }
+.shopText { min-width: 0; }
+.shopName { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.note { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--ivory); font-size: 14px; line-height: 21px; }
+
+.values { display: grid; gap: 12px; margin: 0; }
+.values > div { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.values > div:last-child { padding-bottom: 0; border-bottom: 0; }
+.value { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-line; }
+
+@media (max-width: 900px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns > .details, .columns > .preview { padding: 20px; }
+}

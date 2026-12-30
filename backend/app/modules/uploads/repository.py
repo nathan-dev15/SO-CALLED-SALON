@@ -1,6 +1,7 @@
 """SQL for files.uploads. Row security restricts every statement to the caller's own
 rows (user_id = app.current_user_id()); the queries add the status filter."""
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -79,6 +80,27 @@ def find(
         query = query.where(Upload.user_id == owner_id)
     found = session.execute(query).first()
     return None if found is None else _row(found)
+
+
+def find_ready(
+    session: Session, upload_ids: Collection[UUID], *, owner_id: UUID | None = None
+) -> list[UploadRow]:
+    """The ready files among these ids that row security shows, in one query.
+
+    Pass owner_id when only the files of that account may be used.
+    """
+    query = select(
+        Upload.id,
+        Upload.original_name,
+        Upload.content_type,
+        Upload.s3_key,
+        Upload.size,
+        Upload.status,
+        Upload.created_at,
+    ).where(Upload.id.in_(upload_ids), Upload.status == UploadStatus.READY)
+    if owner_id is not None:
+        query = query.where(Upload.user_id == owner_id)
+    return [_row(row) for row in session.execute(query).all()]
 
 
 def list_ready(session: Session, *, limit: int) -> list[UploadRow]:
