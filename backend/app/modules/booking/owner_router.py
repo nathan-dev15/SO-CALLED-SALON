@@ -4,15 +4,21 @@ Owner routes use the salon_tenant database role; stylist routes use salon_stylis
 Both are scoped by RLS policies from migrations 0007 and 0008.
 """
 
+import re
+from datetime import date
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BeforeValidator
 
 from app.api.access import allow
 from app.api.scope import CallerDatabase, caller_database
+from app.core.errors import AppError
 from app.core.permissions import Role
 from app.modules.booking import owner_repository as repo
 from app.modules.booking.owner_schemas import (
+    CalendarBoard,
     OwnerAppointmentRow,
     OwnerCalendarEvent,
     StylistAppointmentRow,
@@ -24,6 +30,18 @@ stylist_router = APIRouter(prefix="/api/v1/stylist")
 
 _owner_access = allow(Role.TENANT_ADMIN)
 _stylist_access = allow(Role.STYLIST)
+
+_BOARD_MAX_DAYS = 62
+
+
+def _written_as_date(value: object) -> object:
+    """YYYY-MM-DD only: on its own, `date` also reads timestamps and date-times."""
+    if isinstance(value, str) and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("expected YYYY-MM-DD")
+    return value
+
+
+_CalendarDate = Annotated[date, BeforeValidator(_written_as_date)]
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +121,29 @@ def _to_owner_event(r: repo.OwnerAppointmentRecord) -> OwnerCalendarEvent:
         stylist_name=r.stylist_name,
         status=r.status,
     )
+
+
+# ---------------------------------------------------------------------------
+# Owner — calendar board (one date range, everything the calendar screen draws)
+# ---------------------------------------------------------------------------
+
+
+@owner_router.get(
+    "/calendar-board",
+    dependencies=[Depends(_owner_access)],
+)
+def owner_calendar_board(
+    first: Annotated[_CalendarDate, Query(alias="from")],
+    last: Annotated[_CalendarDate, Query(alias="to")],
+    db: CallerDatabase = Depends(caller_database),
+) -> CalendarBoard:
+    if last < first:
+        raise AppError(422, message="`from` must not be after `to`")
+    if (last - first).days >= _BOARD_MAX_DAYS:
+        raise AppError(422, message=f"A range covers at most {_BOARD_MAX_DAYS} days")
+    with db.transaction() as session:
+        board = repo.calendar_board(session, first, last)
+    return CalendarBoard.model_validate(board)
 
 
 # ---------------------------------------------------------------------------
