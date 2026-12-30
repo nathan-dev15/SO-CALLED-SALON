@@ -17,7 +17,7 @@
 
 .day[data-closed="true"] { --badge: var(--color-track); }
 
-.number { position: absolute; top: 50%; left: 50%; translate: -50% -50%; color: var(--text); font-size: 24px; font-weight: 700; line-height: 1.1; text-shadow: 0 0 5px #fff, 0 0 8px #fff; }
+.number { white-space: nowrap; position: absolute; top: 50%; left: 50%; translate: -50% -50%; color: var(--text); font-size: 24px; font-weight: 700; line-height: 1.1; text-shadow: 0 0 5px #fff, 0 0 8px #fff; }
 .dot { position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
 .count { position: absolute; bottom: 7px; left: 50%; display: flex; min-height: 20px; translate: -50% 0; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid rgb(255 255 255 / 0.7); border-radius: 99px; background: var(--badge); color: var(--badge-text, var(--color-ink)); font-size: 12px; font-weight: 650; line-height: 1; }
 
@@ -33,6 +33,6 @@
 .day { min-height: 61px; border-radius: 14px; }
   .day[data-closed="true"] { --badge: var(--color-track); }
 
-.number { font-size: 16px; }
+.number { white-space: nowrap; font-size: 16px; }
   .count { bottom: 3px; gap: 3px; padding: 2px 4px; font-size: 10px; }
 }
