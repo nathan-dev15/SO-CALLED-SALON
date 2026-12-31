@@ -79,6 +79,7 @@ def booking_availability(
             service_ids=list(dict.fromkeys(body.service_ids)),
             stylist_id=body.stylist_id,
             date_str=body.date,
+            reschedule_id=body.reschedule_id,
         )
 
 
@@ -98,6 +99,7 @@ def booking_available_dates(
             branch_id=body.salon_id,
             service_ids=list(dict.fromkeys(body.service_ids)),
             stylist_id=body.stylist_id,
+            reschedule_id=body.reschedule_id,
         )
 
 
