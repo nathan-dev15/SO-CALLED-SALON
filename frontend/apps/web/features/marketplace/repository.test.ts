@@ -34,7 +34,7 @@ describe('marketplace response parsing', () => {
 });
 
 describe('marketplace bad records', () => {
-  const badCategory = {...salon, id: 'salon-2', name: 'Bridal Studio', services: [{...salon.services[0], category: 'Bridal'}]};
+  const badPrice = {...salon, id: 'salon-2', name: 'Bridal Studio', services: [{...salon.services[0], price: -1}]};
   const spyOnWarn = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   afterEach(() => vi.restoreAllMocks());
@@ -42,15 +42,21 @@ describe('marketplace bad records', () => {
   it('skips only the invalid record and keeps the rest in order', async () => {
     spyOnWarn();
     const third = {...salon, id: 'salon-3'};
-    withMarketplace([salon, badCategory, third]);
+    withMarketplace([salon, badPrice, third]);
     await expect(getMarketplace()).resolves.toEqual({salons: [salon, third], demo: false, error: false});
+  });
+
+  it('keeps a salon whose service is in a category added later', async () => {
+    const bridal = {...salon, services: [{...salon.services[0], category: 'Bridal'}]};
+    withMarketplace([bridal]);
+    await expect(getMarketplace()).resolves.toEqual({salons: [bridal], demo: false, error: false});
   });
 
   it('logs which record was skipped and why, without its contents', async () => {
     const warn = spyOnWarn();
-    withMarketplace([salon, badCategory]);
+    withMarketplace([salon, badPrice]);
     await getMarketplace();
-    expect(warn.mock.calls).toEqual([['Marketplace record 1 (id salon-2) skipped: services.0.category invalid_value']]);
+    expect(warn.mock.calls).toEqual([['Marketplace record 1 (id salon-2) skipped: services.0.price too_small']]);
   });
 
   it.each([
@@ -67,7 +73,7 @@ describe('marketplace bad records', () => {
 
   it('reports an error when no record is valid', async () => {
     spyOnWarn();
-    withMarketplace([badCategory]);
+    withMarketplace([badPrice]);
     await expect(getMarketplace()).resolves.toEqual({salons: [], demo: false, error: true});
   });
 

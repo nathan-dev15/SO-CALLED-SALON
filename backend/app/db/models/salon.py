@@ -200,6 +200,8 @@ class Service(Base):
     name: Mapped[str]
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     duration_minutes: Mapped[int]
+    # everyone, men, women or kids; the CHECK lives in migration 0045.
+    customer_group: Mapped[str] = mapped_column(server_default=text("'everyone'"))
     active: Mapped[bool] = mapped_column(server_default=text("true"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()

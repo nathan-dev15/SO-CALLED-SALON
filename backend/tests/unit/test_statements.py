@@ -55,7 +55,7 @@ def sql(call) -> list[str]:
 TENANT_SCOPED = [
     lambda s: catalog.services(s, T, **PAGE),
     lambda s: catalog.service(s, T, ID),
-    lambda s: catalog.name_taken(s, T, "a", except_id=ID),
+    lambda s: catalog.name_holder(s, T, "a", except_id=ID),
     lambda s: catalog.add_service(s, T, name="a", price=1, duration_minutes=1),
     lambda s: catalog.update_service(s, T, ID, name="a"),
     lambda s: salons.branches(s, T, **PAGE),

@@ -1,0 +1,18 @@
+.form { display: grid; gap: 18px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: start; gap: 18px 12px; }
+.stylists { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.stylists legend { padding: 0 0 6px; }
+.stylist { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; overflow-wrap: anywhere; cursor: pointer; }
+.stylist input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--green); }
+.activation { display: grid; justify-items: start; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.activation p { margin: 0; font-size: 14px; line-height: 21px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.nobody { color: #6e480d; font-weight: 600; }
+.refused { margin: 0; color: var(--danger); font-size: 14px; font-weight: 700; }
+.refused:empty { display: none; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.import { display: grid; gap: 16px; }
+.import p { margin: 0; font-size: 14px; line-height: 21px; }
+.file { display: grid; gap: 6px; font-weight: 600; }
+.file input { font: inherit; }
+.review { display: grid; gap: 12px; overflow-x: auto; }

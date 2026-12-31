@@ -60,7 +60,13 @@ def services(monkeypatch):
     def add(session, tenant_id, **values):
         service_id = uuid4()
         rows[service_id] = Found(
-            id=service_id, tenant_id=tenant_id, category="Hair", **values
+            id=service_id,
+            tenant_id=tenant_id,
+            category="Hair",
+            active=True,
+            stylists="Asha",
+            stylist_ids="a1",
+            **values,
         )
         return service_id
 
@@ -79,17 +85,22 @@ def services(monkeypatch):
     monkeypatch.setattr(repository, "service", get)
     monkeypatch.setattr(
         repository,
-        "name_taken",
-        lambda s, tenant, name, except_id=None: any(
-            r.name.lower() == name.lower() and r.id != except_id and r.tenant_id == tenant
-            for r in rows.values()
+        "name_holder",
+        lambda s, tenant, name, except_id=None: next(
+            (
+                r
+                for r in rows.values()
+                if r.name.lower() == name.lower() and r.id != except_id and r.tenant_id == tenant
+            ),
+            None,
         ),
     )
     monkeypatch.setattr(
         repository,
         "services",
-        lambda s, tenant, limit, offset: list(rows.values())[offset : offset + limit],
+        lambda s, tenant, limit, offset, **asked: list(rows.values())[offset : offset + limit],
     )
+    monkeypatch.setattr(repository, "service_counts", lambda s, tenant, filters: (len(rows), []))
     return rows
 
 
@@ -114,6 +125,10 @@ def test_a_service_is_created_in_the_session_tenant_and_audited(signed_in, servi
                     "price": 500.5,
                     "duration_minutes": 30,
                     "category": "Hair",
+                    "customer_group": "everyone",
+                    "active": True,
+                    "stylists": "Asha",
+                    "stylist_ids": "a1",
                 },
             }
         ]
@@ -422,7 +437,6 @@ def test_a_holiday_keeps_its_date(signed_in, monkeypatch):
     ("role", "path", "module", "read"),
     [
         (Role.TENANT_ADMIN, f"{PARTNER}/categories", catalog, "categories"),
-        (Role.TENANT_ADMIN, f"{PARTNER}/services", catalog, "services"),
         (Role.TENANT_ADMIN, f"{PARTNER}/branches", salons, "branches"),
         (Role.TENANT_ADMIN, f"{PARTNER}/working-hours", availability, "hours"),
         (Role.TENANT_ADMIN, f"{PARTNER}/holidays", availability, "closures"),
@@ -436,6 +450,12 @@ def test_an_empty_list_still_has_rows(signed_in, monkeypatch, role, path, module
     assert response.json() == {"rows": []}
 
 
+def test_an_empty_service_list_says_how_many_there_are(signed_in, services):
+    answer = signed_in().get(f"{PARTNER}/services").json()
+    assert (answer["rows"], answer["total"], answer["all_total"]) == ([], 0, 0)
+    assert set(answer["options"]) == {"status", "category", "customer_group"}
+
+
 def test_category_rows_have_a_name_and_a_description(signed_in, monkeypatch):
     hair = Found(id=uuid4(), name="Hair", description="")
     monkeypatch.setattr(catalog.repository, "categories", lambda s, limit, offset: [hair])
@@ -444,14 +464,22 @@ def test_category_rows_have_a_name_and_a_description(signed_in, monkeypatch):
 
 
 def test_a_service_without_a_category_still_has_the_key(signed_in, monkeypatch):
-    old = Found(id=uuid4(), name="Old", price=Decimal("5.00"), duration_minutes=15, category=None)
-    monkeypatch.setattr(catalog.repository, "services", lambda s, t, limit, offset: [old])
+    old = Found(
+        id=uuid4(), name="Old", price=Decimal("5.00"), duration_minutes=15, category=None,
+        customer_group="everyone", active=False, stylists="", stylist_ids="",
+    )
+    monkeypatch.setattr(catalog.repository, "services", lambda s, t, **asked: [old])
+    monkeypatch.setattr(catalog.repository, "service_counts", lambda s, t, filters: (1, []))
     [row] = signed_in().get(f"{PARTNER}/services").json()["rows"]
     assert row["values"] == {
         "name": "Old",
         "price": 5.0,
         "duration_minutes": 15,
         "category": "",
+        "customer_group": "everyone",
+        "active": False,
+        "stylists": "",
+        "stylist_ids": "",
     }
     assert isinstance(row["values"]["price"], float)
     assert isinstance(row["values"]["duration_minutes"], int)

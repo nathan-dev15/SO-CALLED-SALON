@@ -11,6 +11,11 @@ cryptography==51.0.1          # Apache-2.0 OR BSD-3-Clause
 # File uploads (used from P9 image/PDF uploads)
 Pillow==12.3.0                # HPND
 boto3==1.35.79                # Apache-2.0
+python-multipart==0.0.20      # Apache-2.0  (multipart form uploads)
+
+# Excel import/export (owner Services & pricing bulk upload)
+openpyxl==3.1.5               # MIT
+defusedxml==0.7.1             # PSFL        (hardens openpyxl's XML parsing)
 
 # Database (used from S2-02)
 SQLAlchemy==2.1.10            # MIT
@@ -25,6 +30,7 @@ httpx==0.29.0                 # BSD-3-Clause
 annotated-doc==0.0.7          # MIT
 annotated-types==0.8.0        # MIT
 anyio==4.16.0                 # MIT
+et-xmlfile==2.0.0             # MIT         (openpyxl)
 argon2-cffi-bindings==26.2.0  # MIT
 botocore==1.35.99             # Apache-2.0  (boto3)
 jmespath==1.1.0               # MIT         (boto3)

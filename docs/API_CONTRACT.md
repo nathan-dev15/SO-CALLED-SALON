@@ -199,7 +199,7 @@ To edit a row, `values` must include every editable field name, or the form open
 | salon | `salon` | `SALON` | see [Shop profile](#shop-profile-role-tenant_admin); `POST` always answers `409`, `PATCH` updates |
 | branches | `branches` | `BRANCHES` | `name`, `address`, `phone` |
 | categories | `categories` | `CATEGORIES` | read only; `POST` and `PATCH` always answer `403`, because the global list belongs to the Super Admin |
-| services | `services` | `SERVICES` | `name`, `price` (number), `duration_minutes` (positive integer), `category` (the name of a global category; required) |
+| services | `services` | `SERVICES` | see [Services](#services-role-tenant_admin) |
 | stylists | `stylists` | `STYLISTS` | `name`, `email` |
 | working-hours | `working-hours` | `WORKING_HOURS` | `day` (free text), `start`, `end` (`HH:MM`) |
 | holidays | `holidays` | `HOLIDAYS` | `name`, `date` |
@@ -208,6 +208,25 @@ To edit a row, `values` must include every editable field name, or the form open
 | appointments | `appointments` | `APPOINTMENTS` | read only |
 | calendar | `calendar` | `CALENDAR` | read only, `events` |
 | stylist-calendar | `stylist-calendar` | `STYLIST_CALENDAR` | read only, `events` |
+
+### Services (role `TENANT_ADMIN`)
+
+Permissions `tenant_admin.services.read` and `.write`. There is no delete: bookings point at a service, so it is deactivated.
+
+| Endpoint | Body or query | Answer and errors |
+|---|---|---|
+| `GET /api/v1/partner/services` | `search` (name or category), `status` (`active`, `inactive`), `category`, `customer_group` (`everyone`, `men`, `women`, `kids`), `sort` (`name`, `category`, `price`, `duration`, `customer_group`, `stylists`, `status`, `recent`), `desc`, `limit`, `cursor` | Rows with `name`, `price` (number), `duration_minutes`, `category` (`""` when none), `customer_group`, `active`, `stylists` (names, comma separated) and `stylist_ids` (joined with `,`); then `total`, `all_total` and `options` for `status`, `category` and `customer_group`. Deactivated services are listed too |
+| `GET /api/v1/partner/services/choices` | | `{categories: [name], stylists: [{id, name}]}`: what the form offers |
+| `POST /api/v1/partner/services` | `{"values"}`: `name`, `price` (0 or more, two decimals), `duration_minutes` (1 to 1440), `category` (the name of an active global category), and optionally `customer_group` (default `everyone`) and `stylist_ids` (left out: every stylist; empty: nobody yet) | `201` with the row; `409` `service_name_taken`, or `service_name_inactive` when a deactivated service has the name; `422` for a bad value, an unknown category, or a repeated or unknown stylist |
+| `PATCH /api/v1/partner/services` | `{"id", "values"}` with any of the above and `active` | `200` with the row; `404` for another salon's service; otherwise as `POST` |
+
+**Excel template and bulk upload** (permission `tenant_admin.services.write`; add-only — a row whose name matches an existing service, active or deactivated, is a problem, not an update):
+
+| Endpoint | Body or query | Answer and errors |
+|---|---|---|
+| `GET /api/v1/partner/services/template` | | An `.xlsx` (attachment) with the columns `Service name, Price, Duration (minutes), Category, Customer group, Stylists`, the salon's categories and the four customer groups as dropdowns |
+| `POST /api/v1/partner/services/import/preview` | multipart `file` (`.xlsx`) | `{total, valid, invalid, adding: [{row, name, price, duration_minutes, category, customer_group, stylists}], problems: [{row, messages: [...]}]}`. Adds nothing; `row` is the 1-based spreadsheet row. `422` `import_not_xlsx`, `import_empty`, `import_too_large` (2 MiB), `import_too_many_rows` (500), `import_wrong_header`, `import_unreadable` |
+| `POST /api/v1/partner/services/import` | multipart `file` (`.xlsx`) | `201 {added}` when every row is clean; otherwise `422` `import_has_problems`. All-or-nothing under the salon's lock, so a second submit of the same file adds nothing; every added service is one `service.created` audit event |
 
 ### Shop profile (role `TENANT_ADMIN`)
 
