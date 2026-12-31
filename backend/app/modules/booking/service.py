@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.booking.slots import (
     BadSlotId,
     PastDate,
-    india_today,
+    check_date,
     instant,
     merge_any,
     parse_slot_id,
@@ -68,14 +68,6 @@ def _parse_date(date_str: str) -> date:
         ) from e
 
 
-def _check_date_range(req_date: date, now: datetime) -> bool:
-    """Returns True if within 60 days. Raises PastDate if past."""
-    today = india_today(now)
-    if req_date < today:
-        raise PastDate(req_date.isoformat())
-    return req_date <= today + timedelta(days=60)
-
-
 def _to_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
@@ -94,7 +86,7 @@ def availability(
     now = datetime.now(UTC)
 
     try:
-        within_horizon = _check_date_range(req_date, now)
+        check_date(req_date, now)  # only a past date is an error here
     except PastDate as e:
         raise AppError(422, code="validation_error", message=str(e)) from e
 
@@ -125,9 +117,6 @@ def availability(
     stylists = repo.get_stylists_for_branch(session, branch.tenant_id, branch_id, stylist_id)
     if stylist_id is not None and not stylists:
         raise AppError(404, message="Stylist not found on this branch")
-
-    if not within_horizon:
-        return []
 
     day_start = instant(req_date, 0)
     day_end = instant(req_date, 24 * 60)
@@ -179,7 +168,7 @@ def hold(
     req_date = _parse_date(date_str)
 
     try:
-        _check_date_range(req_date, now)
+        check_date(req_date, now)
     except PastDate as e:
         raise AppError(422, code="validation_error", message=str(e)) from e
 

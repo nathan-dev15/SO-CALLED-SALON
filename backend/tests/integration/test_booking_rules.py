@@ -6,7 +6,7 @@ Real routes, real roles and real concurrent transactions against PostgreSQL.
 # ruff: noqa: F811 (the fixtures imported from the neighbouring module)
 
 import threading
-from datetime import datetime
+from datetime import date, datetime
 from uuid import uuid4
 
 import pytest
@@ -332,3 +332,35 @@ def test_any_stylist_passes_over_one_another_customer_holds(
     response = hold(client, headers, salon)
     assert response.status_code == 200, response.text
     assert held_stylist(su, response.json()["id"]) == second
+
+
+# ---------------------------------------------------------------------------
+# How far ahead the salon takes bookings
+# ---------------------------------------------------------------------------
+
+
+def window(su, salon, weeks):
+    su.execute(
+        "UPDATE salon.tenants SET advance_booking_weeks = %s WHERE id = %s", (weeks, salon.tenant)
+    )
+
+
+def test_a_date_beyond_the_window_has_no_times_and_cannot_be_held(
+    client, su, salon, headers, freeze_now
+):
+    freeze_now(12, day=date(2026, 12, 31))  # MONDAY is in the following week
+    window(su, salon, 1)
+    assert mine(client, headers, salon) == []
+    refused(hold_mine(client, headers, salon, TEN))
+    window(su, salon, 2)
+    assert mine(client, headers, salon)
+    assert hold_mine(client, headers, salon, TEN).status_code == 200
+
+
+def test_a_hold_survives_a_shorter_window(client, su, salon, headers, freeze_now):
+    freeze_now(12, day=date(2026, 12, 31))
+    held = hold_mine(client, headers, salon, TEN).json()
+    window(su, salon, 1)
+    freeze_now(12, day=date(2026, 12, 1))  # MONDAY is now well beyond the window
+    response = confirm(client, headers, held["id"])
+    assert response.status_code == 200, response.text

@@ -2,7 +2,7 @@
 
 Rules: a grid from 00:00 India time (15 minutes unless the stylist has another interval), start
 at least the notice ahead (60 minutes unless set otherwise, inclusive),
-at most 60 India days ahead (inclusive), a service never crosses midnight or closing time,
+no later than `last_open_date`, a service never crosses midnight or closing time,
 a slot overlapping busy time is not offered. Weekday and closures come from the India date.
 """
 
@@ -63,19 +63,39 @@ def parse_slot_id(value: str) -> datetime:
     return parsed
 
 
-def check_date(day: date, now: datetime) -> bool:
-    """Raise `PastDate` for a past day; True when the day is within 60 days, else False."""
+def last_open_date(now: datetime, weeks: int | None) -> date:
+    """The last date customers may book: the Sunday that ends `weeks` weeks counted from the
+    current Monday, so new dates open every Monday; 60 days ahead when `weeks` is None.
+    The only place with this rule.
+    """
     today = india_today(now)
-    if day < today:
+    if weeks is None:
+        return today + timedelta(days=HORIZON_DAYS)
+    return today - timedelta(days=today.weekday()) + timedelta(days=7 * weeks - 1)
+
+
+def next_opening(now: datetime, weeks: int | None) -> date | None:
+    """The Monday on which more dates open; None for the rolling 60 days."""
+    if weeks is None:
+        return None
+    today = india_today(now)
+    return today + timedelta(days=7 - today.weekday())
+
+
+def check_date(day: date, now: datetime, weeks: int | None = None) -> bool:
+    """Raise `PastDate` for a past day; True when the day is open for booking, else False."""
+    if day < india_today(now):
         raise PastDate(day.isoformat())
-    return day <= today + timedelta(days=HORIZON_DAYS)
+    return day <= last_open_date(now, weeks)
 
 
-def start_allowed(start: datetime, now: datetime, notice: timedelta = NOTICE) -> bool:
-    """Notice and horizon check (G9)."""
+def start_allowed(
+    start: datetime, now: datetime, notice: timedelta = NOTICE, weeks: int | None = None
+) -> bool:
+    """Notice and booking window check (G9)."""
     if start < now + notice:
         return False
-    return start.astimezone(INDIA).date() <= india_today(now) + timedelta(days=HORIZON_DAYS)
+    return start.astimezone(INDIA).date() <= last_open_date(now, weeks)
 
 
 def intersect(
@@ -110,13 +130,14 @@ def slots(
     bookable: bool = True,
     interval: int = GRID_MINUTES,
     notice: timedelta = NOTICE,
+    weeks: int | None = None,
 ) -> list[datetime]:
     """Start instants (UTC) a stylist can begin a booking of `duration_minutes` on `day`.
 
     `windows` are the stylist's bookable periods for that India date as minutes from midnight
     (already the intersection of opening and stylist hours). Raises `PastDate` for a past day.
     """
-    within_horizon = check_date(day, now)
+    within_horizon = check_date(day, now, weeks)
     if not bookable or closed or not within_horizon or duration_minutes <= 0:
         return []
     blocking = [b for b in busy if not _ignored(b, customer_id, reschedule_id)]
@@ -127,7 +148,7 @@ def slots(
         for minute in range(first, last + 1, interval):
             start = instant(day, minute)
             end = start + timedelta(minutes=duration_minutes)
-            if not start_allowed(start, now, notice):
+            if not start_allowed(start, now, notice, weeks):
                 continue
             if any(b.start < end and start < b.end for b in blocking):
                 continue

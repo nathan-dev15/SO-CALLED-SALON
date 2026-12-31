@@ -69,6 +69,7 @@ class StylistDay:
     closed_reason: str | None
     blocks: Periods = field(default_factory=list)
     rules: Rules = field(default_factory=Rules)
+    advance_weeks: int | None = None  # how far ahead the salon takes bookings
 
     def fits(self, start: datetime, end: datetime) -> bool:
         """`start` is on this day and the whole of [start, end) lies inside one window."""
@@ -104,6 +105,7 @@ class StylistDay:
             reschedule_id=reschedule_id,
             interval=self.rules.slot_interval_minutes,
             notice=timedelta(minutes=self.rules.advance_notice_minutes),
+            weeks=self.advance_weeks,
         )
 
     def takes(
@@ -139,6 +141,7 @@ class Schedule:
     blocks: dict[tuple[UUID, date], Periods]
     rules: dict[UUID, Rules]
     excluded: dict[UUID, frozenset[UUID]]  # services a stylist does not perform
+    advance_weeks: int | None = None  # the salon's booking window, see `last_open_date`
 
     def shut_reason(self, stylist_id: UUID, day: date) -> str | None:
         """Holiday or leave: the date itself is shut, whatever the hours say."""
@@ -181,7 +184,7 @@ class Schedule:
         if reason is None:
             windows = self.hours(stylist_id, day, own_hours=own_hours)
             reason = None if windows else "closed"
-        return StylistDay(day, windows, reason, blocks, rules)
+        return StylistDay(day, windows, reason, blocks, rules, self.advance_weeks)
 
 
 def load_schedule(
@@ -238,6 +241,9 @@ def load_schedule(
         blocks=periods[1],
         rules=rules,
         excluded={stylist: frozenset(services) for stylist, services in excluded.items()},
+        advance_weeks=session.execute(
+            text("SELECT advance_booking_weeks FROM salon.tenants WHERE id = :tenant"), params
+        ).scalar_one_or_none(),
     )
 
 
