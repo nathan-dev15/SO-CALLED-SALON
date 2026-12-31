@@ -140,7 +140,8 @@ All need a `CUSTOMER` bearer token except registration. Schemas: [model.ts](../f
 
 | Method and path | Variable | Request | Response |
 |---|---|---|---|
-| `POST /api/v1/booking/availability` | `BOOKING_AVAILABILITY_PATH` | `Selection` (the reschedule wizard also sends `reschedule_id`; the backend ignores it here) | `Slot[]` |
+| `POST /api/v1/booking/availability` | `BOOKING_AVAILABILITY_PATH` | `Selection` (the reschedule wizard also sends `reschedule_id`, whose own time counts as free) | `Slot[]` |
+| `POST /api/v1/booking/available-dates` | `BOOKING_AVAILABLE_DATES_PATH` | `salon_id`, `service_ids`, `stylist_id?`, `reschedule_id?` | `{dates[], open_until, next_opening}`; a date is listed when it has at least one free time |
 | `POST /api/v1/booking/holds` | `BOOKING_HOLD_PATH` | `Selection` + `slot_id`, `request_id` (UUID), `reschedule_id?` | `Hold` |
 | `POST /api/v1/booking/confirm` | `BOOKING_CONFIRM_PATH` | `{hold_id, request_id}` | `Appointment` |
 | `POST /api/v1/booking/release` | `BOOKING_RELEASE_PATH` | `{hold_id}` | `{released: boolean}` |

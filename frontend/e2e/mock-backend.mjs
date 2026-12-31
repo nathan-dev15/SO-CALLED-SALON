@@ -255,6 +255,11 @@ function handle(method, path, body, token) {
 
   if (path.startsWith('/api/v1/booking/') || path.startsWith('/api/v1/customer/')) {
     if (role !== 'CUSTOMER') return [403, {}];
+    if (path.endsWith('/available-dates')) {
+      const day = (ahead) => new Date(Date.now() + (ahead * 24 * 60 + 330) * 60_000).toISOString().slice(0, 10);
+      const monday = 7 - ((new Date(`${day(0)}T00:00:00Z`).getUTCDay() + 6) % 7);
+      return [200, {dates: [day(1), day(2)], open_until: day(monday + 6), next_opening: day(monday)}];
+    }
     if (path.endsWith('/availability')) return [200, [{id: 'slot-1', start: `${body.date}T10:00:00+05:30`, end: `${body.date}T10:30:00+05:30`}]];
     if (path.endsWith('/holds')) return [200, {id: 'hold-1', expires_at: new Date(Date.now() + 120_000).toISOString(), total: 500, currency: 'INR', stylist_name: 'Test Stylist', services: ['Haircut']}];
     if (path.endsWith('/release')) return [200, {released: true}];
