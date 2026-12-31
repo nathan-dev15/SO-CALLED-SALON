@@ -9,8 +9,32 @@ stylists and status, with search, a filter, sorting, pages, Add and Edit, in the
 - There is no delete. Bookings point at services and the owner's role holds no DELETE (0004). A service
   is deactivated: customers can no longer book it, bookings already made stay. It can be activated again.
 - The list is the Super Admin list, moved to `@salon/ui/list`, so both portals use one copy.
-- Not in this change: reading or writing Excel files (awaiting the Product Owner), and showing the
-  customer group to customers.
+- Not in this change: showing the customer group to customers.
+
+## Excel template and bulk upload (Product Owner approved 2026-12-31)
+The page gains "Download Excel template" and an "Import from Excel" flow beside "Add service".
+
+- **Template** `GET /services/template` -> an `.xlsx` whose first row is the exact column names —
+  `Service name, Price, Duration (minutes), Category, Customer group, Stylists` — each with a cell
+  comment explaining its format, and data-validation dropdowns on the Category column (the salon's active
+  categories, held on a hidden sheet so a long list still fits) and the Customer group column
+  (`Everyone, Men, Women, Kids`) for the first 500 data rows. Stylists is free text: stylist names
+  separated by commas, blank meaning every stylist. Permission `services.write`.
+- **Preview** `POST /services/import/preview` (multipart `file`) -> `{total, valid, invalid,
+  adding:[{row, name, price, duration_minutes, category, customer_group, stylists}], problems:[{row,
+  messages:[…]}]}`. Never inserts. `row` is the 1-based spreadsheet row number.
+- **Commit** `POST /services/import` (multipart `file`) -> `{added}` when the file is clean; otherwise
+  422 `import_has_problems` (the file changed since preview — re-check). Inserts all-or-nothing in one
+  transaction under the `catalog` lock; every inserted service is one `service.created` audit row.
+- **Add-only.** Upload never edits or deactivates an existing service. A row whose name matches an
+  existing service (active or deactivated, case-insensitive) is a problem, not an update.
+- **Safety.** `.xlsx` only (sniffed `PK\x03\x04`, not the name or Content-Type); at most 2 MiB; at most
+  500 data rows; empty, corrupt, wrong-header or non-spreadsheet files are refused with a clear message,
+  never a stack trace. Parsed read-only with a hard row cap so a crafted file cannot exhaust memory.
+- **Per-row validation** reuses the same rules as Add: name 1–120 chars no NUL, price `0`–`99999999.99`,
+  duration 1–1440 whole minutes, Category must be an active category, Customer group one of the four
+  (blank = Everyone), Stylists must name active stylists (blank = every stylist; an unknown or
+  ambiguous name is a problem). A name repeated within the file is a problem on the later row.
 
 ## Database
 `0045`: `salon.services.customer_group text NOT NULL DEFAULT 'everyone'`, CHECK in

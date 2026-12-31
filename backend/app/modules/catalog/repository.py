@@ -10,7 +10,6 @@ from sqlalchemy import (
     case,
     cast,
     delete,
-    exists,
     func,
     insert,
     literal_column,
@@ -50,6 +49,19 @@ def category_names(session: Session) -> list[str]:
     return list(session.execute(names).scalars())
 
 
+def all_categories(session: Session) -> Sequence[Row]:
+    """Every active category's id and name, for resolving an uploaded sheet."""
+    return session.execute(
+        select(Category.id, Category.name).where(Category.active).order_by(Category.name)
+    ).all()
+
+
+def service_names(session: Session, tenant_id: UUID) -> set[str]:
+    """The lower-cased name of every service in the salon, active and deactivated."""
+    names = select(func.lower(Service.name)).where(Service.tenant_id == tenant_id)
+    return set(session.execute(names).scalars())
+
+
 @dataclass(frozen=True)
 class ServiceFilters:
     """What the service list was asked for. An empty field keeps every service."""
@@ -65,10 +77,19 @@ ALL_SERVICES = ServiceFilters()
 
 def _performers(value):
     """`value` of the active stylists who perform the service, in name order, as one text."""
-    left_out = exists().where(
-        StylistServiceExclusion.tenant_id == Stylist.tenant_id,
-        StylistServiceExclusion.stylist_id == Stylist.id,
-        StylistServiceExclusion.service_id == Service.id,
+    # Correlated to the outer Stylist and Service: a bare `exists().where(...)` would re-add
+    # `services` to the EXISTS FROM, so a stylist left out of ANY service would look left out
+    # of every one.
+    left_out = (
+        select(literal_column("1"))
+        .select_from(StylistServiceExclusion)
+        .where(
+            StylistServiceExclusion.tenant_id == Stylist.tenant_id,
+            StylistServiceExclusion.stylist_id == Stylist.id,
+            StylistServiceExclusion.service_id == Service.id,
+        )
+        .correlate(Stylist, Service)
+        .exists()
     )
     return (
         select(value)

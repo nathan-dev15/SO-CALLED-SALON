@@ -53,3 +53,36 @@ class ServiceChoices(BaseModel):
 
     categories: list[str]
     stylists: list[StylistChoice]
+
+
+class ImportPreview(BaseModel):
+    """A row that would be added, as it will be stored. `stylists` empty means every stylist."""
+
+    row: int
+    name: str
+    price: float
+    duration_minutes: int
+    category: str
+    customer_group: CustomerGroup
+    stylists: str
+
+
+class ImportProblem(BaseModel):
+    """Everything wrong with one row, by its 1-based spreadsheet row number."""
+
+    row: int
+    messages: list[str]
+
+
+class ImportCheck(BaseModel):
+    """The result of checking an uploaded sheet without adding anything."""
+
+    total: int
+    valid: int
+    invalid: int
+    adding: list[ImportPreview]
+    problems: list[ImportProblem]
+
+
+class ImportResult(BaseModel):
+    added: int

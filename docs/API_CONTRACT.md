@@ -220,6 +220,14 @@ Permissions `tenant_admin.services.read` and `.write`. There is no delete: booki
 | `POST /api/v1/partner/services` | `{"values"}`: `name`, `price` (0 or more, two decimals), `duration_minutes` (1 to 1440), `category` (the name of an active global category), and optionally `customer_group` (default `everyone`) and `stylist_ids` (left out: every stylist; empty: nobody yet) | `201` with the row; `409` `service_name_taken`, or `service_name_inactive` when a deactivated service has the name; `422` for a bad value, an unknown category, or a repeated or unknown stylist |
 | `PATCH /api/v1/partner/services` | `{"id", "values"}` with any of the above and `active` | `200` with the row; `404` for another salon's service; otherwise as `POST` |
 
+**Excel template and bulk upload** (permission `tenant_admin.services.write`; add-only — a row whose name matches an existing service, active or deactivated, is a problem, not an update):
+
+| Endpoint | Body or query | Answer and errors |
+|---|---|---|
+| `GET /api/v1/partner/services/template` | | An `.xlsx` (attachment) with the columns `Service name, Price, Duration (minutes), Category, Customer group, Stylists`, the salon's categories and the four customer groups as dropdowns |
+| `POST /api/v1/partner/services/import/preview` | multipart `file` (`.xlsx`) | `{total, valid, invalid, adding: [{row, name, price, duration_minutes, category, customer_group, stylists}], problems: [{row, messages: [...]}]}`. Adds nothing; `row` is the 1-based spreadsheet row. `422` `import_not_xlsx`, `import_empty`, `import_too_large` (2 MiB), `import_too_many_rows` (500), `import_wrong_header`, `import_unreadable` |
+| `POST /api/v1/partner/services/import` | multipart `file` (`.xlsx`) | `201 {added}` when every row is clean; otherwise `422` `import_has_problems`. All-or-nothing under the salon's lock, so a second submit of the same file adds nothing; every added service is one `service.created` audit event |
+
 ### Shop profile (role `TENANT_ADMIN`)
 
 The owner's `salon` screen. Permissions `tenant_admin.salon.read` and `.write`.

@@ -11,9 +11,13 @@ from app.core.paging import Page
 from app.core.schemas import FilteredList, ModuleData, Row
 from app.db.session import advisory_lock
 from app.modules.booking.stylist_day import STYLIST_LOCK
-from app.modules.catalog import repository
+from app.modules.catalog import importer, repository
 from app.modules.catalog.schemas import (
     CustomerGroup,
+    ImportCheck,
+    ImportPreview,
+    ImportProblem,
+    ImportResult,
     NewService,
     ServiceChanges,
     ServiceChoices,
@@ -194,3 +198,91 @@ def _set_performers(
 
 def _one(session: Session, actor: Actor, service_id: UUID) -> ModuleData:
     return ModuleData(rows=[_row(repository.service(session, actor.tenant_id, service_id))])
+
+
+# --- Excel template and bulk upload (add-only) ---
+
+
+def import_template(actor: Actor) -> bytes:
+    """The blank sheet to fill in, with the salon's categories as a dropdown."""
+    with actor.db.transaction() as session:
+        return importer.build_template(repository.category_names(session))
+
+
+def _lookups(session: Session, actor: Actor):
+    found = repository.all_categories(session)
+    categories = {row.name.lower(): (row.name, row.id) for row in found}
+    stylists: dict[str, list] = {}
+    for stylist in repository.stylists(session, actor.tenant_id):
+        stylists.setdefault(stylist.name.lower(), []).append((stylist.id, stylist.name))
+    return categories, stylists, repository.service_names(session, actor.tenant_id)
+
+
+def _as_check(total: int, drafts, problems) -> ImportCheck:
+    return ImportCheck(
+        total=total,
+        valid=len(drafts),
+        invalid=len(problems),
+        adding=[
+            ImportPreview(
+                row=d.number,
+                name=d.name,
+                price=float(d.price),
+                duration_minutes=d.duration_minutes,
+                category=d.category,
+                customer_group=d.customer_group,
+                stylists=d.stylist_names,
+            )
+            for d in drafts
+        ],
+        problems=[ImportProblem(row=p.row, messages=p.messages) for p in problems],
+    )
+
+
+def check_import(actor: Actor, data: bytes) -> ImportCheck:
+    """Validate every row without adding anything; problems are keyed by spreadsheet row."""
+    rows = importer.read_rows(data)
+    with actor.db.transaction() as session:
+        categories, stylists, existing = _lookups(session, actor)
+        drafts, problems = importer.validate_rows(
+            rows, categories=categories, stylists=stylists, existing=existing
+        )
+    return _as_check(len(rows), drafts, problems)
+
+
+def commit_import(actor: Actor, data: bytes) -> ImportResult:
+    """Add every row, or none. Re-validates under the salon's lock, so a second submit of the
+    same file finds the names already taken and adds nothing twice."""
+    rows = importer.read_rows(data)
+    with actor.db.transaction() as session:
+        _lock_names(session, actor)
+        categories, stylists, existing = _lookups(session, actor)
+        drafts, problems = importer.validate_rows(
+            rows, categories=categories, stylists=stylists, existing=existing
+        )
+        if problems:
+            raise AppError(
+                422, code="import_has_problems", message="Some rows could not be added"
+            )
+        if not drafts:
+            raise AppError(422, code="import_no_rows", message="The file has no services to add")
+        for draft in drafts:
+            service_id = repository.add_service(
+                session,
+                actor.tenant_id,
+                name=draft.name,
+                price=draft.price,
+                duration_minutes=draft.duration_minutes,
+                category_id=draft.category_id,
+                customer_group=draft.customer_group,
+            )
+            logged = {
+                "name": draft.name,
+                "price": draft.price,
+                "duration_minutes": draft.duration_minutes,
+                "category": draft.category,
+                "customer_group": draft.customer_group,
+            }
+            logged |= _set_performers(session, actor, service_id, draft.stylist_ids)
+            actor.audit(session, "service.created", "service", service_id, changes=logged)
+        return ImportResult(added=len(drafts))
