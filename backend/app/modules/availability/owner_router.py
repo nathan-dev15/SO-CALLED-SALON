@@ -19,6 +19,7 @@ from app.modules.availability.owner_schemas import (
     Conflicts,
     DateRange,
     Day,
+    HoursSaved,
     NewBlock,
     NewLeave,
     Preview,
@@ -27,6 +28,9 @@ from app.modules.availability.owner_schemas import (
     Saved,
     SaveDateHours,
     SaveHours,
+    SaveRules,
+    SaveSettings,
+    SettingsSaved,
 )
 from app.modules.identity.actor import Actor
 
@@ -53,14 +57,14 @@ def availability(
 
 
 @router.put("/{stylist_id}/hours", dependencies=_owner("write"))
-def save_hours(stylist_id: UUID, body: SaveHours, actor: Actor = Depends(get_actor)) -> Saved:
+def save_hours(stylist_id: UUID, body: SaveHours, actor: Actor = Depends(get_actor)) -> HoursSaved:
     return service.save_hours(actor, stylist_id, body)
 
 
 @router.put("/{stylist_id}/date-hours", dependencies=_owner("write"))
 def save_date_hours(
     stylist_id: UUID, body: SaveDateHours, actor: Actor = Depends(get_actor)
-) -> Saved:
+) -> HoursSaved:
     return service.save_date_hours(actor, stylist_id, body)
 
 
@@ -74,6 +78,16 @@ def remove_block(
     stylist_id: UUID, group_id: UUID, actor: Actor = Depends(get_actor)
 ) -> Removed:
     return service.remove_block(actor, stylist_id, group_id)
+
+
+@router.put("/{stylist_id}/rules", dependencies=_owner("write"))
+def save_rules(stylist_id: UUID, body: SaveRules, actor: Actor = Depends(get_actor)) -> Saved:
+    return service.save_rules(actor, stylist_id, body)
+
+
+@router.put("/settings", dependencies=_owner("write"))
+def save_settings(body: SaveSettings, actor: Actor = Depends(get_actor)) -> SettingsSaved:
+    return service.save_settings(actor, body)
 
 
 @router.post("/{stylist_id}/leave", dependencies=_owner("write"))

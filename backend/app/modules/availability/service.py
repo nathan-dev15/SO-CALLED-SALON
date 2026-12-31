@@ -13,7 +13,7 @@ from app.core.paging import Page
 from app.core.permissions import Role
 from app.core.schemas import ModuleData, Row
 from app.db.session import advisory_lock
-from app.modules.availability import repository
+from app.modules.availability import day_off_repository, repository
 from app.modules.availability.schemas import (
     WEEKDAYS,
     HolidayChanges,
@@ -36,9 +36,17 @@ def _entity(actor: Actor) -> str:
 
 
 def _lock(session: Session, actor: Actor) -> None:
-    """A stylist's own hours are also written by the owner's availability screen."""
-    if _stylist(actor) is not None:
-        advisory_lock(session, STYLIST_LOCK, _stylist(actor))
+    """A stylist's own hours are also written by the owner's availability screen, and the
+    owner can switch the stylist's writes off."""
+    if _stylist(actor) is None:
+        return
+    advisory_lock(session, STYLIST_LOCK, _stylist(actor))
+    if not day_off_repository.editing_allowed(session):
+        raise AppError(
+            403,
+            code="stylist_editing_off",
+            message="The salon owner has switched off editing for stylists.",
+        )
 
 
 def _hours_row(found) -> Row:

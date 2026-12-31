@@ -315,3 +315,102 @@ def occupied(session: Session, stylist_id: UUID, first: date, last: date) -> Seq
         first=first,
         last=last,
     )
+
+
+def settings(session: Session) -> Row:
+    return session.execute(
+        text("SELECT stylists_can_edit, advance_booking_weeks FROM salon.tenants")
+    ).one()
+
+
+def save_settings(
+    session: Session, tenant_id: UUID, stylists_can_edit: bool, advance_weeks: int | None
+) -> None:
+    session.execute(
+        text(
+            "UPDATE salon.tenants SET stylists_can_edit = :edit, advance_booking_weeks = :weeks"
+            " WHERE id = :tenant"
+        ),
+        {"tenant": tenant_id, "edit": stylists_can_edit, "weeks": advance_weeks},
+    )
+
+
+def every_stylist_id(session: Session) -> Sequence[UUID]:
+    """Inactive ones too, in the order booking takes stylist locks."""
+    return session.execute(text("SELECT id FROM salon.stylists ORDER BY id")).scalars().all()
+
+
+def rules(session: Session, stylist_id: UUID | None = None) -> Sequence[Row]:
+    return _rows(
+        session,
+        "SELECT stylist_id, slot_interval_minutes, advance_notice_minutes, accepts_bookings"
+        " FROM salon.stylist_booking_rules"
+        " WHERE CAST(:stylist AS uuid) IS NULL OR stylist_id = CAST(:stylist AS uuid)",
+        stylist=stylist_id,
+    )
+
+
+def exclusions(session: Session, stylist_id: UUID | None = None) -> Sequence[Row]:
+    """Of active services only: those of inactive ones are kept out of sight."""
+    return _rows(
+        session,
+        "SELECT x.stylist_id, x.service_id FROM salon.stylist_service_exclusions x"
+        " JOIN salon.services s ON s.tenant_id = x.tenant_id AND s.id = x.service_id"
+        " WHERE s.active"
+        " AND (CAST(:stylist AS uuid) IS NULL OR x.stylist_id = CAST(:stylist AS uuid))"
+        " ORDER BY x.stylist_id, x.service_id",
+        stylist=stylist_id,
+    )
+
+
+def save_rules(
+    session: Session,
+    tenant_id: UUID,
+    stylist_id: UUID,
+    interval: int,
+    notice: int,
+    accepts: bool,
+) -> None:
+    session.execute(
+        text(
+            "INSERT INTO salon.stylist_booking_rules (tenant_id, stylist_id,"
+            " slot_interval_minutes, advance_notice_minutes, accepts_bookings)"
+            " VALUES (:tenant, :stylist, :interval, :notice, :accepts)"
+            " ON CONFLICT (tenant_id, stylist_id) DO UPDATE SET"
+            " slot_interval_minutes = EXCLUDED.slot_interval_minutes,"
+            " advance_notice_minutes = EXCLUDED.advance_notice_minutes,"
+            " accepts_bookings = EXCLUDED.accepts_bookings"
+        ),
+        {
+            "tenant": tenant_id,
+            "stylist": stylist_id,
+            "interval": interval,
+            "notice": notice,
+            "accepts": accepts,
+        },
+    )
+
+
+def replace_exclusions(
+    session: Session,
+    tenant_id: UUID,
+    stylist_id: UUID,
+    removed: Sequence[UUID],
+    added: Sequence[UUID],
+) -> None:
+    if removed:
+        session.execute(
+            text(
+                "DELETE FROM salon.stylist_service_exclusions"
+                " WHERE stylist_id = :stylist AND service_id = ANY(:services)"
+            ),
+            {"stylist": stylist_id, "services": list(removed)},
+        )
+    if added:
+        session.execute(
+            text(
+                "INSERT INTO salon.stylist_service_exclusions (tenant_id, stylist_id, service_id)"
+                " VALUES (:tenant, :stylist, :service)"
+            ),
+            [{"tenant": tenant_id, "stylist": stylist_id, "service": s} for s in added],
+        )

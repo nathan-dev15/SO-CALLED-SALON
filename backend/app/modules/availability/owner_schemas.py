@@ -16,7 +16,9 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
@@ -88,9 +90,15 @@ class _OptionalWeek(_Body):
         return self
 
 
+SlotInterval = Literal[5, 10, 15, 20, 30, 60]
+Notice = Literal[0, 5, 10, 15, 30, 60, 120]
+MAX_SERVICES = 500
+
+
 class SaveHours(_OptionalWeek):
     version: str = Field(max_length=64)
     hours: list[Hours] | None = Field(max_length=MAX_RANGES)  # required, may be null
+    slot_interval_minutes: SlotInterval | None = None  # left out: the stored one stays
 
 
 class DateRange(_Body):
@@ -132,6 +140,36 @@ class DateHours(_Body):
 
 class SaveDateHours(DateHours):
     version: str = Field(max_length=64)
+    slot_interval_minutes: SlotInterval | None = None
+
+
+class SaveRules(_Body):
+    version: str = Field(max_length=64)
+    slot_interval_minutes: SlotInterval
+    advance_notice_minutes: Notice
+    accepts_bookings: StrictBool
+    excluded_service_ids: list[UUID] = Field(max_length=MAX_SERVICES)
+
+    @field_validator("excluded_service_ids")
+    @classmethod
+    def once_each(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("a service is repeated")
+        return sorted(value)
+
+
+class SaveSettings(_Body):
+    """At least one. `advance_booking_weeks` of `null` is the rolling 60 days."""
+
+    stylists_can_edit: StrictBool | None = None
+    advance_booking_weeks: Annotated[int, Field(strict=True, ge=1, le=4)] | None = None
+
+    @model_validator(mode="after")
+    def something(self) -> Self:
+        given = self.model_fields_set
+        if not given or ("stylists_can_edit" in given and self.stylists_can_edit is None):
+            raise ValueError("give a setting to change")
+        return self
 
 
 class LeaveDays(_Body):
@@ -226,6 +264,24 @@ class Block(DatePeriod):
     reason: str
 
 
+class BookingRules(BaseModel):
+    slot_interval_minutes: int
+    advance_notice_minutes: int
+    accepts_bookings: bool
+    excluded_service_ids: list[UUID]
+    version: str
+
+
+class BookingWindow(BaseModel):
+    weeks: int | None
+    open_until: dt.date
+    next_opening: dt.date | None
+
+
+class AdvanceBooking(BookingWindow):
+    choices: list[BookingWindow]
+
+
 class Stylist(BaseModel):
     id: UUID
     name: str
@@ -237,6 +293,7 @@ class Stylist(BaseModel):
     leave: list[LeaveDay]
     date_hours: list[DatePeriod]
     blocks: list[Block]
+    rules: BookingRules
 
 
 class Booking(BaseModel):
@@ -255,6 +312,8 @@ class Availability(BaseModel):
     branches: list[Branch]
     services: list[Service]
     salon_hours: list[Hours]
+    stylists_can_edit: bool
+    advance_booking: AdvanceBooking
     closures: list[Closure]
     stylists: list[Stylist]
     bookings: list[Booking]
@@ -262,6 +321,14 @@ class Availability(BaseModel):
 
 class Saved(BaseModel):
     version: str
+    changed: bool
+
+
+class HoursSaved(Saved):
+    rules_version: str
+
+
+class SettingsSaved(BaseModel):
     changed: bool
 
 

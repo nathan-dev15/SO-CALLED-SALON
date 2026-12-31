@@ -177,7 +177,7 @@ def test_the_screen_data(client, su, data, salon, other_salon, owner, customer):
 
     assert set(body) == {
         "today", "now_minute", "salon_name", "branches", "services", "salon_hours",
-        "closures", "stylists", "bookings",
+        "closures", "stylists", "bookings", "stylists_can_edit", "advance_booking",
     }
     assert body["today"] == TODAY.isoformat()
     assert 0 <= body["now_minute"] < 1440
@@ -193,7 +193,7 @@ def test_the_screen_data(client, su, data, salon, other_salon, owner, customer):
     mine = _stylist(body, salon.stylist)
     assert set(mine) == {
         "id", "name", "specialty", "branch_ids", "own_hours", "version", "hours", "leave",
-        "date_hours", "blocks",
+        "date_hours", "blocks", "rules",
     }
     assert mine["own_hours"] is True
     assert mine["hours"] == OWN_WEEK
@@ -327,9 +327,9 @@ def test_hours_replace_the_week_and_are_logged(client, su, salon, owner):
 def test_saving_the_stored_week_changes_and_logs_nothing(client, su, salon, owner):
     response = _put(client, owner, salon.stylist, OWN_WEEK, "stale-version")
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "version": _version(client, owner, salon.stylist), "changed": False
-    }
+    answer = response.json()
+    assert answer.pop("rules_version")
+    assert answer == {"version": _version(client, owner, salon.stylist), "changed": False}
     assert _events(su, salon.tenant) == []
 
 

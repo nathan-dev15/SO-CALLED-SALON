@@ -14,7 +14,14 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
-from app.booking.slots import INDIA, Busy, india_today, instant, last_open_date
+from app.booking.slots import (
+    INDIA,
+    Busy,
+    india_today,
+    instant,
+    last_open_date,
+    next_opening,
+)
 from app.core.errors import AppError
 from app.db.session import advisory_lock
 from app.modules.availability import owner_repository as repo
@@ -28,6 +35,7 @@ from app.modules.availability.owner_schemas import (
     Conflicts,
     DateRange,
     Hours,
+    HoursSaved,
     LeaveDays,
     NewBlock,
     NewLeave,
@@ -37,11 +45,15 @@ from app.modules.availability.owner_schemas import (
     Saved,
     SaveDateHours,
     SaveHours,
+    SaveRules,
+    SaveSettings,
+    SettingsSaved,
     Slot,
 )
 from app.modules.availability.schemas import WEEKDAYS, clock
 from app.modules.booking.stylist_day import (
     STYLIST_LOCK,
+    Rules,
     Schedule,
     load_schedule,
     stylist_day,
@@ -50,6 +62,8 @@ from app.modules.booking.stylist_day import (
 from app.modules.identity.actor import Actor
 
 LEAVE_HORIZON = timedelta(days=366)
+SETTINGS_LOCK = "salon_settings"  # advisory_lock namespace, by tenant id
+WINDOW_CHOICES = (1, 2, 3, 4, None)  # weeks; None is the rolling 60 days
 
 Week = list[tuple[int, int, int]]  # (weekday, start_minute, end_minute), sorted
 Change = Callable[[Schedule], Schedule]  # the schedule as it would be after a save
@@ -88,6 +102,93 @@ def _stale() -> AppError:
         code="stale_version",
         message="These hours were changed meanwhile. Reload and try again.",
     )
+
+
+StoredRules = tuple[Rules, list[UUID]]  # the rules and the excluded active services
+
+
+def _rules_version(rules: Rules, excluded: list[UUID]) -> str:
+    return _hash(
+        [
+            rules.slot_interval_minutes,
+            rules.advance_notice_minutes,
+            rules.accepts_bookings,
+            sorted(str(service) for service in excluded),
+        ]
+    )
+
+
+def _as_rules(row) -> Rules:
+    return Rules(row.slot_interval_minutes, row.advance_notice_minutes, row.accepts_bookings)
+
+
+def _stored_rules(session: Session, stylist_id: UUID) -> StoredRules:
+    """The defaults when none are saved."""
+    found = [_as_rules(row) for row in repo.rules(session, stylist_id)]
+    excluded = [row.service_id for row in repo.exclusions(session, stylist_id)]
+    return (found[0] if found else Rules()), excluded
+
+
+def _rules_logged(rules: Rules, excluded: list[UUID]) -> dict:
+    return {
+        "slot_interval_minutes": rules.slot_interval_minutes,
+        "advance_notice_minutes": rules.advance_notice_minutes,
+        "accepts_bookings": rules.accepts_bookings,
+        "excluded_service_ids": [str(service) for service in excluded],
+    }
+
+
+def _log_rules(
+    actor: Actor, session: Session, stylist_id: UUID, before: dict, after: dict
+) -> None:
+    actor.audit(
+        session,
+        "stylist_rules.updated",
+        "stylist",
+        stylist_id,
+        changes={"before": before, "after": after},
+    )
+
+
+def _set_interval(
+    actor: Actor, session: Session, stylist_id: UUID, interval: int | None
+) -> bool:
+    """The slot interval sent with a save of hours. True when it changed."""
+    rules, _ = _stored_rules(session, stylist_id)
+    if interval is None or interval == rules.slot_interval_minutes:
+        return False
+    repo.save_rules(
+        session,
+        actor.tenant_id,
+        stylist_id,
+        interval,
+        rules.advance_notice_minutes,
+        rules.accepts_bookings,
+    )
+    _log_rules(
+        actor,
+        session,
+        stylist_id,
+        {"slot_interval_minutes": rules.slot_interval_minutes},
+        {"slot_interval_minutes": interval},
+    )
+    return True
+
+
+def _hours_saved(session: Session, stylist_id: UUID, changed: bool) -> HoursSaved:
+    return HoursSaved(
+        version=_stored_version(session, stylist_id),
+        changed=changed,
+        rules_version=_rules_version(*_stored_rules(session, stylist_id)),
+    )
+
+
+def _window(now: datetime, weeks: int | None) -> dict:
+    return {
+        "weeks": weeks,
+        "open_until": last_open_date(now, weeks),
+        "next_opening": next_opening(now, weeks),
+    }
 
 
 def _times(periods) -> list[dict]:
@@ -204,8 +305,14 @@ def overview(actor: Actor, first: date, last: date) -> Availability:
         blocks: dict[UUID, list] = {}
         for row in repo.blocks(session, first, last):
             blocks.setdefault(row.stylist_id, []).append(dict(row._mapping))
+        rules = {row.stylist_id: _as_rules(row) for row in repo.rules(session)}
+        excluded: dict[UUID, list] = {}
+        for row in repo.exclusions(session):
+            excluded.setdefault(row.stylist_id, []).append(row.service_id)
         stylists = []
         for row in repo.stylists(session):
+            mine = rules.get(row.id, Rules())
+            without = excluded.get(row.id, [])
             week = own.get(row.id, [])
             days = dated.get(row.id, [])
             stylists.append(
@@ -219,9 +326,15 @@ def overview(actor: Actor, first: date, last: date) -> Availability:
                         dict(r._mapping) for r in days if first <= r.date <= last
                     ],
                     "blocks": blocks.get(row.id, []),
+                    "rules": {
+                        **_rules_logged(mine, without),
+                        "version": _rules_version(mine, without),
+                    },
                 }
             )
         listed = {stylist["id"] for stylist in stylists}
+        salon_settings = repo.settings(session)
+        weeks = salon_settings.advance_booking_weeks
         return Availability(
             today=local.date(),
             now_minute=local.hour * 60 + local.minute,
@@ -229,6 +342,11 @@ def overview(actor: Actor, first: date, last: date) -> Availability:
             branches=[dict(r._mapping) for r in repo.branches(session)],
             services=[dict(r._mapping) for r in repo.services(session)],
             salon_hours=_hours(salon),
+            stylists_can_edit=salon_settings.stylists_can_edit,
+            advance_booking={
+                **_window(now, weeks),
+                "choices": [_window(now, choice) for choice in WINDOW_CHOICES],
+            },
             closures=[dict(r._mapping) for r in repo.closures(session, first, last)],
             stylists=stylists,
             bookings=[
@@ -239,32 +357,28 @@ def overview(actor: Actor, first: date, last: date) -> Availability:
         )
 
 
-def save_hours(actor: Actor, stylist_id: UUID, body: SaveHours) -> Saved:
+def save_hours(actor: Actor, stylist_id: UUID, body: SaveHours) -> HoursSaved:
     now = datetime.now(UTC)
     new = _week(body.hours or [])
     with actor.db.transaction() as session:
         advisory_lock(session, STYLIST_LOCK, stylist_id)
         _stylist(session, stylist_id)
         own = _week(repo.own_hours(session, stylist_id))
-        version = _stored_version(session, stylist_id)
-        if own == new:
-            return Saved(version=version, changed=False)
-        if body.version != version:
-            raise _stale()
-        _refuse(
-            _conflicts(
-                session, actor.tenant_id, stylist_id, now, _weekly_change(stylist_id, new)
+        if own != new:
+            if body.version != _stored_version(session, stylist_id):
+                raise _stale()
+            change = _weekly_change(stylist_id, new)
+            _refuse(_conflicts(session, actor.tenant_id, stylist_id, now, change))
+            repo.replace_hours(session, actor.tenant_id, stylist_id, new)
+            actor.audit(
+                session,
+                "stylist_hours.replaced",
+                "stylist",
+                stylist_id,
+                changes={"before": _logged(own), "after": _logged(new)},
             )
-        )
-        repo.replace_hours(session, actor.tenant_id, stylist_id, new)
-        actor.audit(
-            session,
-            "stylist_hours.replaced",
-            "stylist",
-            stylist_id,
-            changes={"before": _logged(own), "after": _logged(new)},
-        )
-        return Saved(version=_stored_version(session, stylist_id), changed=True)
+        interval = _set_interval(actor, session, stylist_id, body.slot_interval_minutes)
+        return _hours_saved(session, stylist_id, own != new or interval)
 
 
 def _future(days: list[date], today: date) -> list[date]:
@@ -273,7 +387,7 @@ def _future(days: list[date], today: date) -> list[date]:
     return days
 
 
-def save_date_hours(actor: Actor, stylist_id: UUID, body: SaveDateHours) -> Saved:
+def save_date_hours(actor: Actor, stylist_id: UUID, body: SaveDateHours) -> HoursSaved:
     now = datetime.now(UTC)
     days = _future(body.dates, india_today(now))
     new = [(p.start_minute, p.end_minute) for p in body.hours or []]
@@ -285,26 +399,25 @@ def save_date_hours(actor: Actor, stylist_id: UUID, body: SaveDateHours) -> Save
             if row.date in stored:
                 stored[row.date].append((row.start_minute, row.end_minute))
         differing = [day for day in days if stored[day] != new]
-        version = _stored_version(session, stylist_id)
-        if not differing:
-            return Saved(version=version, changed=False)
-        if body.version != version:
-            raise _stale()
-        change = _dates_change(stylist_id, differing, new)
-        _refuse(_conflicts(session, actor.tenant_id, stylist_id, now, change))
-        repo.replace_date_hours(session, actor.tenant_id, stylist_id, differing, new)
-        actor.audit(
-            session,
-            "stylist_date_hours.replaced",
-            "stylist",
-            stylist_id,
-            changes={
-                "dates": [day.isoformat() for day in differing],
-                "before": {day.isoformat(): _times(stored[day]) for day in differing},
-                "after": _times(new),
-            },
-        )
-        return Saved(version=_stored_version(session, stylist_id), changed=True)
+        if differing:
+            if body.version != _stored_version(session, stylist_id):
+                raise _stale()
+            change = _dates_change(stylist_id, differing, new)
+            _refuse(_conflicts(session, actor.tenant_id, stylist_id, now, change))
+            repo.replace_date_hours(session, actor.tenant_id, stylist_id, differing, new)
+            actor.audit(
+                session,
+                "stylist_date_hours.replaced",
+                "stylist",
+                stylist_id,
+                changes={
+                    "dates": [day.isoformat() for day in differing],
+                    "before": {day.isoformat(): _times(stored[day]) for day in differing},
+                    "after": _times(new),
+                },
+            )
+        interval = _set_interval(actor, session, stylist_id, body.slot_interval_minutes)
+        return _hours_saved(session, stylist_id, bool(differing) or interval)
 
 
 def _days(first: date, last: date, today: date) -> list[date]:
@@ -431,6 +544,81 @@ def remove_block(actor: Actor, stylist_id: UUID, group_id: UUID) -> Removed:
                 changes=_block_logged(days, rows[0].start_minute, rows[0].end_minute),
             )
         return Removed(removed=len(rows))
+
+
+def save_rules(actor: Actor, stylist_id: UUID, body: SaveRules) -> Saved:
+    new = Rules(
+        body.slot_interval_minutes, body.advance_notice_minutes, body.accepts_bookings
+    )
+    chosen = body.excluded_service_ids
+    with actor.db.transaction() as session:
+        advisory_lock(session, STYLIST_LOCK, stylist_id)
+        _stylist(session, stylist_id)
+        offered = {row.id for row in repo.services(session)}
+        if not offered.issuperset(chosen):
+            raise AppError(404)
+        rules, excluded = _stored_rules(session, stylist_id)
+        version = _rules_version(rules, excluded)
+        if (rules, set(excluded)) == (new, set(chosen)):
+            return Saved(version=version, changed=False)
+        if new.accepts_bookings and offered and offered.issubset(chosen):
+            raise AppError(422, message="Offer at least one service while accepting bookings")
+        if body.version != version:
+            raise _stale()
+        repo.save_rules(
+            session,
+            actor.tenant_id,
+            stylist_id,
+            new.slot_interval_minutes,
+            new.advance_notice_minutes,
+            new.accepts_bookings,
+        )
+        repo.replace_exclusions(
+            session,
+            actor.tenant_id,
+            stylist_id,
+            sorted(set(excluded) - set(chosen)),
+            sorted(set(chosen) - set(excluded)),
+        )
+        _log_rules(
+            actor,
+            session,
+            stylist_id,
+            _rules_logged(rules, excluded),
+            _rules_logged(new, chosen),
+        )
+        return Saved(version=_rules_version(new, chosen), changed=True)
+
+
+def save_settings(actor: Actor, body: SaveSettings) -> SettingsSaved:
+    given = body.model_fields_set
+    with actor.db.transaction() as session:
+        advisory_lock(session, SETTINGS_LOCK, actor.tenant_id)
+        stored = repo.settings(session)
+        can_edit = stored.stylists_can_edit
+        weeks = stored.advance_booking_weeks
+        changes = []
+        if "stylists_can_edit" in given and body.stylists_can_edit != can_edit:
+            changes.append(("stylists_can_edit_changed", can_edit, body.stylists_can_edit))
+            can_edit = body.stylists_can_edit
+            # A stylist write holds its stylist's lock from its check of the switch to its
+            # commit, so none is half way when the switch turns.
+            for stylist_id in repo.every_stylist_id(session):
+                advisory_lock(session, STYLIST_LOCK, stylist_id)
+        if "advance_booking_weeks" in given and body.advance_booking_weeks != weeks:
+            changes.append(("advance_booking_changed", weeks, body.advance_booking_weeks))
+            weeks = body.advance_booking_weeks
+        if changes:
+            repo.save_settings(session, actor.tenant_id, can_edit, weeks)
+        for action, before, after in changes:
+            actor.audit(
+                session,
+                f"salon.{action}",
+                "salon",
+                actor.tenant_id,
+                changes={"before": before, "after": after},
+            )
+        return SettingsSaved(changed=bool(changes))
 
 
 def check(actor: Actor, stylist_id: UUID, body: Check) -> Conflicts:
