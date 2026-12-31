@@ -76,6 +76,9 @@ A direct request for a date outside the window returns no slots, and a hold on i
 - `POST /api/v1/booking/available-dates {salon_id, service_ids, stylist_id|null}` ->
   `{dates["YYYY-MM-DD"...], open_until, next_opening|null}`. Same access and errors as
   `/booking/availability`. Web setting `BOOKING_AVAILABLE_DATES_PATH`.
+- Both `/booking/availability` and `/booking/available-dates` take an optional `reschedule_id`, the
+  caller's own appointment being moved, whose time then counts as free. The web app already sends it
+  to `/booking/availability`, which ignores it today; hold already honours it.
 - Data is read once for the whole window. A date is listed exactly when `/booking/availability`
   returns at least one time for it.
 
