@@ -1,7 +1,11 @@
-"""The one error shape: {"error": {"code", "message", "request_id"}}."""
+"""The one error shape: {"error": {"code", "message", "request_id"}}.
+
+A refusal may put further fields beside those three with `AppError.extra`.
+"""
 
 import logging
 from collections.abc import Mapping
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -40,11 +44,13 @@ class AppError(Exception):
         code: str | None = None,
         message: str | None = None,
         headers: Mapping[str, str] | None = None,
+        extra: Mapping[str, Any] | None = None,  # JSON values only
     ) -> None:
         self.status_code = status_code
         self.code = code
         self.message = message
         self.headers = headers
+        self.extra = extra
         super().__init__(status_code, code)
 
 
@@ -55,9 +61,11 @@ def error_response(
     code: str | None = None,
     message: str | None = None,
     headers: Mapping[str, str] | None = None,
+    extra: Mapping[str, Any] | None = None,
 ) -> JSONResponse:
     default_code, default_message = _DEFAULTS.get(status_code, ("error", "Request failed"))
     body = {
+        **(extra or {}),
         "code": code or default_code,
         "message": message or default_message,
         "request_id": request_id or "",
@@ -76,6 +84,7 @@ async def _handle_app_error(request: Request, error: AppError) -> JSONResponse:
         code=error.code,
         message=error.message,
         headers=error.headers,
+        extra=error.extra,
     )
 
 

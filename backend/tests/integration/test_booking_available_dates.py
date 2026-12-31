@@ -249,3 +249,47 @@ def test_ten_stylists_over_sixty_one_days(client, app, su, salon, headers, peopl
     assert days == 0 if full else days in (60, 61)
     assert len(queries) < 30  # read once, not once per date or per stylist
     assert took < 10
+
+
+# ---------------------------------------------------------------------------
+# Moving an appointment: its own time counts as free
+# ---------------------------------------------------------------------------
+
+
+def fully_booked_day(su, salon, customer_id):
+    """One stylist, open only today + 3, whose single period is the customer's appointment."""
+    day = today() + timedelta(days=3)
+    su.execute("DELETE FROM salon.stylist_hours WHERE stylist_id = %s", (salon.stylist,))
+    su.execute(
+        "INSERT INTO salon.stylist_hours (tenant_id, stylist_id, weekday, start_minute,"
+        " end_minute) VALUES (%s, %s, %s, 600, 630)",
+        (salon.tenant, salon.stylist, day.isoweekday()),
+    )
+    su.execute(
+        "UPDATE salon.tenants SET advance_booking_weeks = NULL WHERE id = %s", (salon.tenant,)
+    )
+    return day, booking(su, salon, customer_id, salon.stylist, day, 600, 630)
+
+
+def test_the_appointment_being_moved_counts_as_free(client, su, salon, headers, customer):
+    day, mine = fully_booked_day(su, salon, customer.id)
+    chosen = {"stylist": salon.stylist}
+    assert day.isoformat() not in dates(client, headers, salon, **chosen)["dates"]
+    assert not has_times(client, su, headers, salon, day, **chosen)
+
+    moving = {**chosen, "reschedule_id": str(mine)}
+    assert day.isoformat() in dates(client, headers, salon, **moving)["dates"]
+    assert has_times(client, su, headers, salon, day, **moving)
+
+
+@pytest.mark.parametrize("path", [DATES, TIMES])
+def test_only_the_callers_own_confirmed_appointment_can_be_moved(
+    client, su, salon, headers, people, path
+):
+    day, theirs = fully_booked_day(su, salon, people.add().id)
+    for reschedule_id in (theirs, uuid4()):
+        sent = body(salon, reschedule_id=str(reschedule_id))
+        if path == TIMES:
+            sent["date"] = day.isoformat()
+        response = client.post(path, json=sent, headers=headers)
+        assert response.status_code == 404, response.text

@@ -82,6 +82,7 @@ def _offer(
     branch_id: UUID,
     service_ids: list[UUID],
     stylist_id: UUID | None,
+    reschedule_id: UUID | None,
 ) -> tuple[BranchInfo, int, list[StylistInfo]]:
     """What availability and available-dates share: the salon, the length of the chosen
     services and the stylists to ask. No stylists when the salon takes no bookings.
@@ -93,6 +94,12 @@ def _offer(
     # A customer's transaction starts with no tenant (app/api/scope.py); without it the row
     # policies on claims match nothing and every time reads as free.
     set_scope(session, Scope(user_id=customer_id, tenant_id=branch.tenant_id))
+
+    # Only the caller's own appointment may count as free.
+    if reschedule_id is not None and (
+        repo.get_appointment_for_reschedule(session, customer_id, reschedule_id) is None
+    ):
+        raise AppError(404, message="Appointment not found or not reschedule-eligible")
 
     if not branch.bookable:
         return branch, 0, []
@@ -131,6 +138,7 @@ def _free_starts(
     last: date,
     now: datetime,
     customer_id: UUID,
+    reschedule_id: UUID | None,
 ) -> Callable[[date], Iterator[list[datetime]]]:
     """Reads `first` to `last` once; the answer gives, for a date in that range, each
     stylist's free start times. Availability and available-dates both use it, so a date is
@@ -146,7 +154,11 @@ def _free_starts(
     def on(day: date) -> Iterator[list[datetime]]:
         for stylist_id in ids:
             yield schedule.day(stylist_id, day, service_ids=service_ids).starts(
-                now, duration, busy.get(stylist_id, {}).get(day, []), customer_id=customer_id
+                now,
+                duration,
+                busy.get(stylist_id, {}).get(day, []),
+                customer_id=customer_id,
+                reschedule_id=reschedule_id,
             )
 
     return on
@@ -160,6 +172,7 @@ def availability(
     service_ids: list[UUID],
     stylist_id: UUID | None,
     date_str: str,
+    reschedule_id: UUID | None = None,
 ) -> list[SlotResponse]:
     """POST /api/v1/booking/availability — T3."""
     req_date = _parse_date(date_str)
@@ -176,6 +189,7 @@ def availability(
         branch_id=branch_id,
         service_ids=service_ids,
         stylist_id=stylist_id,
+        reschedule_id=reschedule_id,
     )
     if not stylists:
         return []
@@ -190,6 +204,7 @@ def availability(
         last=req_date,
         now=now,
         customer_id=customer_id,
+        reschedule_id=reschedule_id,
     )
 
     return [
@@ -209,6 +224,7 @@ def available_dates(
     branch_id: UUID,
     service_ids: list[UUID],
     stylist_id: UUID | None,
+    reschedule_id: UUID | None = None,
 ) -> AvailableDatesResponse:
     """POST /api/v1/booking/available-dates: the open dates that have a free time."""
     now = datetime.now(UTC)
@@ -218,6 +234,7 @@ def available_dates(
         branch_id=branch_id,
         service_ids=service_ids,
         stylist_id=stylist_id,
+        reschedule_id=reschedule_id,
     )
     weeks = repo.get_advance_booking_weeks(session, branch.tenant_id)
     today, last = india_today(now), last_open_date(now, weeks)
@@ -233,6 +250,7 @@ def available_dates(
             last=last,
             now=now,
             customer_id=customer_id,
+            reschedule_id=reschedule_id,
         )
         every = (today + timedelta(days=n) for n in range((last - today).days + 1))
         dates = [day for day in every if any(free(day))]
