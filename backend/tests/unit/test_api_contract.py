@@ -50,18 +50,15 @@ INFRASTRUCTURE = {
 }
 
 _DAY_OFF = (
-    "docs/sprints/sprint-04/DAY_OFF_API.md (D-018 rule 6): the frontend is built on the e2e mock "
-    "only. Only the table and the slot filter exist (app/db/days_off.py); no router, and "
-    "app/core/permissions.py grants no day-off permission, so the real session hides the screens"
+    "docs/sprints/sprint-04/DAY_OFF_API.md (D-018 rule 6): the owner manages leave on the "
+    "Availability screen (/api/v1/partner/availability) instead, so these stay unbuilt; "
+    "app/core/permissions.py grants no owner day-off permission, which hides the old screen"
 )
 # Documented, used by the frontend, and not implemented. Each entry is a decision someone has to
 # take (build it, hide the screen, or accept it); the list may only shrink. A route that gets
 # implemented fails `test_known_gaps_are_still_gaps` until its entry is removed.
 KNOWN_GAPS = {
     # /api/v1/admin/categories was here until S09-02 built it (app/modules/admin/router.py).
-    ("GET", "/api/v1/stylist/day-off"): _DAY_OFF,
-    ("POST", "/api/v1/stylist/day-off"): _DAY_OFF,
-    ("DELETE", "/api/v1/stylist/day-off/{id}"): _DAY_OFF,
     ("GET", "/api/v1/partner/stylists/{stylist_id}/day-off"): _DAY_OFF,
     ("POST", "/api/v1/partner/stylists/{stylist_id}/day-off"): _DAY_OFF,
     ("DELETE", "/api/v1/partner/stylists/{stylist_id}/day-off/{id}"): _DAY_OFF,

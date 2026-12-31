@@ -389,15 +389,15 @@ Admin audience, permissions `super_admin.tenant_categories.read` and `.write`. A
 
 ## Stylist day off (not implemented)
 
-**Not implemented in the backend.** The two frontend screens and their mock exist ([DAY_OFF_API.md](sprints/sprint-04/DAY_OFF_API.md), rule 6 of D-018), but there is no route and no day-off permission is granted, so a real session hides both screens. When the routes are built, the rules of that file apply: one calendar date in India time per row, the upcoming days only (at most 366 rows), and `409` with `error.code` `day_off_has_bookings` or `day_off_exists`.
+**The stylist's routes are built; the owner's are not.** Owners manage leave on the Availability screen (`/api/v1/partner/availability`), so no owner day-off permission is granted and the old owner screen stays hidden. `POST` answers `409` `day_off_exists` or `day_off_has_bookings`. While the owner has switched stylist editing off, `POST` and `DELETE` answer `403` `stylist_editing_off`. Contract: [DAY_OFF_API.md](sprints/sprint-04/DAY_OFF_API.md).
 
 | Endpoint | Role | Permission | Body | Answer |
 |---|---|---|---|---|
 | `GET /api/v1/stylist/day-off` | STYLIST | `stylist.day-off.read` | none | `{"rows": [{"id", "date", "note"}]}` |
-| `POST /api/v1/stylist/day-off` | STYLIST | `stylist.day-off.write` | `{"date", "note"}`; `note` is optional, 120 characters at most | `201` with the new row |
+| `POST /api/v1/stylist/day-off` | STYLIST | `stylist.day-off.write` | `{"date", "note"}`; `note` is optional, 80 characters at most | `201` with the new row |
 | `DELETE /api/v1/stylist/day-off/{id}` | STYLIST | `stylist.day-off.write` | none | `204`; `404` for an unknown or past id |
 | `GET /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.read` | none | `{"rows": [{"id", "date", "note"}]}` |
-| `POST /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | `{"date", "note"}`; `note` is optional, 120 characters at most | `201` with the new row |
+| `POST /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | `{"date", "note"}`; `note` is optional, 80 characters at most | `201` with the new row |
 | `DELETE /api/v1/partner/stylists/{stylist_id}/day-off/{id}` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | none | `204`; `404` for an unknown or past id, or another salon's stylist |
 
 ## Which database role may write `identity.users` (settled for S09-08)

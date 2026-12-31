@@ -278,7 +278,7 @@ Production is `main`; the move from `uat` to `main` needs the Product Owner's ap
 
 | Where | What |
 |---|---|
-| `frontend/apps/web/.env.example` line 52 (`STYLIST_DAY_OFF_PATH`) and `frontend/apps/web/features/management/config.ts` line 285 | The default path `/api/v1/stylist/day-off` matches no route of the API, so the stylist "Day off" screen has nothing to call. Found by generating the API's route list offline on 2026-12-24. How the screen shows this was not checked |
+| `frontend/apps/web/.env.example` line 52 (`STYLIST_DAY_OFF_PATH`) and `frontend/apps/web/features/management/config.ts` line 285 | The default path `/api/v1/stylist/day-off` matches no route of the API, so the stylist "Day off" screen has nothing to call. Found by generating the API's route list offline on 2026-12-24. Fixed 2026-12-31: the route is built |
 | `frontend/apps/admin/.env.example` line 17 (`SUPER_ADMIN_CATEGORIES_PATH`) and `frontend/apps/admin/features/management/config.ts` line 79 | `/api/v1/admin/categories` matches no API route (the API has only `/api/v1/partner/categories`). The Super Admin "Categories" screen has nothing to call |
 | `frontend/apps/web/.env.example` line 39 (`TENANT_ADMIN_STAFF_PATH`) | Not read by any code, and no such API route |
 | `backend/.env.example` | Does not list the email worker settings (`EMAIL_SENDER`, `EMAIL_FROM`, `WEB_BASE_URL`, `SMTP_*`). Lists `POSTGRES_DB`, which nothing reads |

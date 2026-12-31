@@ -82,8 +82,8 @@ describe('day off rules', () => {
     ['2028-01-01', 'Choose a date within the next year.'],
   ])('refuses %s', (date, message) => expect(validateDayOff(date, '', now)).toEqual({ok: false, message}));
   it('counts note characters, not code units', () => {
-    expect(validateDayOff('2026-12-20', '😀'.repeat(120), now).ok).toBe(true);
-    expect(validateDayOff('2026-12-20', 'x'.repeat(121), now)).toEqual({ok: false, message: 'The note can have at most 120 characters.'});
+    expect(validateDayOff('2026-12-20', '😀'.repeat(80), now).ok).toBe(true);
+    expect(validateDayOff('2026-12-20', 'x'.repeat(81), now)).toEqual({ok: false, message: 'The note can have at most 80 characters.'});
   });
   it('shows a date without moving it', () => {
     expect(formatDate('2027-01-14')).toBe('Thu, 14 Jan 2027');
@@ -178,7 +178,7 @@ describe('day off screens', () => {
     expect(items.map(item => item.textContent)).toEqual([`${formatDate(soon)}Family functionRemove`, `${formatDate(later)}Remove`]);
     expect(screen.getByRole('button', {name: `Remove day off on ${formatDate(soon)}`})).toBeInTheDocument();
     expect(screen.getByLabelText('Date')).toHaveAttribute('min', todayIST());
-    expect(screen.getByLabelText('Note (optional)')).toHaveAttribute('maxlength', '120');
+    expect(screen.getByLabelText('Note (optional)')).toHaveAttribute('maxlength', '80');
     expect(screen.getByRole('navigation').textContent).toContain('Day off');
   });
 
