@@ -270,6 +270,18 @@ def load_schedule(
         "SELECT stylist_id, service_id FROM salon.stylist_service_exclusions" + mine
     ):
         excluded.setdefault(row.stylist_id, set()).add(row.service_id)
+    terms: dict[UUID, dict[UUID, Terms]] = {}
+    for row in rows(
+        "SELECT stylist_id, service_id, price, duration_minutes, buffer_minutes"
+        " FROM salon.stylist_service_terms" + mine
+    ):
+        terms.setdefault(row.stylist_id, {})[row.service_id] = Terms(
+            row.price, row.duration_minutes, row.buffer_minutes
+        )
+    limits = {
+        row.stylist_id: row.daily_limit
+        for row in rows("SELECT stylist_id, daily_limit FROM salon.stylist_daily_limits" + mine)
+    }
     return Schedule(
         closures=frozenset(row.on_date for row in closures),
         leave=frozenset(days_off(session, ids, first, last)),
@@ -280,6 +292,8 @@ def load_schedule(
         rules=rules,
         excluded={stylist: frozenset(services) for stylist, services in excluded.items()},
         advance_weeks=repo.get_advance_booking_weeks(session, tenant_id),
+        terms=terms,
+        limits=limits,
     )
 
 
