@@ -178,6 +178,14 @@ def has_closure_on(session: Session, tenant_id: UUID, on_date: Any) -> bool:
     return row is not None
 
 
+def get_advance_booking_weeks(session: Session, tenant_id: UUID) -> int | None:
+    """How many weeks ahead the salon takes bookings; None is the rolling 60 days."""
+    return session.execute(
+        text("SELECT advance_booking_weeks FROM salon.tenants WHERE id = :tenant"),
+        {"tenant": tenant_id},
+    ).scalar_one_or_none()
+
+
 # ---------------------------------------------------------------------------
 # Busy times (from stylist_claims)
 # ---------------------------------------------------------------------------
@@ -191,6 +199,18 @@ def get_busy_for_stylist(
     day_end: datetime,
 ) -> list[Busy]:
     """Active claims for a stylist on a given day (UTC range covering the India day)."""
+    found = get_busy_for_stylists(session, tenant_id, [stylist_id], day_start, day_end)
+    return found.get(stylist_id, [])
+
+
+def get_busy_for_stylists(
+    session: Session,
+    tenant_id: UUID,
+    stylist_ids: list[UUID],
+    start: datetime,
+    end: datetime,
+) -> dict[UUID, list[Busy]]:
+    """Active claims of these stylists that overlap [start, end), by stylist."""
     rows = session.execute(
         text(
             """
@@ -199,21 +219,22 @@ def get_busy_for_stylist(
                 upper(sc.during) AS ends_at,
                 CASE WHEN sc.hold_id IS NOT NULL THEN h.customer_id ELSE NULL END AS cust,
                 sc.appointment_id,
-                sc.hold_id IS NOT NULL AS is_hold
+                sc.hold_id IS NOT NULL AS is_hold,
+                sc.stylist_id
             FROM booking.stylist_claims sc
             LEFT JOIN booking.holds h ON h.id = sc.hold_id
             WHERE sc.tenant_id = :tenant_id
-              AND sc.stylist_id = :stylist_id
-              AND lower(sc.during) < :day_end
-              AND upper(sc.during) > :day_start
+              AND sc.stylist_id = ANY(:stylist_ids)
+              AND lower(sc.during) < :end
+              AND upper(sc.during) > :start
               AND (sc.expires_at IS NULL OR sc.expires_at > now())
             """
         ),
         {
             "tenant_id": str(tenant_id),
-            "stylist_id": str(stylist_id),
-            "day_start": day_start.isoformat(),
-            "day_end": day_end.isoformat(),
+            "stylist_ids": list(stylist_ids),
+            "start": start.isoformat(),
+            "end": end.isoformat(),
         },
     ).all()
 
@@ -222,16 +243,18 @@ def get_busy_for_stylist(
             return datetime.now(UTC)
         return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
-    return [
-        Busy(
-            start=_utc(r[0]),
-            end=_utc(r[1]),
-            customer_id=r[2],
-            appointment_id=r[3],
-            is_hold=bool(r[4]),
+    found: dict[UUID, list[Busy]] = {}
+    for r in rows:
+        found.setdefault(r[5], []).append(
+            Busy(
+                start=_utc(r[0]),
+                end=_utc(r[1]),
+                customer_id=r[2],
+                appointment_id=r[3],
+                is_hold=bool(r[4]),
+            )
         )
-        for r in rows
-    ]
+    return found
 
 
 # ---------------------------------------------------------------------------
