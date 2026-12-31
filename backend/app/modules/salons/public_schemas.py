@@ -12,6 +12,8 @@ class PublicService(BaseModel):
     name: str
     category: str
     price: float
+    price_varies: bool
+    """Stylists charge differently; `price` is the lowest."""
     minutes: int
 
 
