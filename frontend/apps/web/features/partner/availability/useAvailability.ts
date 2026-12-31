@@ -2,7 +2,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {addDays, addMonths, daysBetween, monthStart, monthWeeks, plural, weekStart, type DateKey} from '../calendar/dates';
 import type {CalendarView} from '../calendar/useCalendar';
-import {addBlock, addLeave, checkChange, loadAvailability, previewSlots, removeBlock, removeLeave, saveDateHours, saveHours, saveRules, saveSettings} from './actions';
+import {addBlock, addLeave, addLeaveDates, checkChange, loadAvailability, previewSlots, removeBlock, removeLeave, saveDateHours, saveHours, saveRules, saveSettings} from './actions';
 import type {Appointment, Data, Failure, Loaded, LoadResult, PreviewResult, Proposal, Rules, Stylist} from './model';
 import {
   applyRule, checkBlock, checkDay, checkLeave, checkReason, checkWeek, contiguous, dayRule, groupBlocks, isoWeekday, MAX_LEAVE_AHEAD,
@@ -146,6 +146,8 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
     return 'None of these dates can be changed. Choose other weekdays.';
   };
   const invalid = !hoursWanted ? null
+    // Leave takes no interval, and one press must be one request.
+    : closing && intervalDirty ? 'Save the new slot interval before closing days: discard one of the two changes.'
     : checkDay(rule) ?? (scope !== 'date' && scopeDays.length === 0 ? 'Choose at least one weekday.' : weekly ? checkWeek(proposedWeek) : targets.length === 0 ? noDates() : null);
   const locked = saving !== null || unsure;
   const canSave = canWrite && ready && !unsure && !invalid && (hoursWanted || intervalDirty);
@@ -156,11 +158,10 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
     : `Changes ${plural(targets.length, 'date')}.`;
 
   // Booking rules
-  const known = (ids: string[]) => ids.filter((id) => data.services.some((s) => s.id === id));
-  const savedRules: RulesDraft = {notice: stylist.rules.notice, accepts: stylist.rules.accepts, excluded: known(stylist.rules.excluded)};
+  const savedRules: RulesDraft = {notice: stylist.rules.notice, accepts: stylist.rules.accepts, excluded: stylist.rules.excluded};
   const rules = rulesDraft ?? savedRules;
   const rulesDirty = rulesDraft !== null && !sameRules(rulesDraft, savedRules);
-  const rulesInvalid = rules.accepts && data.services.length > 0 && known(rules.excluded).length === data.services.length
+  const rulesInvalid = rules.accepts && data.services.length > 0 && data.services.every((service) => rules.excluded.includes(service.id))
     ? 'Choose at least one service, or switch off scheduled appointments.'
     : null;
   const canSaveRules = canWrite && ready && !unsure && rulesDirty && !rulesInvalid;
@@ -286,23 +287,29 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
   /** Keeps what is on screen, whatever the answer: a reload must not replace it. */
   const pinHours = () => setDraft(rule);
 
-  const saveWeekly = async (id: string, fail: Fail, week: Range[] | null) => {
+  const saveWeekly = async (id: string, fail: Fail, week: Range[] | null, slots?: number) => {
     const before = stylist.ownHours ? stylist.hours : null;
-    const result = await guarded(id, fail, {hours: week}, HOURS_CLASH, () => saveHours(id, stylist.version, week));
+    const previousSlots = slots === undefined ? undefined : stylist.rules.interval;
+    const result = await guarded(id, fail, {hours: week}, HOURS_CLASH, () => saveHours(id, stylist.version, week, slots));
     if (!result) return false;
-    patch(id, () => ({hours: week ?? data.salonHours, ownHours: week !== null, version: result.version}));
+    patch(id, (s) => ({
+      hours: week ?? data.salonHours, ownHours: week !== null, version: result.version,
+      rules: {...s.rules, interval: slots ?? s.rules.interval, version: result.rulesVersion},
+    }));
     return {
       text: result.changed ? 'Availability saved.' : 'These hours were already saved.',
-      undo: result.changed ? {scope: 'hours' as const, send: () => saveHours(id, result.version, before)} : undefined,
+      undo: result.changed ? {scope: 'hours' as const, send: () => saveHours(id, result.version, before, previousSlots)} : undefined,
     };
   };
 
-  const saveDates = async (id: string, fail: Fail, dates: DateKey[], periods: Span[] | null) => {
+  const saveDates = async (id: string, fail: Fail, dates: DateKey[], periods: Span[] | null, slots?: number) => {
     const before = dates.map((day) => periodsOn(stylist, day));
-    const result = await guarded(id, fail, {dateHours: {dates, hours: periods}}, HOURS_CLASH, () => saveDateHours(id, stylist.version, dates, periods));
+    const previousSlots = slots === undefined ? undefined : stylist.rules.interval;
+    const result = await guarded(id, fail, {dateHours: {dates, hours: periods}}, HOURS_CLASH, () => saveDateHours(id, stylist.version, dates, periods, slots));
     if (!result) return false;
     patch(id, (s) => ({
       version: result.version,
+      rules: {...s.rules, interval: slots ?? s.rules.interval, version: result.rulesVersion},
       dateHours: [...s.dateHours.filter((h) => !dates.includes(h.date)), ...dates.flatMap((day) => (periods ?? []).map((p) => ({date: day, ...p})))],
     }));
     // One request can only put back one set of hours, so dates that differed cannot be undone.
@@ -310,34 +317,21 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
     const previous = before[0]?.length ? before[0] : null;
     return {
       text: result.changed ? 'Availability saved.' : 'These hours were already saved.',
-      undo: result.changed && same ? {scope: 'hours' as const, send: () => saveDateHours(id, result.version, dates, previous)} : undefined,
+      undo: result.changed && same ? {scope: 'hours' as const, send: () => saveDateHours(id, result.version, dates, previous, previousSlots)} : undefined,
     };
   };
 
-  /** A closed date, week or month is full-day leave, one request for each unbroken run of dates. */
+  /** A closed date, week or month is full-day leave on those dates, all saved or none. */
   const closeDates = async (id: string, fail: Fail) => {
-    const runs = contiguous(targets);
-    const conflicts: Appointment[] = [];
-    for (const leave of runs) {
-      const checked = await checkChange(id, {leave});
-      if (!checked.ok) return fail(checked);
-      conflicts.push(...checked.conflicts);
-    }
-    if (conflicts.length) return fail(conflicts, LEAVE_CLASH);
-    let added = 0;
-    for (const [index, leave] of runs.entries()) {
-      const result = await addLeave(id, leave.from, leave.to, '');
-      if (!result.ok) {
-        await reload();
-        const done = index ? `Only the dates before ${leave.from} were saved. ` : '';
-        return fail({...result, message: done + (result.status === 409 ? conflictText(result) : result.message)});
-      }
-      added += result.count;
-    }
-    const only = runs.length === 1 && added === targets.length ? runs[0] : undefined;
+    const dates = targets;
+    const result = await guarded(id, fail, {leave: {dates}}, LEAVE_CLASH, () => addLeaveDates(id, dates, ''));
+    if (!result) return false;
+    // Removing takes a range, so it undoes only an unbroken run whose days were all new.
+    const [run, ...others] = contiguous(dates);
+    const whole = run && others.length === 0 && result.count === dates.length ? run : undefined;
     return {
-      text: added ? 'Leave added. Customers can no longer book those days.' : 'Those days were already on leave.',
-      undo: only && {scope: 'hours' as const, send: () => removeLeave(id, only.from, only.to)},
+      text: result.count ? 'Leave added. Customers can no longer book those days.' : 'Those days were already on leave.',
+      undo: whole && {scope: 'hours' as const, send: () => removeLeave(id, whole.from, whole.to)},
     };
   };
 
@@ -348,27 +342,19 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
     if (!canSave) return false;
     return run('hours', 'hours', async (id, fail) => {
       if (hoursWanted) pinHours();
-      let done: Notice | false = {text: 'Availability saved.'};
+      let done: Notice | false;
       if (hoursWanted) {
+        // A new slot interval goes with the hours, in the same request.
+        const slots = intervalDirty ? interval : undefined;
         done = closing ? await closeDates(id, fail)
-          : weekly ? await saveWeekly(id, fail, proposedWeek)
-          : await saveDates(id, fail, targets, rangesFromRule(rule));
-        if (!done) return false;
+          : weekly ? await saveWeekly(id, fail, proposedWeek, slots)
+          : await saveDates(id, fail, targets, rangesFromRule(rule), slots);
+      } else {
+        const result = await putRules(id, fail, {...currentRules, interval});
+        if (result) patch(id, (s) => ({rules: {...s.rules, interval, version: result.version}}));
+        done = result && {text: 'Availability saved.', undo: result.changed ? {scope: 'hours', send: () => saveRules(id, result.version, currentRules)} : undefined};
       }
-      if (intervalDirty) {
-        const failInterval: Fail = (result, message) =>
-          hoursWanted && !Array.isArray(result) ? fail({...result, message: `The hours were saved, but the slot interval was not. ${result.message}`}) : fail(result, message);
-        const result = await putRules(id, failInterval, {...currentRules, interval});
-        if (!result) {
-          if (hoursWanted) setDraft(null);
-          return false;
-        }
-        patch(id, (s) => ({rules: {...s.rules, interval, version: result.version}}));
-        // Two saves cannot be undone in one.
-        done = hoursWanted || !result.changed
-          ? {text: 'Availability saved.'}
-          : {text: 'Availability saved.', undo: {scope: 'hours', send: () => saveRules(id, result.version, currentRules)}};
-      }
+      if (!done) return false;
       setDraft(null);
       setIntervalDraft(null);
       setPending(null);
@@ -447,7 +433,7 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
       const result = await direct(fail, () => removeBlock(id, item.groupId));
       if (!result) return false;
       await reload();
-      // It can be put back only when every day of it is in view, unbroken, and still allowed.
+      // The whole block is read, even past the loaded dates. It goes back only if unbroken and still allowed.
       const whole = result.count === item.days && daysBetween(item.from, item.to).length === item.days
         && item.from >= today && !(item.from === today && item.end <= data.nowMinute);
       say(
@@ -459,7 +445,7 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
 
   const submitRules = () => {
     if (!canSaveRules) return;
-    const next: Rules = {interval: stylist.rules.interval, notice: rules.notice, accepts: rules.accepts, excluded: known(rules.excluded)};
+    const next: Rules = {interval: stylist.rules.interval, notice: rules.notice, accepts: rules.accepts, excluded: rules.excluded};
     void run('rules', 'rules', async (id, fail) => {
       setRulesDraft(rules);
       const result = await putRules(id, fail, next);

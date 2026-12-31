@@ -44,10 +44,10 @@ export function fakeApi(replies: Record<string, (call: Call) => Reply> = {}, per
   const calls: Call[] = [];
   const all: Record<string, (call: Call) => Reply> = {
     'GET board': () => ({body: availability()}),
-    'PUT hours': () => ({body: {version: 'v2', changed: true}}),
+    'PUT hours': () => ({body: {version: 'v2', changed: true, rules_version: 'r2'}}),
     'POST leave': () => ({body: {added: 1}}),
     'DELETE leave': () => ({body: {removed: 1}}),
-    'PUT date-hours': () => ({body: {version: 'v2', changed: true}}),
+    'PUT date-hours': () => ({body: {version: 'v2', changed: true, rules_version: 'r2'}}),
     'POST blocks': () => ({body: {added: 1, group_id: GROUP}}),
     'DELETE blocks': () => ({body: {removed: 1}}),
     'PUT rules': () => ({body: {version: 'r2', changed: true}}),

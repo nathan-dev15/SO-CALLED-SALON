@@ -34,7 +34,9 @@ export const availabilityResponse = z.object({
   })),
   bookings: z.array(z.object({...span, stylist_id: id, status: z.string()})),
 });
-export const hoursResponse = z.object({version, changed: z.boolean()});
+export const rulesResponse = z.object({version, changed: z.boolean()});
+/** A save of hours may carry the slot interval, so it answers the rules' version too. */
+export const hoursResponse = rulesResponse.extend({rules_version: version});
 export const addedResponse = z.object({added: z.number().int()});
 export const removedResponse = z.object({removed: z.number().int()});
 export const blockResponse = z.object({added: z.number().int(), group_id: id.nullish()});
@@ -70,6 +72,7 @@ export type Failure = {ok: false; message: string; signIn?: boolean; status?: nu
 export type Loaded = {data: Data; from: DateKey; to: DateKey};
 export type LoadResult = ({ok: true} & Loaded) | Failure;
 export type SaveResult = {ok: true; version: Version; changed: boolean} | Failure;
+export type HoursResult = {ok: true; version: Version; changed: boolean; rulesVersion: Version} | Failure;
 export type LeaveResult = {ok: true; count: number} | Failure;
 export type BlockResult = {ok: true; count: number; groupId: string | null} | Failure;
 export type SettingsResult = {ok: true; changed: boolean} | Failure;
@@ -78,10 +81,12 @@ export type ClosedReason = z.infer<typeof previewResponse>['closed_reason'];
 export type Slot = {start: number; reason: z.infer<typeof previewResponse>['slots'][number]['reason']};
 export type PreviewResult = {ok: true; slots: Slot[]; closedReason: ClosedReason} | Failure;
 export type BlockSpan = {from: DateKey; to: DateKey} & Span;
+/** Full-day leave: every day from one to another, or the chosen dates. */
+export type LeaveDays = {from: DateKey; to: DateKey} | {dates: DateKey[]};
 /** What to check: weekly hours (`null`: the salon's), leave, the hours of some dates (`null`: weekly), or a block. */
 export type Proposal =
   | {hours: Range[] | null}
-  | {leave: {from: DateKey; to: DateKey}}
+  | {leave: LeaveDays}
   | {dateHours: {dates: DateKey[]; hours: Span[] | null}}
   | {block: BlockSpan};
 

@@ -144,7 +144,7 @@ describe('owner availability', () => {
     let reads = 0;
     const {api} = await open({
       'GET board': () => ({body: availability({}, ++reads > 1 ? {version: 'v9', own_hours: true} : {})}),
-      'PUT hours': (call) => (call.body.version === 'v9' ? {body: {version: 'v10', changed: true}} : {body: {error: {code: 'stale_version'}}, status: 409}),
+      'PUT hours': (call) => (call.body.version === 'v9' ? {body: {version: 'v10', changed: true, rules_version: 'r1'}} : {body: {error: {code: 'stale_version'}}, status: 409}),
     });
     weekly();
     endEvening('19:00');
@@ -235,11 +235,11 @@ const named = (name: RegExp) => () => editor().getByRole('button', {name});
 const trip = [{date: '2027-01-05', reason: 'Trip'}, {date: '2027-01-06', reason: 'Trip'}];
 const notice = () => fireEvent.click(screen.getByRole('button', {name: '30 min'}));
 const actions = [
-  {name: 'save date hours', method: 'PUT', action: 'date-hours', reply: {version: 'v2', changed: true}, busy: /^Saving/, setup: () => endEvening('19:00'), button: () => saveButton()},
-  {name: 'save weekly hours', method: 'PUT', action: 'hours', reply: {version: 'v2', changed: true}, busy: /^Saving/, setup: () => {weekly(); endEvening('19:00');}, button: () => saveButton()},
+  {name: 'save date hours', method: 'PUT', action: 'date-hours', reply: {version: 'v2', changed: true, rules_version: 'r2'}, busy: /^Saving/, setup: () => endEvening('19:00'), button: () => saveButton()},
+  {name: 'save weekly hours', method: 'PUT', action: 'hours', reply: {version: 'v2', changed: true, rules_version: 'r2'}, busy: /^Saving/, setup: () => {weekly(); endEvening('19:00');}, button: () => saveButton()},
   {name: 'close a week', method: 'POST', action: 'leave', reply: {added: 3}, busy: /^Saving/, setup: () => {scopeTo(/^This week/); fireEvent.click(screen.getByRole('switch', {name: /Open for bookings/}));}, button: () => saveButton()},
-  {name: 'reset to weekly', method: 'PUT', action: 'date-hours', reply: {version: 'v2', changed: true}, busy: /^Saving/, over: {date_hours: [{date: '2026-12-31', start_minute: 600, end_minute: 700}]}, setup: () => {}, button: named(/weekly schedule|^Saving/)},
-  {name: 'use salon hours', method: 'PUT', action: 'hours', reply: {version: 'v2', changed: true}, busy: /^Saving/, setup: () => hoursTab(), button: named(/salon hours|^Saving/)},
+  {name: 'reset to weekly', method: 'PUT', action: 'date-hours', reply: {version: 'v2', changed: true, rules_version: 'r2'}, busy: /^Saving/, over: {date_hours: [{date: '2026-12-31', start_minute: 600, end_minute: 700}]}, setup: () => {}, button: named(/weekly schedule|^Saving/)},
+  {name: 'use salon hours', method: 'PUT', action: 'hours', reply: {version: 'v2', changed: true, rules_version: 'r2'}, busy: /^Saving/, setup: () => hoursTab(), button: named(/salon hours|^Saving/)},
   {name: 'save interval', method: 'PUT', action: 'rules', reply: {version: 'r2', changed: true}, busy: /^Saving/, setup: () => press('30 min'), button: () => saveButton()},
   {name: 'add leave', method: 'POST', action: 'leave', reply: {added: 1}, busy: /^Blocking/, setup: () => leaveTab(), button: () => addButton()},
   {name: 'add a block', method: 'POST', action: 'blocks', reply: {added: 1, group_id: GROUP}, busy: /^Blocking/, setup: () => {leaveTab(); press('Some hours');}, button: () => addButton()},
@@ -298,7 +298,7 @@ describe.each(actions)('$name', ({method, action, reply, busy, setup, button, ov
 
 describe('the phone save sheet', () => {
   it('sends one request and closes when the answer arrives', async () => {
-    const gate = held({version: 'v2', changed: true});
+    const gate = held({version: 'v2', changed: true, rules_version: 'r2'});
     const {api} = await open({'PUT hours': gate.reply});
     weekly();
     endEvening('19:00');
@@ -406,7 +406,9 @@ describe('apply to a date, week or month', () => {
     fireEvent.click(screen.getByRole('switch', {name: /Open for bookings/}));
     fireEvent.click(saveButton());
     await screen.findByText(/Leave added/);
-    expect(api.of('POST', 'leave').map((c) => c.body)).toEqual([{from: '2026-12-30', to: '2027-01-02', reason: ''}]);
+    const dates = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'];
+    expect(api.of('POST', 'check').map((c) => c.body)).toEqual([{leave: {dates}}]);
+    expect(api.of('POST', 'leave').map((c) => c.body)).toEqual([{dates, reason: ''}]);
     expect(api.of('PUT', 'date-hours')).toHaveLength(0);
   });
 
@@ -422,6 +424,81 @@ describe('apply to a date, week or month', () => {
   });
 });
 
+describe('closing and saving in one request', () => {
+  const closeDay = () => fireEvent.click(screen.getByRole('switch', {name: /Open for bookings/}));
+
+  it('closes a month with gaps in one request, and offers no undo that could remove other leave', async () => {
+    const {api} = await open({'POST leave': () => ({body: {added: 26}})});
+    fireEvent.click(screen.getByRole('button', {name: 'Next week'}));
+    fireEvent.click(day('2027-01-04'));
+    scopeTo(/^This month/);
+    closeDay();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    fireEvent.click(saveButton());
+    await screen.findByText(/Leave added/);
+    expect(api.of('POST', 'check')).toHaveLength(1);
+    expect(api.of('POST', 'leave')).toHaveLength(1);
+    expect(api.of('POST', 'leave')[0]!.body.dates).toHaveLength(26);
+    expect(screen.queryByRole('button', {name: 'Undo'})).not.toBeInTheDocument();
+  });
+
+  it('undoes a closed week of unbroken dates, when all of them were new', async () => {
+    const {api} = await open({'POST leave': () => ({body: {added: 4}}), 'DELETE leave': () => ({body: {removed: 4}})});
+    scopeTo(/^This week/);
+    closeDay();
+    fireEvent.click(saveButton());
+    await screen.findByText(/Leave added/);
+    fireEvent.click(screen.getByRole('button', {name: 'Undo'}));
+    await screen.findByText('Change undone.');
+    expect(api.of('DELETE', 'leave')[0]!.query.toString()).toBe('from=2026-12-30&to=2027-01-02');
+  });
+
+  it('will not send closed days and a new slot interval as two requests', async () => {
+    const {api} = await open();
+    press('30 min');
+    closeDay();
+    expect(screen.getByRole('alert')).toHaveTextContent('slot interval');
+    expect(saveButton()).toBeDisabled();
+    expect(api.of('POST', 'leave')).toHaveLength(0);
+  });
+
+  it('saves date hours and the slot interval in one request, and undoes both in one', async () => {
+    const {api} = await open();
+    press('30 min');
+    endEvening('19:00');
+    fireEvent.click(saveButton());
+    await screen.findByText('Availability saved.');
+    expect(api.of('PUT', 'date-hours')).toHaveLength(1);
+    expect(api.of('PUT', 'date-hours')[0]!.body.slot_interval_minutes).toBe(30);
+    expect(api.of('PUT', 'rules')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', {name: 'Undo'}));
+    await screen.findByText('Change undone.');
+    expect(api.of('PUT', 'date-hours')[1]!.body).toEqual({version: 'v2', dates: ['2026-12-31'], hours: null, slot_interval_minutes: 15});
+  });
+
+  it('saves weekly hours and the slot interval in one request', async () => {
+    const {api} = await open();
+    weekly();
+    press('30 min');
+    endEvening('19:00');
+    fireEvent.click(saveButton());
+    await screen.findByText('Availability saved.');
+    expect(api.of('PUT', 'hours')[0]!.body.slot_interval_minutes).toBe(30);
+    expect(api.of('PUT', 'rules')).toHaveLength(0);
+  });
+
+  it('keeps both the hours and the interval when the one save is refused', async () => {
+    await open({'PUT date-hours': () => ({body: {}, status: 422})});
+    press('30 min');
+    endEvening('19:00');
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(/did not accept/)).toBeInTheDocument();
+    expect(screen.queryByText(/slot interval was not/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Evening session to')).toHaveValue('19:00');
+    expect(screen.getByRole('button', {name: '30 min'})).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
 describe('blocks', () => {
   it('shows a block on the day and lists it', async () => {
     await open({'GET board': () => ({body: availability({}, {blocks: [block('2026-12-31')]})})});
@@ -429,6 +506,21 @@ describe('blocks', () => {
     expect(day('2026-12-31')).toHaveAccessibleName(/1 block/);
     leaveTab();
     expect(screen.getByRole('button', {name: 'Remove Training, Thu 31 Dec · 3:00 PM to 4:00 PM'})).toBeInTheDocument();
+  });
+
+  it('shows a block that runs past the loaded dates whole, and puts it back whole', async () => {
+    // Read up to 30 January; the block runs into February.
+    const dates = ['2027-01-29', '2027-01-30', '2027-01-31', '2027-02-01'];
+    const {api} = await open({
+      'GET board': () => ({body: availability({}, {blocks: dates.map((date) => block(date))})}),
+      'DELETE blocks': () => ({body: {removed: 4}}),
+    });
+    leaveTab();
+    press('Remove Training, Fri 29 Jan to Mon 1 Feb · 3:00 PM to 4:00 PM');
+    await screen.findByText('Block removed.');
+    fireEvent.click(screen.getByRole('button', {name: 'Undo'}));
+    await screen.findByText('Change undone.');
+    expect(api.of('POST', 'blocks')[0]!.body).toEqual({from: '2027-01-29', to: '2027-02-01', start_minute: 900, end_minute: 960, reason: 'Training'});
   });
 
   it('checks and adds some hours', async () => {
