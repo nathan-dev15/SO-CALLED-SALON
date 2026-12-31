@@ -16,7 +16,7 @@ const all = ['tenant_admin.services.read', 'tenant_admin.services.write'];
 function answer(status: number, body: unknown = {}, permissions = all, role = 'TENANT_ADMIN') {
   return stubBackend({SESSION_ENDPOINT: {body: {role, permissions}}, TENANT_ADMIN_SERVICES_PATH: {status, body}});
 }
-const sent = (mock: ReturnType<typeof answer>) => mock.mock.calls.map(([url, init]) => ({url: String(url), init: init as unknown as RequestInit})).filter(({url}) => url.includes('SERVICES')).map(({init}) => ({method: init.method, body: JSON.parse(String(init.body))}));
+const sent = (mock: ReturnType<typeof answer>) => (mock.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => ({url: String(url), init})).filter(({url}) => url.includes('SERVICES')).map(({init}) => ({method: init.method, body: JSON.parse(String(init.body))}));
 
 describe('service actions', () => {
   beforeEach(() => jar.get.mockReturnValue({value: 'test-token'}));
