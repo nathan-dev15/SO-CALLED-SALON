@@ -1,5 +1,5 @@
 import 'server-only';
-import {cookies} from 'next/headers';import {notFound,redirect} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,getSession} from '../../lib/session';import {moduleFor,type Module} from './config';import {adaptOwnerResponse} from './adapt';import {adaptStylistResponse} from './adapt-stylist';import {EDITING_OFF,EDITING_OFF_CODE} from './day-off-model';
+import {cookies} from 'next/headers';import {notFound,redirect} from 'next/navigation';import {z} from 'zod';import {backend} from '../../lib/backend';import {cookieName,getSession} from '../../lib/session';import {moduleFor,type Module} from './config';import {adaptOwnerResponse} from './adapt';import {adaptStylistResponse} from './adapt-stylist';import {EDITING_OFF,EDITING_OFF_CODE} from './day-off-model';import {clashMessage} from './booking-clash';
 const row=z.object({id:z.string().min(1),values:z.record(z.string(),z.union([z.string(),z.number(),z.boolean(),z.null()]))});
 const event=z.object({id:z.string(),title:z.string(),start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true}),stylist_id:z.string(),stylist_name:z.string(),status:z.string()});
 const dataSchema=z.object({rows:z.array(row).optional(),metrics:z.array(z.object({label:z.string(),value:z.union([z.string(),z.number()])})).optional(),events:z.array(event).optional(),next_cursor:z.string().nullable().optional()});
@@ -78,7 +78,11 @@ const conflicts:Record<string,string>={
   availability:overlap,
 };
 const errorBody=z.object({error:z.object({code:z.string()})});
-async function errorCode(response:Response){const body=errorBody.safeParse(await response.json().catch(()=>null));return body.success?body.data.error.code:undefined;}
+const errorCode=(body:unknown)=>{const parsed=errorBody.safeParse(body);return parsed.success?parsed.data.error.code:undefined;};
+/** Why a save was refused. The salon's hours and holidays also list the bookings in the way. */
+async function refused(slug:string,response:Response){const body:unknown=await response.json().catch(()=>null);
+  const clash=slug==='working-hours'||slug==='holidays'?clashMessage(body):null;
+  return clash??refusal(slug,response.status,errorCode(body));}
 // The message is chosen here by status and code; the backend's own text is not shown.
 function refusal(slug:string,status:number,code?:string){
   if(status===409)return conflicts[slug]??'This conflicts with an existing record.';
@@ -102,7 +106,7 @@ const values:Record<string,string|number>={};for(const field of mod.fields){cons
 // Spread counts characters as the backend does; `length` would count an emoji twice.
 if(field.maxLength&&[...raw.trim()].length>field.maxLength)return `The ${field.name} can have at most ${field.maxLength} characters.`;if(field.options&&!field.options.includes(raw))return 'Invalid choice.';if(field.type==='number'){const n=Number(raw);if(!Number.isFinite(n)||n<0||(field.name==='duration_minutes'&&(!Number.isInteger(n)||n===0)))return 'Invalid number.';values[field.name]=n;}else{if(field.type==='email'&&!z.email().safeParse(raw).success)return 'Invalid email.';if(field.type==='date'&&!z.iso.date().safeParse(raw).success)return 'Invalid date.';if(field.type==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(raw))return 'Invalid time.';values[field.name]=raw.trim();}}
 const {start,end}=values;if(typeof start==='string'&&typeof end==='string'&&end<=start)return 'End time must be after start time.';
-try{const response=await backend(mod.endpoint,{method:id?'PATCH':'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({id,values})});return response.ok?'Saved.':refusal(slug,response.status,await errorCode(response));}catch{return 'Service unavailable.';}}
+try{const response=await backend(mod.endpoint,{method:id?'PATCH':'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({id,values})});return response.ok?'Saved.':await refused(slug,response);}catch{return 'Service unavailable.';}}
 
 
 const stylistId = z.guid();
