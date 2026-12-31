@@ -15,6 +15,8 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.modules.account import router as account_router
 from app.modules.admin import router as admin_router
+from app.modules.availability import day_off_router
+from app.modules.availability import owner_router as owner_availability_router
 from app.modules.availability import router as availability_router
 from app.modules.billing.router import admin_router as billing_admin_router
 from app.modules.billing.router import partner_router as billing_partner_router
@@ -103,6 +105,8 @@ def create_app(
         catalog_router,
         staff_router,
         availability_router,
+        owner_availability_router,
+        day_off_router,
         tenants_router,
         admin_router,
         booking_router,

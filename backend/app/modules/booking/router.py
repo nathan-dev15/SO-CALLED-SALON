@@ -15,11 +15,19 @@ from app.api.access import allow
 from app.api.scope import CallerDatabase, caller_database
 from app.api.services import get_services
 from app.core.permissions import Role
-from app.core.rate_limit import BOOKING_AVAILABILITY, BOOKING_HOLD, BOOKING_MUTATE, Limit
+from app.core.rate_limit import (
+    BOOKING_AVAILABILITY,
+    BOOKING_DATES,
+    BOOKING_HOLD,
+    BOOKING_MUTATE,
+    Limit,
+)
 from app.modules.booking import service
 from app.modules.booking.schemas import (
     AppointmentResponse,
     AvailabilityRequest,
+    AvailableDatesRequest,
+    AvailableDatesResponse,
     CancelRequest,
     ConfirmRequest,
     HoldRequest,
@@ -71,6 +79,27 @@ def booking_availability(
             service_ids=list(dict.fromkeys(body.service_ids)),
             stylist_id=body.stylist_id,
             date_str=body.date,
+            reschedule_id=body.reschedule_id,
+        )
+
+
+@router.post(
+    "/available-dates",
+    dependencies=[Depends(_customer_access), Depends(_account_limit(BOOKING_DATES))],
+)
+def booking_available_dates(
+    body: AvailableDatesRequest,
+    db: CallerDatabase = Depends(caller_database),
+    principal: Principal = Depends(_customer_access),
+) -> AvailableDatesResponse:
+    with db.transaction() as session:
+        return service.available_dates(
+            session,
+            customer_id=principal.user_id,
+            branch_id=body.salon_id,
+            service_ids=list(dict.fromkeys(body.service_ids)),
+            stylist_id=body.stylist_id,
+            reschedule_id=body.reschedule_id,
         )
 
 

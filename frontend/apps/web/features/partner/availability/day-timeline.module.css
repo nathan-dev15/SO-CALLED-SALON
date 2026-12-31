@@ -1,0 +1,19 @@
+.ticks { position: relative; height: 18px; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
+.ticks span { position: absolute; translate: -50% 0; }
+.ticks span:first-child { translate: none; }
+.line { position: relative; height: 54px; overflow: hidden; border-radius: 14px; background: #e9ebe4; }
+.line > span { position: absolute; inset-block: 0; overflow: hidden; container-type: inline-size; }
+.line > span > span { display: none; font-size: 12px; font-weight: 700; line-height: 36px; text-align: center; white-space: nowrap; }
+.session { background: var(--color-lime); }
+.break { background: #f3c49a; }
+.blocked { background: #e9a79d; color: #5a1717; }
+.line > .booking { top: 36px; background: var(--color-ink); }
+.tag { padding: 2px 8px; border-radius: 99px; background: var(--color-ink); color: #fff; font-size: 12px; font-weight: 650; }
+
+/* A label shows only when its part of the day is wide enough for it. */
+@container (min-width: 76px) { .session > span, .blocked > span { display: block !important; } }
+@container (min-width: 40px) { .break > span { display: block !important; } }
+
+@media (max-width: 860px) {
+  .ticks span:nth-child(even) { display: none; }
+}

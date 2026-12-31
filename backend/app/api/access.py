@@ -29,6 +29,12 @@ def bearer_token(request: Request) -> str | None:
     return token
 
 
+def reads_only[F](endpoint: F) -> F:
+    """For a POST that changes nothing: it counts against the account's read limit."""
+    endpoint.reads_only = True
+    return endpoint
+
+
 def current_principal(request: Request) -> Principal:
     """The session lookup. Fails closed: no token or no services means 401."""
     token = bearer_token(request)
@@ -36,7 +42,10 @@ def current_principal(request: Request) -> Principal:
     if token is None or services is None:
         raise AppError(401, headers={"WWW-Authenticate": "Bearer"})
     principal = get_identity(request).authenticate(token, get_caller(request))
-    limit = ACCOUNT_READS if request.method in ("GET", "HEAD") else ACCOUNT_WRITES
+    reading = request.method in ("GET", "HEAD") or getattr(
+        request.scope.get("endpoint"), "reads_only", False
+    )
+    limit = ACCOUNT_READS if reading else ACCOUNT_WRITES
     services.limiter.count([(limit, str(principal.user_id))])
     return principal
 

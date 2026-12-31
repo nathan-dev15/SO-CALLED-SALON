@@ -140,7 +140,8 @@ All need a `CUSTOMER` bearer token except registration. Schemas: [model.ts](../f
 
 | Method and path | Variable | Request | Response |
 |---|---|---|---|
-| `POST /api/v1/booking/availability` | `BOOKING_AVAILABILITY_PATH` | `Selection` (the reschedule wizard also sends `reschedule_id`; the backend ignores it here) | `Slot[]` |
+| `POST /api/v1/booking/availability` | `BOOKING_AVAILABILITY_PATH` | `Selection` (the reschedule wizard also sends `reschedule_id`, whose own time counts as free) | `Slot[]` |
+| `POST /api/v1/booking/available-dates` | `BOOKING_AVAILABLE_DATES_PATH` | `salon_id`, `service_ids`, `stylist_id?`, `reschedule_id?` | `{dates[], open_until, next_opening}`; a date is listed when it has at least one free time |
 | `POST /api/v1/booking/holds` | `BOOKING_HOLD_PATH` | `Selection` + `slot_id`, `request_id` (UUID), `reschedule_id?` | `Hold` |
 | `POST /api/v1/booking/confirm` | `BOOKING_CONFIRM_PATH` | `{hold_id, request_id}` | `Appointment` |
 | `POST /api/v1/booking/release` | `BOOKING_RELEASE_PATH` | `{hold_id}` | `{released: boolean}` |
@@ -338,6 +339,24 @@ The three dashboards and the appointment, customer and calendar lists answer wit
 | `GET /api/v1/stylist/appointments` | Array of `{id, starts_at, ends_at, status, customer_first_name, services}` for the stylist's own appointments |
 | `GET /api/v1/stylist/calendar` | Array of `{id, title, starts_at, ends_at, status}` |
 
+## Owner availability
+
+TENANT_ADMIN, `tenant_admin.working-hours.read` / `.write`. Source: [owner_schemas.py](../backend/app/modules/availability/owner_schemas.py). `weekday` is 1 (Monday) to 7 (Sunday), minutes count from midnight in India, dates are `YYYY-MM-DD`. `{hours}` is `[{weekday, start_minute, end_minute}]`: 1 to 28 ranges with 0 <= start < end <= 1440 and no overlap on a day; `null` means the salon's hours. An id that is not an active stylist of the salon is `404`. Preview and check change nothing and count against the account read limit.
+
+| Endpoint | Request and answer |
+|---|---|
+| `GET /api/v1/partner/availability?from=&to=` | At most 62 days. `{today, now_minute, salon_name, branches: [{id, name}], services: [{id, name, duration_minutes}], salon_hours, closures: [{date, name}], stylists: [{id, name, specialty, branch_ids, own_hours, version, hours, leave: [{date, reason}]}], bookings: [{id, stylist_id, customer_name, starts_at, ends_at, status}]}`. `hours` is what applies (own or salon); `version` is an opaque string. The top level also has `stylists_can_edit` and `advance_booking: {weeks, open_until, next_opening, choices[]}`, each stylist `rules: {slot_interval_minutes, advance_notice_minutes, accepts_bookings, excluded_service_ids[], version}`. Both `PUT` routes of hours take an optional `slot_interval_minutes` and answer `{version, changed, rules_version}`. Each stylist also has `date_hours: [{date, start_minute, end_minute}]` and `blocks: [{group_id, date, start_minute, end_minute, reason}]` (every day of a block that touches the range). Cancelled bookings are left out |
+| `PUT /api/v1/partner/availability/{stylist_id}/hours` | `{version, hours}` -> `{version, changed}`. A week equal to the stored one is `200` with `changed: false`, whatever the version. Otherwise `409 stale_version` or `409 booking_conflict` |
+| `PUT /api/v1/partner/availability/{stylist_id}/date-hours` | `{version, dates[1..31], hours: [{start_minute, end_minute}] or null}` (1 to 4 periods; `null` returns the dates to the weekly schedule) -> `{version, changed}`. `409 stale_version` or `409 booking_conflict` |
+| `POST /api/v1/partner/availability/{stylist_id}/blocks` | `{from, to, start_minute, end_minute, reason}` -> `{added, group_id}`, `added` counting days. Today to 366 days ahead, at most 62 days, all saved or none; a block for today must end later than now. The same block again adds nothing. `409 block_overlap` or `409 booking_conflict` |
+| `DELETE /api/v1/partner/availability/{stylist_id}/blocks/{group_id}` | `{removed}` days |
+| `PUT /api/v1/partner/availability/{stylist_id}/rules` | `{version, slot_interval_minutes: 5,10,15,20,30,60, advance_notice_minutes: 0,5,10,15,30,60,120, accepts_bookings, excluded_service_ids[]}` -> `{version, changed}`. Excluded services are active services of the salon (`404` otherwise); exclusions of inactive services are kept. All excluded while accepting is `422`; `409 stale_version`. Never refused because of bookings |
+| `PUT /api/v1/partner/availability/settings` | `{stylists_can_edit, advance_booking_weeks: 1 to 4 or null}`, at least one -> `{changed}`. With editing off, the stylist's own hours and days off answer `403 stylist_editing_off` |
+| `POST /api/v1/partner/availability/{stylist_id}/leave` | `{from, to, reason}` or `{dates[1..62], reason}` (reason optional, up to 80) -> `{added}`. today <= `from` <= `to` <= today+366, at most 62 days; days already there are skipped. `409 booking_conflict` |
+| `DELETE /api/v1/partner/availability/{stylist_id}/leave?from=&to=` | Same date limits -> `{removed}` |
+| `POST /api/v1/partner/availability/{stylist_id}/check` | One of `{hours}`, `{leave: {from, to} or {dates}}`, `{date_hours: {dates, hours}}`, `{block: {from, to, start_minute, end_minute}}` -> `{conflicts: [{id, customer_name, starts_at, ends_at}]}`: future confirmed bookings that fit now and would not |
+| `POST /api/v1/partner/availability/{stylist_id}/preview` | `{date, service_id, hours?}` (without `hours`, the stored ones) -> `{slots: [{start_minute, reason}], closed_reason}`. Saved date hours, blocks and booking rules apply; `hours` replaces the date's hours with the ranges of its weekday. `reason` is `null` (bookable), `past`, `too_soon`, `booked`, `break` or `blocked`; `closed_reason` is `null`, `past`, `too_far`, `holiday`, `leave`, `not_accepting`, `service_not_offered` or `closed`. `404` for a service that is not an active one of the salon |
+
 ## Owner email codes (Super Admin)
 
 Admin audience, permission `super_admin.tenants.write`.
@@ -372,15 +391,15 @@ Admin audience, permissions `super_admin.tenant_categories.read` and `.write`. A
 
 ## Stylist day off (not implemented)
 
-**Not implemented in the backend.** The two frontend screens and their mock exist ([DAY_OFF_API.md](sprints/sprint-04/DAY_OFF_API.md), rule 6 of D-018), but there is no route and no day-off permission is granted, so a real session hides both screens. When the routes are built, the rules of that file apply: one calendar date in India time per row, the upcoming days only (at most 366 rows), and `409` with `error.code` `day_off_has_bookings` or `day_off_exists`.
+**The stylist's routes are built; the owner's are not.** Owners manage leave on the Availability screen (`/api/v1/partner/availability`), so no owner day-off permission is granted and the old owner screen stays hidden. `POST` answers `409` `day_off_exists` or `day_off_has_bookings`. While the owner has switched stylist editing off, `POST` and `DELETE` answer `403` `stylist_editing_off`. Contract: [DAY_OFF_API.md](sprints/sprint-04/DAY_OFF_API.md).
 
 | Endpoint | Role | Permission | Body | Answer |
 |---|---|---|---|---|
 | `GET /api/v1/stylist/day-off` | STYLIST | `stylist.day-off.read` | none | `{"rows": [{"id", "date", "note"}]}` |
-| `POST /api/v1/stylist/day-off` | STYLIST | `stylist.day-off.write` | `{"date", "note"}`; `note` is optional, 120 characters at most | `201` with the new row |
+| `POST /api/v1/stylist/day-off` | STYLIST | `stylist.day-off.write` | `{"date", "note"}`; `note` is optional, 80 characters at most | `201` with the new row |
 | `DELETE /api/v1/stylist/day-off/{id}` | STYLIST | `stylist.day-off.write` | none | `204`; `404` for an unknown or past id |
 | `GET /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.read` | none | `{"rows": [{"id", "date", "note"}]}` |
-| `POST /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | `{"date", "note"}`; `note` is optional, 120 characters at most | `201` with the new row |
+| `POST /api/v1/partner/stylists/{stylist_id}/day-off` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | `{"date", "note"}`; `note` is optional, 80 characters at most | `201` with the new row |
 | `DELETE /api/v1/partner/stylists/{stylist_id}/day-off/{id}` | TENANT_ADMIN | `tenant_admin.stylist-day-off.write` | none | `204`; `404` for an unknown or past id, or another salon's stylist |
 
 ## Which database role may write `identity.users` (settled for S09-08)

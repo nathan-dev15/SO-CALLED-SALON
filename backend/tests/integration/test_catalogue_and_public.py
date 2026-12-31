@@ -99,7 +99,8 @@ def test_overlapping_hours_are_409_and_a_stylist_sees_only_their_own(client, two
     monday = {"values": {"day": "Monday", "start": "09:00", "end": "17:00"}}
 
     assert client.post(f"{PARTNER}/working-hours", json=monday, headers=owner).status_code == 201
-    assert client.post(f"{PARTNER}/working-hours", json=monday, headers=owner).status_code == 409
+    later = {"values": {"day": "Monday", "start": "16:00", "end": "18:00"}}
+    assert client.post(f"{PARTNER}/working-hours", json=later, headers=owner).status_code == 409
     assert (
         client.post("/api/v1/stylist/availability", json=monday, headers=stylist).status_code
         == 201

@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {stubBackend} from '../../../../test/stub-backend';
-import {availability, cancelAppointment, createHold, registerCustomer, updateProfile} from './actions';
+import {availability, availableDates, cancelAppointment, createHold, registerCustomer, updateProfile} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 vi.mock('next/headers', () => ({cookies: async () => jar}));
@@ -123,5 +123,27 @@ describe('refusals from the backend (M5)', () => {
     const result = await cancelAppointment('appt-1');
     expect(result).toMatchObject({ok: false, error, status});
     if (code) expect(result).toMatchObject({code});
+  });
+});
+
+describe('available dates', () => {
+  const answer = {dates: ['2026-12-31'], open_until: '2027-01-03', next_opening: '2027-01-04'};
+  const ask = (input: unknown, body: unknown = answer) => {
+    const fetchMock = stubBackend({SESSION_ENDPOINT: {body: {role: 'CUSTOMER'}}, BOOKING_AVAILABLE_DATES_PATH: {body}});
+    return {fetchMock, result: availableDates(input)};
+  };
+
+  it('returns the dates of the server', async () => {
+    await expect(ask({salon_id: 'salon-1', service_ids: ['cut']}).result).resolves.toEqual({ok: true, data: answer});
+  });
+
+  it.each([[{salon_id: 'salon-1', service_ids: []}], [{salon_id: 'salon-1', service_ids: ['cut', 'cut']}], [undefined]])('refuses %j before calling the backend', async (input) => {
+    const {fetchMock, result} = ask(input);
+    await expect(result).resolves.toEqual({ok: false, error: 'Invalid request.'});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses an answer that is not a list of dates', async () => {
+    await expect(ask({salon_id: 'salon-1', service_ids: ['cut']}, {...answer, dates: ['tomorrow']}).result).resolves.toMatchObject({ok: false});
   });
 });

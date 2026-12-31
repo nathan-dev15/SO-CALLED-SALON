@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 /** Contract: docs/sprints/sprint-04/DAY_OFF_API.md. Pure code, shared by the server and the browser. */
-export const NOTE_MAX = 120;
+export const NOTE_MAX = 80;
 export const MAX_DAYS_AHEAD = 366;
 
 export const dayOffRow = z.object({
@@ -23,6 +23,7 @@ export type Failure =
   | {kind: 'invalid'}
   | {kind: 'not_found'}
   | {kind: 'forbidden'}
+  | {kind: 'editing_off'}
   | {kind: 'session'}
   | {kind: 'rate_limited'}
   | {kind: 'unavailable'};
@@ -40,11 +41,15 @@ export function failureFor(status: number, body: unknown): Failure {
   }
   if (status === 400 || status === 422) return {kind: 'invalid'};
   if (status === 401) return {kind: 'session'};
-  if (status === 403) return {kind: 'forbidden'};
+  if (status === 403) return {kind: code === EDITING_OFF_CODE ? 'editing_off' : 'forbidden'};
   if (status === 404) return {kind: 'not_found'};
   if (status === 429) return {kind: 'rate_limited'};
   return {kind: 'unavailable'};
 }
+
+/** The owner can switch off stylists' editing; their writes are then refused with this code. */
+export const EDITING_OFF_CODE = 'stylist_editing_off';
+export const EDITING_OFF = 'Your salon owner has switched off editing, so this was not saved. Ask the owner to make the change.';
 
 /** The text shown to the person; the backend's own text is never shown. */
 export function messageFor(failure: Failure, owner: boolean): string {
@@ -59,6 +64,7 @@ export function messageFor(failure: Failure, owner: boolean): string {
     case 'invalid': return 'The server did not accept this date. Choose today or a later date.';
     case 'not_found': return 'This day off no longer exists. Reload the page.';
     case 'forbidden': return 'You do not have permission to change days off.';
+    case 'editing_off': return EDITING_OFF;
     case 'session': return 'Your session has ended. Sign in again.';
     case 'rate_limited': return 'Too many requests. Wait a moment and try again.';
     case 'unavailable': return 'Service unavailable.';

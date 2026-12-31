@@ -1,6 +1,8 @@
 # Stylist day off: API contract (P4-T8, rule 6 of D-018)
 
-Status: proposed by Meera (frontend). Karthik (table, slot filter, P4-DB-OFF) and Vikram (routes) implement it; tell Meera of any change. The frontend is built and tested against a mock of exactly this contract.
+Status (2026-12-31): the stylist routes are built. The owner routes are not: owners manage leave on the Availability screen (`/api/v1/partner/availability`). Notes are at most 80 characters, as for the owner's leave. While the owner has switched stylist editing off, `POST` and `DELETE` answer 403 `stylist_editing_off`.
+
+Originally proposed by Meera (frontend). Karthik (table, slot filter, P4-DB-OFF) and Vikram (routes) implement it; tell Meera of any change. The frontend is built and tested against a mock of exactly this contract.
 
 A day off is one calendar date, in India time (Asia/Kolkata), on which one stylist takes no bookings. It is one row per stylist and date. Weekly hours and salon-wide holidays are separate and unchanged. Slot computation (T3) must treat the whole date as unavailable for that stylist.
 
@@ -27,7 +29,7 @@ Permission names follow the existing rule `<prefix><screen>.read|write` and are 
 {"rows": [{"id": "5f0c...", "date": "2027-01-14", "note": "Family function"}]}
 ```
 
-`date` is `YYYY-MM-DD`. `note` is a string of at most 120 characters, `""` when none (null is also accepted).
+`date` is `YYYY-MM-DD`. `note` is a string of at most 80 characters, `""` when none (null is also accepted).
 
 ## Add
 
@@ -38,7 +40,7 @@ Permission names follow the existing rule `<prefix><screen>.read|write` and are 
 ```
 
 - `date`: required, a real date, today or later in India time, at most 366 days ahead.
-- `note`: optional, trimmed, at most 120 characters (counted as characters).
+- `note`: optional, trimmed, at most 80 characters (counted as characters).
 - Success: `201` with the new row `{"id": "...", "date": "...", "note": "..."}`. The frontend only needs the status.
 - The day off is refused with 409 `day_off_has_bookings` when the stylist has any confirmed appointment that starts on that date (India time). Nothing is saved. The add and the booking check run in one transaction, with the stylist's booking claims locked, so a booking cannot slip in between.
 - A second day off for the same stylist and date is 409 `day_off_exists` (unique on tenant, stylist, date).

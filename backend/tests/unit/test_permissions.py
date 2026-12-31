@@ -25,7 +25,9 @@ def test_owner_permissions():
 
 def test_stylist_permissions():
     assert ROLE_PERMISSIONS[Role.STYLIST] == expected(
-        "stylist", ["dashboard", "appointments", "calendar"], ["availability", "profile"]
+        "stylist",
+        ["dashboard", "appointments", "calendar"],
+        ["availability", "day-off", "profile"],
     )
 
 

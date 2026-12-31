@@ -5,7 +5,7 @@ const GROUPS: [label: string, slugs: string[]][] = [
   ['Home', ['dashboard']],
   ['Bookings', ['appointments', 'calendar']],
   ['Salon', ['salon', 'branches', 'categories', 'services']],
-  ['Team', ['stylists', 'working-hours', 'stylist-day-off', 'holidays']],
+  ['Team', ['stylists', 'working-hours', 'availability', 'holidays']],
   ['Business', ['customers', 'subscriptions']],
 ];
 

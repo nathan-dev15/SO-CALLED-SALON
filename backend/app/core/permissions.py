@@ -49,8 +49,8 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
         ),
         Role.STYLIST: _grant(
             "stylist",
-            read=("dashboard", "appointments", "calendar", "availability", "profile"),
-            write=("availability", "profile"),
+            read=("dashboard", "appointments", "calendar", "availability", "day-off", "profile"),
+            write=("availability", "day-off", "profile"),
         ),
         Role.SUPER_ADMIN: _grant(
             "super_admin",
