@@ -13,6 +13,7 @@ import pytest
 
 from app.booking.slots import INDIA, instant
 from app.booking.slots import slot_id as make_slot_id
+from app.core.permissions import Role
 from app.db.days_off import appointments_on_day
 from app.db.roles import DbRole
 from app.db.session import advisory_lock
@@ -20,6 +21,7 @@ from app.modules.booking import repository as repo
 from app.modules.booking import service as booking_service
 from app.modules.booking.stylist_day import STYLIST_LOCK, stylist_day
 
+from .conftest import bearer, caller_headers, token_for
 from .test_booking_stylist_day import (
     MONDAY,
     TEN,
@@ -29,6 +31,7 @@ from .test_booking_stylist_day import (
     confirm,
     customer,  # noqa: F401 (fixture)
     headers,  # noqa: F401 (fixture)
+    held_stylist,
     hold,
     in_thread,
     leave,
@@ -261,3 +264,71 @@ def test_a_block_saved_during_a_confirm_reports_the_booking(
     go_on.set()
     assert finish_confirm().status_code == 200
     assert finish_owner() == 1
+
+
+# ---------------------------------------------------------------------------
+# "Any stylist"
+# ---------------------------------------------------------------------------
+
+
+def second_service(su, salon):
+    return su.execute(
+        "INSERT INTO salon.services (tenant_id, category_id, name, price, duration_minutes)"
+        " VALUES (%s, %s, 'Trim', 100, 15) RETURNING id",
+        (salon.tenant, salon.category),
+    ).fetchone()[0]
+
+
+def any_stylist(client, headers, salon, services, minute=None):
+    body = {
+        "salon_id": str(salon.branch),
+        "service_ids": [str(service) for service in services],
+        "date": str(MONDAY),
+    }
+    if minute is None:
+        response = client.post("/api/v1/booking/availability", json=body, headers=headers)
+        assert response.status_code == 200, response.text
+        return [slot["id"] for slot in response.json()]
+    body |= {"slot_id": ids(minute)[0], "request_id": str(uuid4())}
+    return client.post("/api/v1/booking/holds", json=body, headers=headers)
+
+
+def test_any_stylist_must_do_every_chosen_service(client, su, salon, headers):
+    trim = second_service(su, salon)
+    exclude(su, salon, stylist=salon.stylist, service=trim)
+    date_hours(su, salon, 720, 780, stylist=salon.colleague)
+    both = [salon.service, trim]
+    assert any_stylist(client, headers, salon, both) == ids(720, 735)
+    response = any_stylist(client, headers, salon, both, minute=720)
+    assert response.status_code == 200, response.text
+    assert held_stylist(su, response.json()["id"]) == salon.colleague
+    exclude(su, salon, stylist=salon.colleague, service=salon.service)
+    assert any_stylist(client, headers, salon, both) == []
+    refused(any_stylist(client, headers, salon, both, minute=735))
+
+
+def test_any_stylist_uses_each_ones_interval_and_notice(client, su, salon, headers, freeze_now):
+    freeze_now(10)
+    rules(su, salon, stylist=salon.stylist, interval=60, notice=0)  # 10:00, 11:00, ...
+    rules(su, salon, stylist=salon.colleague, interval=20, notice=120)  # 12:00, 12:20, ...
+    offered = any_stylist(client, headers, salon, [salon.service])
+    assert offered[:4] == ids(600, 660, 720, 740)
+    refused(any_stylist(client, headers, salon, [salon.service], minute=620))
+    for minute, stylist in ((600, salon.stylist), (740, salon.colleague)):
+        response = any_stylist(client, headers, salon, [salon.service], minute=minute)
+        assert response.status_code == 200, response.text
+        assert held_stylist(su, response.json()["id"]) == stylist
+
+
+def test_any_stylist_passes_over_one_another_customer_holds(
+    client, settings, su, salon, headers, people
+):
+    other = people.add()
+    bff = caller_headers(settings)
+    token = token_for(client, other.email, Role.CUSTOMER, headers=bff)
+    first, second = sorted([salon.stylist, salon.colleague])
+    taken = hold(client, {**bff, **bearer(token)}, salon, stylist=first)
+    assert taken.status_code == 200, taken.text
+    response = hold(client, headers, salon)
+    assert response.status_code == 200, response.text
+    assert held_stylist(su, response.json()["id"]) == second

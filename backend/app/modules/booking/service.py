@@ -363,21 +363,18 @@ def _pick_stylist(
         day = stylist_day(
             session, branch.tenant_id, stylist.id, slot_date, service_ids=service_ids
         )
-        duration = int((slot_end - slot_start).total_seconds() // 60)
-        if not day.takes(slot_start, now, duration):
-            continue
-
         busy = repo.get_busy_for_stylist(
             session, branch.tenant_id, stylist.id, day_start, day_end
         )
-        blocking = [
-            b
-            for b in busy
-            if not (b.is_hold and b.customer_id == customer_id)
-            and not (b.appointment_id == reschedule_id)
-        ]
-
-        if any(b.start < slot_end and slot_start < b.end for b in blocking):
+        duration = int((slot_end - slot_start).total_seconds() // 60)
+        if not day.takes(
+            slot_start,
+            now,
+            duration,
+            busy,
+            customer_id=customer_id,
+            reschedule_id=reschedule_id,
+        ):
             continue
 
         return stylist
