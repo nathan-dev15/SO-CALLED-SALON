@@ -52,6 +52,7 @@ ACCOUNT_WRITES = Limit("account.write", 60, 60)
 # release and cancel share one bucket: design 9 lists them as a single row with one number,
 # not three independent 20-per-minute allowances.
 BOOKING_AVAILABILITY = Limit("booking.availability", 60, 60)
+BOOKING_DATES = Limit("booking.available_dates", 60, 60)
 BOOKING_HOLD = Limit("booking.hold", 10, 60)
 BOOKING_MUTATE = Limit("booking.mutate", 20, 60)
 
