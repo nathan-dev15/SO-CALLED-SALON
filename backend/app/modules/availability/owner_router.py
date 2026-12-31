@@ -14,15 +14,18 @@ from app.modules.availability.owner_schemas import (
     LEAVE_DAYS,
     Added,
     Availability,
+    BlockAdded,
     Check,
     Conflicts,
     DateRange,
     Day,
+    NewBlock,
     NewLeave,
     Preview,
     PreviewAnswer,
     Removed,
     Saved,
+    SaveDateHours,
     SaveHours,
 )
 from app.modules.identity.actor import Actor
@@ -52,6 +55,25 @@ def availability(
 @router.put("/{stylist_id}/hours", dependencies=_owner("write"))
 def save_hours(stylist_id: UUID, body: SaveHours, actor: Actor = Depends(get_actor)) -> Saved:
     return service.save_hours(actor, stylist_id, body)
+
+
+@router.put("/{stylist_id}/date-hours", dependencies=_owner("write"))
+def save_date_hours(
+    stylist_id: UUID, body: SaveDateHours, actor: Actor = Depends(get_actor)
+) -> Saved:
+    return service.save_date_hours(actor, stylist_id, body)
+
+
+@router.post("/{stylist_id}/blocks", dependencies=_owner("write"))
+def add_block(stylist_id: UUID, body: NewBlock, actor: Actor = Depends(get_actor)) -> BlockAdded:
+    return service.add_block(actor, stylist_id, body)
+
+
+@router.delete("/{stylist_id}/blocks/{group_id}", dependencies=_owner("write"))
+def remove_block(
+    stylist_id: UUID, group_id: UUID, actor: Actor = Depends(get_actor)
+) -> Removed:
+    return service.remove_block(actor, stylist_id, group_id)
 
 
 @router.post("/{stylist_id}/leave", dependencies=_owner("write"))

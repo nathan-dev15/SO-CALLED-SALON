@@ -173,6 +173,107 @@ def remove_leave(session: Session, stylist_id: UUID, first: date, last: date) ->
     )
 
 
+def date_hours(session: Session, stylist_id: UUID | None = None) -> Sequence[Row]:
+    """Every date with its own hours, past ones too: they are part of the stylist's version."""
+    return _rows(
+        session,
+        "SELECT stylist_id, on_date AS date, start_minute, end_minute"
+        " FROM salon.stylist_date_hours"
+        " WHERE CAST(:stylist AS uuid) IS NULL OR stylist_id = CAST(:stylist AS uuid)"
+        " ORDER BY stylist_id, on_date, start_minute",
+        stylist=stylist_id,
+    )
+
+
+def replace_date_hours(
+    session: Session,
+    tenant_id: UUID,
+    stylist_id: UUID,
+    days: Sequence[date],
+    periods: Sequence[tuple[int, int]],
+) -> None:
+    session.execute(
+        text(
+            "DELETE FROM salon.stylist_date_hours"
+            " WHERE stylist_id = :stylist AND on_date = ANY(:days)"
+        ),
+        {"stylist": stylist_id, "days": list(days)},
+    )
+    if periods:
+        session.execute(
+            text(
+                "INSERT INTO salon.stylist_date_hours"
+                " (tenant_id, stylist_id, on_date, start_minute, end_minute)"
+                " VALUES (:tenant, :stylist, :day, :start, :end)"
+            ),
+            [
+                {"tenant": tenant_id, "stylist": stylist_id, "day": day, "start": s, "end": e}
+                for day in days
+                for s, e in periods
+            ],
+        )
+
+
+def blocks(
+    session: Session, first: date, last: date, stylist_id: UUID | None = None
+) -> Sequence[Row]:
+    """Every day of each block that has a day from `first` to `last`."""
+    return _rows(
+        session,
+        "SELECT stylist_id, group_id, on_date AS date, start_minute, end_minute, reason"
+        " FROM salon.stylist_time_blocks WHERE group_id IN ("
+        "   SELECT group_id FROM salon.stylist_time_blocks"
+        "   WHERE on_date BETWEEN :first AND :last"
+        "   AND (CAST(:stylist AS uuid) IS NULL OR stylist_id = CAST(:stylist AS uuid)))"
+        " ORDER BY on_date, start_minute, group_id",
+        first=first,
+        last=last,
+        stylist=stylist_id,
+    )
+
+
+def add_block(
+    session: Session,
+    tenant_id: UUID,
+    stylist_id: UUID,
+    group_id: UUID,
+    days: Sequence[date],
+    start: int,
+    end: int,
+    reason: str,
+) -> None:
+    session.execute(
+        text(
+            "INSERT INTO salon.stylist_time_blocks"
+            " (tenant_id, stylist_id, group_id, on_date, start_minute, end_minute, reason)"
+            " VALUES (:tenant, :stylist, :group, :day, :start, :end, :reason)"
+        ),
+        [
+            {
+                "tenant": tenant_id,
+                "stylist": stylist_id,
+                "group": group_id,
+                "day": day,
+                "start": start,
+                "end": end,
+                "reason": reason,
+            }
+            for day in days
+        ],
+    )
+
+
+def remove_block(session: Session, stylist_id: UUID, group_id: UUID) -> Sequence[Row]:
+    return session.execute(
+        text(
+            "DELETE FROM salon.stylist_time_blocks"
+            " WHERE stylist_id = :stylist AND group_id = :group"
+            " RETURNING on_date AS date, start_minute, end_minute"
+        ),
+        {"stylist": stylist_id, "group": group_id},
+    ).all()
+
+
 def bookings(session: Session, first: date, last: date) -> Sequence[Row]:
     return _rows(
         session,

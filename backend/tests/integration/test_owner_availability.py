@@ -192,7 +192,8 @@ def test_the_screen_data(client, su, data, salon, other_salon, owner, customer):
     assert {s["id"] for s in body["stylists"]} == {str(salon.stylist), str(salon.colleague)}
     mine = _stylist(body, salon.stylist)
     assert set(mine) == {
-        "id", "name", "specialty", "branch_ids", "own_hours", "version", "hours", "leave"
+        "id", "name", "specialty", "branch_ids", "own_hours", "version", "hours", "leave",
+        "date_hours", "blocks",
     }
     assert mine["own_hours"] is True
     assert mine["hours"] == OWN_WEEK

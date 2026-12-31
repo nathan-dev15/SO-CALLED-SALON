@@ -5,11 +5,13 @@
 
 import datetime as dt
 import re
+from collections import Counter
 from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -19,7 +21,9 @@ from pydantic import (
 )
 
 MAX_RANGES = 28
+MAX_PERIODS = 4  # open periods of one day
 LEAVE_DAYS = 62
+MAX_DATES = 31
 
 
 def _written_as_date(value: object) -> object:
@@ -45,6 +49,18 @@ class Hours(_Body):
     end_minute: int = Field(ge=1, le=1440)
 
 
+def _no_nul(value: str) -> str:
+    if "\x00" in value:  # PostgreSQL text refuses it
+        raise ValueError("a character is not allowed")
+    return value
+
+
+def _unique(days: list[dt.date]) -> list[dt.date]:
+    if len(set(days)) != len(days):
+        raise ValueError("a date is repeated")
+    return sorted(days)
+
+
 def _a_week(hours: list[Hours]) -> list[Hours]:
     """At least one range (none would mean the salon's hours), and no overlap on a day."""
     if not hours:
@@ -55,6 +71,8 @@ def _a_week(hours: list[Hours]) -> list[Hours]:
     for first, second in zip(ordered, ordered[1:], strict=False):
         if first.weekday == second.weekday and second.start_minute < first.end_minute:
             raise ValueError("periods of one day must not overlap")
+    if max(Counter(h.weekday for h in ordered).values()) > MAX_PERIODS:
+        raise ValueError("too many periods on one day")
     return ordered
 
 
@@ -80,26 +98,92 @@ class DateRange(_Body):
     last: Day = Field(alias="to")
 
 
-class NewLeave(DateRange):
-    reason: Reason = ""
+class Period(_Body):
+    start_minute: int = Field(ge=0, le=1439)
+    end_minute: int = Field(ge=1, le=1440)
 
     @model_validator(mode="after")
-    def no_nul(self) -> Self:
-        if "\x00" in self.reason:  # PostgreSQL text refuses it
-            raise ValueError("a character is not allowed")
+    def in_order(self) -> Self:
+        if self.end_minute <= self.start_minute:
+            raise ValueError("the end must be after the start")
         return self
 
 
-class Check(_OptionalWeek):
-    """Exactly one of `hours` (null: the salon's) and `leave`."""
+def _a_day(periods: list[Period]) -> list[Period]:
+    ordered = sorted(periods, key=lambda p: p.start_minute)
+    for first, second in zip(ordered, ordered[1:], strict=False):
+        if second.start_minute < first.end_minute:
+            raise ValueError("periods of one day must not overlap")
+    return ordered
 
-    leave: DateRange | None = None
+
+Dates = Annotated[list[Day], Field(min_length=1, max_length=MAX_DATES), AfterValidator(_unique)]
+DayPeriods = Annotated[
+    list[Period], Field(min_length=1, max_length=MAX_PERIODS), AfterValidator(_a_day)
+]
+
+
+class DateHours(_Body):
+    """`hours` of `null` returns the dates to the weekly schedule."""
+
+    dates: Dates
+    hours: DayPeriods | None
+
+
+class SaveDateHours(DateHours):
+    version: str = Field(max_length=64)
+
+
+class LeaveDays(_Body):
+    """Every day `from` one `to` another, or the chosen `dates`."""
+
+    first: Day | None = Field(default=None, alias="from")
+    last: Day | None = Field(default=None, alias="to")
+    dates: (
+        Annotated[list[Day], Field(min_length=1, max_length=LEAVE_DAYS), AfterValidator(_unique)]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def one_form(self) -> Self:
+        given = self.model_fields_set & {"first", "last", "dates"}
+        ranged = given == {"first", "last"} and None not in (self.first, self.last)
+        listed = given == {"dates"} and self.dates is not None
+        if not (ranged or listed):
+            raise ValueError("give `from` and `to`, or `dates`")
+        return self
+
+
+Note = Annotated[Reason, AfterValidator(_no_nul)]
+
+
+class NewLeave(LeaveDays):
+    reason: Note = ""
+
+
+class BlockSpan(Period):
+    first: Day = Field(alias="from")
+    last: Day = Field(alias="to")
+
+
+class NewBlock(BlockSpan):
+    reason: Note = ""
+
+
+class Check(_OptionalWeek):
+    """Exactly one of `hours` (null: the salon's), `leave`, `date_hours` and `block`."""
+
+    leave: LeaveDays | None = None
+    date_hours: DateHours | None = None
+    block: BlockSpan | None = None
 
     @model_validator(mode="after")
     def one_of_them(self) -> Self:
-        given = self.model_fields_set & {"hours", "leave"}
-        if len(given) != 1 or ("leave" in given and self.leave is None):
-            raise ValueError("give either `hours` or `leave`")
+        given = self.model_fields_set
+        if len(given) != 1 or any(
+            name != "hours" and getattr(self, name) is None for name in given
+        ):
+            raise ValueError("give one change to check")
         return self
 
 
@@ -131,6 +215,17 @@ class LeaveDay(BaseModel):
     reason: str
 
 
+class DatePeriod(BaseModel):
+    date: dt.date
+    start_minute: int
+    end_minute: int
+
+
+class Block(DatePeriod):
+    group_id: UUID
+    reason: str
+
+
 class Stylist(BaseModel):
     id: UUID
     name: str
@@ -140,6 +235,8 @@ class Stylist(BaseModel):
     version: str
     hours: list[Hours]
     leave: list[LeaveDay]
+    date_hours: list[DatePeriod]
+    blocks: list[Block]
 
 
 class Booking(BaseModel):
@@ -176,6 +273,11 @@ class Removed(BaseModel):
     removed: int
 
 
+class BlockAdded(BaseModel):
+    added: int
+    group_id: UUID
+
+
 class Conflict(BaseModel):
     id: UUID
     customer_name: str
@@ -189,9 +291,20 @@ class Conflicts(BaseModel):
 
 class Slot(BaseModel):
     start_minute: int
-    reason: Literal["past", "too_soon", "booked", "break"] | None
+    reason: Literal["past", "too_soon", "booked", "break", "blocked"] | None
 
 
 class PreviewAnswer(BaseModel):
     slots: list[Slot]
-    closed_reason: Literal["past", "too_far", "holiday", "leave", "closed"] | None
+    closed_reason: (
+        Literal[
+            "past",
+            "too_far",
+            "holiday",
+            "leave",
+            "closed",
+            "not_accepting",
+            "service_not_offered",
+        ]
+        | None
+    )
