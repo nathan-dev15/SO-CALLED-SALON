@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 /** Contract: docs/sprints/sprint-04/DAY_OFF_API.md. Pure code, shared by the server and the browser. */
-export const NOTE_MAX = 120;
+export const NOTE_MAX = 80;
 export const MAX_DAYS_AHEAD = 366;
 
 export const dayOffRow = z.object({

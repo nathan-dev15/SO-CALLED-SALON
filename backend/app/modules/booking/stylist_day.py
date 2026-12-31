@@ -241,9 +241,7 @@ def load_schedule(
         blocks=periods[1],
         rules=rules,
         excluded={stylist: frozenset(services) for stylist, services in excluded.items()},
-        advance_weeks=session.execute(
-            text("SELECT advance_booking_weeks FROM salon.tenants WHERE id = :tenant"), params
-        ).scalar_one_or_none(),
+        advance_weeks=repo.get_advance_booking_weeks(session, tenant_id),
     )
 
 
