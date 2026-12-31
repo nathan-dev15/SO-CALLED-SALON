@@ -335,11 +335,6 @@ def save_settings(
     )
 
 
-def every_stylist_id(session: Session) -> Sequence[UUID]:
-    """Inactive ones too, in the order booking takes stylist locks."""
-    return session.execute(text("SELECT id FROM salon.stylists ORDER BY id")).scalars().all()
-
-
 def rules(session: Session, stylist_id: UUID | None = None) -> Sequence[Row]:
     return _rows(
         session,

@@ -25,6 +25,7 @@ from app.booking.slots import (
 from app.core.errors import AppError
 from app.db.session import advisory_lock
 from app.modules.availability import owner_repository as repo
+from app.modules.availability import salon_check
 from app.modules.availability.owner_schemas import (
     LEAVE_DAYS,
     Added,
@@ -62,7 +63,6 @@ from app.modules.booking.stylist_day import (
 from app.modules.identity.actor import Actor
 
 LEAVE_HORIZON = timedelta(days=366)
-SETTINGS_LOCK = "salon_settings"  # advisory_lock namespace, by tenant id
 WINDOW_CHOICES = (1, 2, 3, 4, None)  # weeks; None is the rolling 60 days
 
 Week = list[tuple[int, int, int]]  # (weekday, start_minute, end_minute), sorted
@@ -593,7 +593,9 @@ def save_rules(actor: Actor, stylist_id: UUID, body: SaveRules) -> Saved:
 def save_settings(actor: Actor, body: SaveSettings) -> SettingsSaved:
     given = body.model_fields_set
     with actor.db.transaction() as session:
-        advisory_lock(session, SETTINGS_LOCK, actor.tenant_id)
+        # A stylist write holds its stylist's lock from its check of the switch to its
+        # commit, so none is half way when the switch turns.
+        salon_check.lock_salon(session, actor.tenant_id)
         stored = repo.settings(session)
         can_edit = stored.stylists_can_edit
         weeks = stored.advance_booking_weeks
@@ -601,10 +603,6 @@ def save_settings(actor: Actor, body: SaveSettings) -> SettingsSaved:
         if "stylists_can_edit" in given and body.stylists_can_edit != can_edit:
             changes.append(("stylists_can_edit_changed", can_edit, body.stylists_can_edit))
             can_edit = body.stylists_can_edit
-            # A stylist write holds its stylist's lock from its check of the switch to its
-            # commit, so none is half way when the switch turns.
-            for stylist_id in repo.every_stylist_id(session):
-                advisory_lock(session, STYLIST_LOCK, stylist_id)
         if "advance_booking_weeks" in given and body.advance_booking_weeks != weeks:
             changes.append(("advance_booking_changed", weeks, body.advance_booking_weeks))
             weeks = body.advance_booking_weeks

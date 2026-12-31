@@ -16,6 +16,7 @@ class AvailabilityRequest(BaseModel):
     service_ids: list[UUID] = Field(min_length=1, max_length=20)
     stylist_id: UUID | None = None
     date: str  # YYYY-MM-DD in India timezone
+    reschedule_id: UUID | None = None  # the caller's appointment being moved
 
 
 class SlotResponse(BaseModel):
@@ -28,6 +29,7 @@ class AvailableDatesRequest(BaseModel):
     salon_id: UUID  # branch id
     service_ids: list[UUID] = Field(min_length=1, max_length=20)
     stylist_id: UUID | None = None
+    reschedule_id: UUID | None = None
 
 
 class AvailableDatesResponse(BaseModel):
