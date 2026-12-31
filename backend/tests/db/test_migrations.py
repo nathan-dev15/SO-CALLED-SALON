@@ -46,9 +46,13 @@ TABLES = {
     "salon.memberships",
     "salon.reviews",
     "salon.services",
+    "salon.stylist_booking_rules",
     "salon.stylist_branches",
+    "salon.stylist_date_hours",
     "salon.stylist_days_off",
     "salon.stylist_hours",
+    "salon.stylist_service_exclusions",
+    "salon.stylist_time_blocks",
     "salon.stylists",
     "salon.tenants",
     "salon.working_hours",
@@ -73,7 +77,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0041",
+                "0043",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -107,7 +111,7 @@ def test_each_step_up_and_down(empty_db):
                                ("0035", "0034"), ("0036", "0035"), ("0037", "0036"),
                                ("0038", "0037"),
                                ("0039", "0038"), ("0040", "0039"),
-                               ("0041", "0040")):
+                               ("0041", "0040"), ("0042", "0041"), ("0043", "0042")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -250,6 +254,22 @@ PRIVILEGES = {
     },
     "salon.closures": {
         "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
+    },
+    # 0009 and, for the customer's columns, 0042.
+    "salon.stylist_days_off": {
+        "customer": "S", "tenant": "SIUD", "stylist": "SIUD", "platform": "S",
+    },
+    "salon.stylist_date_hours": {
+        "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
+    },
+    "salon.stylist_time_blocks": {
+        "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
+    },
+    "salon.stylist_booking_rules": {
+        "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "S",
+    },
+    "salon.stylist_service_exclusions": {
+        "customer": "S", "tenant": "SID", "stylist": "S", "platform": "S",
     },
     # salon_public reads ready rows only (0021): finished files are public by a
     # Product Owner decision — docs/uploads/PUBLIC_FILES.md.

@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     Numeric,
     SmallInteger,
+    String,
     UniqueConstraint,
     text,
 )
@@ -105,6 +106,8 @@ class Tenant(Base):
     banner_upload_id: Mapped[uuid.UUID | None]
     # Shown to customers only; it never limits a booking. 0 means not stated. CHECK 0..200.
     chairs: Mapped[int] = mapped_column(server_default=text("0"))
+    # Off: stylists change neither their hours nor their leave (row security, 0043).
+    stylists_can_edit: Mapped[bool] = mapped_column(server_default=text("true"))
     subscription_status: Mapped[str] = mapped_column(server_default=text("'trial'"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
@@ -308,3 +311,80 @@ class StylistDayOff(Base):
     reason: Mapped[str] = mapped_column(server_default=text("''"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
+
+
+class StylistDateHours(Base):
+    """Hours for one date. Any row for a date replaces the weekly and salon hours of that date."""
+
+    __tablename__ = "stylist_date_hours"
+    __table_args__ = (
+        _tenant_key("stylist_date_hours"),
+        _within_tenant("stylist_date_hours", "stylist_id", "stylists"),
+        {"schema": "salon"},
+    )
+
+    id: Mapped[uuid.UUID] = uuid_key()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(_tenant_fk())
+    stylist_id: Mapped[uuid.UUID]
+    on_date: Mapped[date]
+    start_minute: Mapped[int]
+    end_minute: Mapped[int]
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class StylistTimeBlock(Base):
+    """Part of one date without bookings. A block over several dates shares `group_id`."""
+
+    __tablename__ = "stylist_time_blocks"
+    __table_args__ = (
+        _tenant_key("stylist_time_blocks"),
+        _within_tenant("stylist_time_blocks", "stylist_id", "stylists"),
+        {"schema": "salon"},
+    )
+
+    id: Mapped[uuid.UUID] = uuid_key()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(_tenant_fk())
+    stylist_id: Mapped[uuid.UUID]
+    on_date: Mapped[date]
+    start_minute: Mapped[int]
+    end_minute: Mapped[int]
+    group_id: Mapped[uuid.UUID]
+    reason: Mapped[str] = mapped_column(String(80), server_default=text("''"))  # never to customers
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class StylistBookingRules(Base):
+    """No row means the defaults below."""
+
+    __tablename__ = "stylist_booking_rules"
+    __table_args__ = (
+        _within_tenant("stylist_booking_rules", "stylist_id", "stylists"),
+        {"schema": "salon"},
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(_tenant_fk(), primary_key=True)
+    stylist_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    slot_interval_minutes: Mapped[int] = mapped_column(server_default=text("15"))
+    advance_notice_minutes: Mapped[int] = mapped_column(server_default=text("60"))
+    accepts_bookings: Mapped[bool] = mapped_column(server_default=text("true"))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class StylistServiceExclusion(Base):
+    """A service this stylist does not perform. No rows means every service."""
+
+    __tablename__ = "stylist_service_exclusions"
+    __table_args__ = (
+        _within_tenant("stylist_service_exclusions", "stylist_id", "stylists"),
+        _within_tenant("stylist_service_exclusions", "service_id", "services"),
+        Index("stylist_service_exclusions_service_id_idx", "tenant_id", "service_id"),
+        {"schema": "salon"},
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(_tenant_fk(), primary_key=True)
+    stylist_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    service_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = created_at()
