@@ -29,6 +29,14 @@ export const listResponse = z.object({
 export const choicesResponse = z.object({categories: z.array(z.string()), stylists: z.array(z.object({id: z.guid(), name: z.string()}))});
 export const refusalResponse = z.object({error: z.object({code: z.string()})});
 
+/** Excel bulk upload. Kept in step with the backend's 2 MiB cap and response shapes. */
+export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+const importProblem = z.object({row: z.number().int(), messages: z.array(z.string())});
+const importAdding = z.object({row: z.number().int(), name: z.string(), price: z.number(), duration_minutes: z.number().int(), category: z.string(), customer_group: z.string(), stylists: z.string()});
+export const importCheckResponse = z.object({total: count, valid: count, invalid: count, adding: z.array(importAdding), problems: z.array(importProblem)});
+export const importResultResponse = z.object({added: count});
+export type ImportCheck = z.infer<typeof importCheckResponse>;
+
 export type Service = z.infer<typeof values> & {id: string};
 export type Choices = z.infer<typeof choicesResponse>;
 

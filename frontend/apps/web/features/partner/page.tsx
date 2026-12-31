@@ -6,7 +6,7 @@ import {TableScreen, addAction, type Descriptor} from './table-screen';
 import {parseList} from '@salon/ui/list/query';
 import {SERVICES} from './services/model';
 import {readChoices, readServices} from './services/repository';
-import {AddService, ServicesView} from './services/services-view';
+import {ServiceActions, ServicesView} from './services/services-view';
 import {branchesScreen} from './views/branches';
 import {stylistsScreen} from './views/stylists';
 import {appointmentsScreen} from './views/appointments';
@@ -57,7 +57,7 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
     // Without the choices, an owner who may edit would see a page that silently cannot.
     const ready = canWrite && !choices ? null : result;
     return (
-      <PartnerFrame title={mod.label} lead={LEADS.services!} action={ready && choices && <AddService choices={choices} />} suspended={suspended}>
+      <PartnerFrame title={mod.label} lead={LEADS.services!} action={ready && choices && <ServiceActions choices={choices} />} suspended={suspended}>
         {ready ? <ServicesView query={asked} result={ready} choices={choices} /> : unavailable}
       </PartnerFrame>
     );

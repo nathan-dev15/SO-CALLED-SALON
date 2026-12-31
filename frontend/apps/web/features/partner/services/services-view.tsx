@@ -4,6 +4,7 @@ import {Drawer, money} from '@salon/ui';
 import list from '@salon/ui/list.module.css';
 import type {Item, ListQuery, ListResult} from '@salon/ui/list/query';
 import {setServiceActive} from './actions';
+import {ImportServices} from './import-services';
 import {ListView, type Column} from './list-view';
 import {groupName, SERVICES, type Choices, type Service} from './model';
 import {ServiceForm, useOneAtATime} from './service-form';
@@ -91,6 +92,17 @@ function Activation({service, onSaved}: {service: Service; onSaved: (message: st
       )}
       <p role="status" className={styles.refused}>{problem}</p>
     </section>
+  );
+}
+
+/** The heading's actions: download the template, upload a sheet, or add one service. */
+export function ServiceActions({choices}: {choices: Choices}) {
+  return (
+    <div className={styles.tools}>
+      <a className="ui-btn ui-btn-outline" href="/partner/services/template">Download Excel template</a>
+      <ImportServices />
+      <AddService choices={choices} />
+    </div>
   );
 }
 

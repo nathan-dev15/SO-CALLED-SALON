@@ -50,6 +50,19 @@ export async function readChoices(token: string): Promise<Choices | null> {
   }
 }
 
+/** Forwards an uploaded file to the import endpoint as multipart. `null` means no answer.
+ * The `Content-Type` is left unset so `fetch` adds the multipart boundary itself. */
+export async function sendImport(token: string, step: 'preview' | 'commit', file: Blob): Promise<Response | null> {
+  const form = new FormData();
+  form.append('file', file, 'services.xlsx');
+  const suffix = step === 'preview' ? '/import/preview' : '/import';
+  try {
+    return await backend(PATH, {method: 'POST', headers: bearer(token), body: form}, {}, suffix);
+  } catch {
+    return null;
+  }
+}
+
 /** `null` when it is saved; otherwise the status and the code of the refusal. Status 0: no answer. */
 export async function writeService(token: string, method: 'POST' | 'PATCH', body: object): Promise<{status: number; code?: string} | null> {
   try {

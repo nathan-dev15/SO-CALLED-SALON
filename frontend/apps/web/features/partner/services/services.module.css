@@ -10,3 +10,9 @@
 .nobody { color: #6e480d; font-weight: 600; }
 .refused { margin: 0; color: var(--danger); font-size: 14px; font-weight: 700; }
 .refused:empty { display: none; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.import { display: grid; gap: 16px; }
+.import p { margin: 0; font-size: 14px; line-height: 21px; }
+.file { display: grid; gap: 6px; font-weight: 600; }
+.file input { font: inherit; }
+.review { display: grid; gap: 12px; overflow-x: auto; }

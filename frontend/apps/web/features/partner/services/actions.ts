@@ -3,8 +3,8 @@ import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
 import {getSession} from '../../../lib/session';
 import {authorize} from '../../management/repository';
-import {CHECK_FIELDS, checkChanges, checkNew, type SaveResult} from './model';
-import {writeService} from './repository';
+import {CHECK_FIELDS, checkChanges, checkNew, importCheckResponse, importResultResponse, MAX_IMPORT_BYTES, refusalResponse, type ImportCheck, type SaveResult} from './model';
+import {sendImport, writeService} from './repository';
 
 // Every argument is whatever the caller sent.
 const refused = (message: string, errors?: SaveResult['errors']): SaveResult => ({ok: false, message, ...(errors ? {errors} : {})});
@@ -60,4 +60,66 @@ export async function setServiceActive(id: unknown, active: unknown): Promise<Sa
   const input = z.object({id: z.guid(), active: z.boolean()}).safeParse({id, active});
   if (!input.success) return refused('Invalid request.');
   return write('PATCH', {id: input.data.id, values: {active: input.data.active}}, input.data.active ? 'Service activated.' : 'Service deactivated.', token);
+}
+
+// --- Excel bulk upload ---
+
+export type PreviewResult = {ok: true; check: ImportCheck} | {ok: false; message: string};
+export type ImportResult = {ok: true; message: string} | {ok: false; message: string};
+
+const EXPIRED = 'Your session has ended. Sign in again.';
+const BAD_FILE = 'Upload an .xlsx file of at most 2\u00A0MB.';
+const NO_ANSWER = 'The service is unavailable. Try again in a moment.';
+const IMPORT_MESSAGES: Record<string, string> = {
+  import_not_xlsx: 'Upload an .xlsx file saved from the template.',
+  import_empty: 'The file is empty.',
+  import_too_large: 'The file is larger than 2\u00A0MB.',
+  import_too_many_rows: 'The file has more than 500 services. Split it into smaller files.',
+  import_wrong_header: 'The columns do not match the template. Download it again.',
+  import_unreadable: 'The file could not be read as a spreadsheet.',
+  import_has_problems: 'Some rows could not be added. Fix the marked rows and upload again.',
+  import_no_rows: 'The file has no services to add.',
+};
+
+/** The uploaded file, if it is a non-empty blob within the size cap; otherwise `null`. */
+function uploaded(form: FormData): Blob | null {
+  const file = form.get('file');
+  return file instanceof Blob && file.size > 0 && file.size <= MAX_IMPORT_BYTES ? file : null;
+}
+
+async function importRefusal(response: Response): Promise<string> {
+  const parsed = refusalResponse.safeParse(await response.json().catch(() => null));
+  const code = parsed.success ? parsed.data.error.code : undefined;
+  if (code && IMPORT_MESSAGES[code]) return IMPORT_MESSAGES[code];
+  if (response.status === 401) return EXPIRED;
+  if (response.status === 403) return 'You do not have permission to do this.';
+  if (response.status === 429) return 'Too many requests. Wait a moment and try again.';
+  return NO_ANSWER;
+}
+
+export async function previewImport(form: FormData): Promise<PreviewResult> {
+  const token = await owner();
+  if (!token) return {ok: false, message: EXPIRED};
+  const file = uploaded(form);
+  if (!file) return {ok: false, message: BAD_FILE};
+  const response = await sendImport(token, 'preview', file);
+  if (!response) return {ok: false, message: NO_ANSWER};
+  if (!response.ok) return {ok: false, message: await importRefusal(response)};
+  const parsed = importCheckResponse.safeParse(await response.json().catch(() => null));
+  return parsed.success ? {ok: true, check: parsed.data} : {ok: false, message: NO_ANSWER};
+}
+
+export async function commitImport(form: FormData): Promise<ImportResult> {
+  const token = await owner();
+  if (!token) return {ok: false, message: EXPIRED};
+  const file = uploaded(form);
+  if (!file) return {ok: false, message: BAD_FILE};
+  const response = await sendImport(token, 'commit', file);
+  if (!response) return {ok: false, message: NO_ANSWER};
+  if (!response.ok) return {ok: false, message: await importRefusal(response)};
+  const parsed = importResultResponse.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) return {ok: false, message: NO_ANSWER};
+  revalidatePath('/partner', 'layout');
+  const n = parsed.data.added;
+  return {ok: true, message: `${n} service${n === 1 ? '' : 's'} added.`};
 }
