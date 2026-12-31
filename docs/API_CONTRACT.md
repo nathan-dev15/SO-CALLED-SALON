@@ -98,10 +98,12 @@ type Salon = {
   id: string; name: string; city: string; area: string; address: string; phone: string; description: string;
   rating: number | null;            // 0-5
   logo_url: string | null; banner_url: string | null;   // permanent public URLs of the business's images
-  services: { id: string; name: string; category: 'Hair'|'Skin'|'Nails'|'Spa'|'Grooming'; price: number; minutes: number }[];
+  services: { id: string; name: string; category: 'Hair'|'Skin'|'Nails'|'Spa'|'Grooming'; price: number; price_varies: boolean; minutes: number }[];
   stylists: { id: string; name: string; specialty: string; bio: string }[];
 };
 ```
+
+`price` is the lowest price any active stylist of the business charges for the service (the service's own when nobody performs it), and `price_varies` is true when they charge differently, so a client shows "From". The exact price of a time comes from the booking answers.
 
 Note: the path lacks the `/api/v1` prefix used elsewhere.
 
@@ -201,6 +203,7 @@ To edit a row, `values` must include every editable field name, or the form open
 | categories | `categories` | `CATEGORIES` | read only; `POST` and `PATCH` always answer `403`, because the global list belongs to the Super Admin |
 | services | `services` | `SERVICES` | see [Services](#services-role-tenant_admin) |
 | stylists | `stylists` | `STYLISTS` | `name`, `email` |
+| stylist-pricing | `stylist-pricing` | `STYLIST_PRICING` | read only at this path; saving is per stylist and service, see [Stylist pricing and capacity](#stylist-pricing-and-capacity-role-tenant_admin) |
 | working-hours | `working-hours` | `WORKING_HOURS` | `day` (free text), `start`, `end` (`HH:MM`) |
 | holidays | `holidays` | `HOLIDAYS` | `name`, `date` |
 | customers | `customers` | `CUSTOMERS` | read only |
@@ -227,6 +230,18 @@ Permissions `tenant_admin.services.read` and `.write`. There is no delete: booki
 | `GET /api/v1/partner/services/template` | | An `.xlsx` (attachment) with the columns `Service name, Price, Duration (minutes), Category, Customer group, Stylists`, the salon's categories and the four customer groups as dropdowns |
 | `POST /api/v1/partner/services/import/preview` | multipart `file` (`.xlsx`) | `{total, valid, invalid, adding: [{row, name, price, duration_minutes, category, customer_group, stylists}], problems: [{row, messages: [...]}]}`. Adds nothing; `row` is the 1-based spreadsheet row. `422` `import_not_xlsx`, `import_empty`, `import_too_large` (2 MiB), `import_too_many_rows` (500), `import_wrong_header`, `import_unreadable` |
 | `POST /api/v1/partner/services/import` | multipart `file` (`.xlsx`) | `201 {added}` when every row is clean; otherwise `422` `import_has_problems`. All-or-nothing under the salon's lock, so a second submit of the same file adds nothing; every added service is one `service.created` audit event |
+
+### Stylist pricing and capacity (role `TENANT_ADMIN`)
+
+A stylist's own price, duration and buffer for a service, and the most appointments they take in a day. Nothing saved means the service's price and duration, no buffer and no limit. The buffer is minutes kept free after an appointment. Bookings and holds already made keep their price and time.
+
+| Endpoint | Body or query | Answer and errors |
+|---|---|---|
+| `GET /api/v1/partner/stylist-pricing` | `search` (stylist or service name), `stylist_id`, `sort` (`stylist`, the default, then service; `service`, `price`, `duration`, `buffer`), `desc`, `limit`, `cursor` | One row for each active stylist and active service they perform. The row `id` is `<stylist_id>:<service_id>`; `values`: `stylist_id`, `service_id`, `stylist`, `service`, `price` (number), `duration_minutes`, `buffer_minutes` (what applies now), `service_price`, `service_duration_minutes` (the service's own), `own_price`, `own_duration` (booleans), `version`; then `total`, `all_total` and `options.stylist_id` (value is a stylist id) |
+| `PUT /api/v1/partner/stylist-pricing/{stylist_id}/{service_id}` | `{version, price, duration_minutes, buffer_minutes}`, all four required. `price` (0 or more, two decimals) and `duration_minutes` (1 to 1440) may be `null`, which follows the service; `buffer_minutes` 0 to 120 | `200` with `{"rows": [row]}`; `404` for an unknown, inactive or another salon's stylist or service, or one the stylist does not perform; `409` `stale_version` when changed since it was read; `422` for a bad value or an unknown field. Sending what is stored succeeds and changes nothing |
+| `DELETE /api/v1/partner/stylist-pricing/{stylist_id}/{service_id}` | `?version=` | `200` with `{"rows": [row]}`: the service's price and duration again, no buffer; `404` and `409` as above. With nothing saved it succeeds and changes nothing |
+| `GET /api/v1/partner/stylist-pricing/capacity` | | `{stylists: [{id, name, daily_limit}]}`: every active stylist, by name; `daily_limit` is `null` when unlimited |
+| `PUT /api/v1/partner/stylist-pricing/capacity/{stylist_id}` | `{daily_limit, previous}`, both required: 1 to 100, or `null` for unlimited. `previous` is the value the form was opened with | `200` with `{id, name, daily_limit}`; `404` for an unknown, inactive or another salon's stylist; `409` `stale_version` when the limit is no longer `previous`; `422` for a bad value. Sending what is stored succeeds and changes nothing |
 
 ### Shop profile (role `TENANT_ADMIN`)
 

@@ -9,6 +9,7 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.booking.slots import (
@@ -16,19 +17,20 @@ from app.booking.slots import (
     Busy,
     PastDate,
     check_date,
+    first_free,
     india_today,
     instant,
     last_open_date,
-    merge_any,
     next_opening,
     parse_slot_id,
 )
 from app.booking.slots import slot_id as make_slot_id
+from app.booking.terms import Quote
 from app.core.errors import AppError
 from app.db.models.messaging import EmailKind
 from app.db.session import Scope, advisory_lock, set_scope
 from app.modules.booking import repository as repo
-from app.modules.booking.repository import BranchInfo, StylistInfo
+from app.modules.booking.repository import BranchInfo, ServiceInfo, StylistInfo
 from app.modules.booking.schemas import (
     AppointmentResponse,
     AvailableDatesResponse,
@@ -37,13 +39,15 @@ from app.modules.booking.schemas import (
     SlotResponse,
 )
 from app.modules.booking.stylist_day import (
+    CAPACITY_LOCK,
     STYLIST_LOCK,
     confirm_refusal,
     load_schedule,
-    stylist_day,
 )
 
 INDIA = ZoneInfo("Asia/Kolkata")
+# The longest buffer: claims this far past a day can still collide with its last booking.
+MAX_BUFFER = timedelta(minutes=120)
 
 
 def _can_cancel(starts_at: datetime, server_now: datetime, status: str) -> bool:
@@ -83,9 +87,9 @@ def _offer(
     service_ids: list[UUID],
     stylist_id: UUID | None,
     reschedule_id: UUID | None,
-) -> tuple[BranchInfo, int, list[StylistInfo]]:
-    """What availability and available-dates share: the salon, the length of the chosen
-    services and the stylists to ask. No stylists when the salon takes no bookings.
+) -> tuple[BranchInfo, list[ServiceInfo], list[StylistInfo]]:
+    """What availability and available-dates share: the salon, the chosen services and the
+    stylists to ask, in ascending id order. No stylists when the salon takes no bookings.
     """
     branch = repo.get_branch(session, branch_id)
     if branch is None:
@@ -102,7 +106,7 @@ def _offer(
         raise AppError(404, message="Appointment not found or not reschedule-eligible")
 
     if not branch.bookable:
-        return branch, 0, []
+        return branch, [], []
 
     svcs = repo.get_services(session, branch.tenant_id, service_ids)
     if len(svcs) != len(service_ids):
@@ -113,14 +117,42 @@ def _offer(
     stylists = repo.get_stylists_for_branch(session, branch.tenant_id, branch_id, stylist_id)
     if stylist_id is not None and not stylists:
         raise AppError(404, message="Stylist not found on this branch")
-    return branch, sum(s.duration_minutes for s in svcs), stylists
+    return branch, svcs, sorted(stylists, key=lambda s: s.id)
+
+
+def _kept_total(
+    session: Session, customer_id: UUID, reschedule_id: UUID | None, service_ids: list[UUID]
+) -> Decimal | None:
+    """A reschedule that keeps the same services keeps the appointment's total (D-018 rule 2,
+    G12): a set comparison, and no later price reaches it. None: price the booking afresh.
+    """
+    if reschedule_id is None:
+        return None
+    appt = repo.get_appointment_for_reschedule(session, customer_id, reschedule_id)
+    if appt is None:
+        return None
+    original = repo.get_appointment_item_service_ids(session, appt[1], reschedule_id)
+    return appt[5] if set(service_ids) == original else None
+
+
+def _busy(
+    session: Session, tenant_id: UUID, stylist_ids: list[UUID], first: date, last: date
+) -> dict[UUID, list[Busy]]:
+    """The claims that can matter to bookings from `first` to `last`, by stylist."""
+    return repo.get_busy_for_stylists(
+        session,
+        tenant_id,
+        stylist_ids,
+        instant(first, 0),
+        instant(last, 24 * 60) + MAX_BUFFER,
+    )
 
 
 def _by_day(busy: list[Busy]) -> dict[date, list[Busy]]:
-    """Claims by each India date they touch."""
+    """Claims by each India date whose bookings they can touch, a buffer included."""
     found: dict[date, list[Busy]] = {}
     for claim in busy:
-        day, last = _india_date(claim.start), _india_date(claim.end)
+        day, last = _india_date(claim.start - MAX_BUFFER), _india_date(claim.end)
         while day <= last:
             found.setdefault(day, []).append(claim)
             day += timedelta(days=1)
@@ -132,34 +164,36 @@ def _free_starts(
     *,
     tenant_id: UUID,
     stylists: list[StylistInfo],
-    service_ids: list[UUID],
-    duration: int,
+    services: list[ServiceInfo],
     first: date,
     last: date,
     now: datetime,
     customer_id: UUID,
     reschedule_id: UUID | None,
-) -> Callable[[date], Iterator[list[datetime]]]:
+) -> Callable[[date], Iterator[tuple[list[datetime], Quote]]]:
     """Reads `first` to `last` once; the answer gives, for a date in that range, each
-    stylist's free start times. Availability and available-dates both use it, so a date is
-    listed exactly when it has a time.
+    stylist's free start times with their quote, in the order of `stylists`. Availability and
+    available-dates both use it, so a date is listed exactly when it has a time.
     """
     ids = [s.id for s in stylists]
+    service_ids = [s.id for s in services]
     schedule = load_schedule(session, tenant_id, ids, first, last)
-    claims = repo.get_busy_for_stylists(
-        session, tenant_id, ids, instant(first, 0), instant(last, 24 * 60)
-    )
+    claims = _busy(session, tenant_id, ids, first, last)
     busy = {stylist_id: _by_day(found) for stylist_id, found in claims.items()}
+    quotes = {stylist_id: schedule.quote(stylist_id, services) for stylist_id in ids}
 
-    def on(day: date) -> Iterator[list[datetime]]:
+    def on(day: date) -> Iterator[tuple[list[datetime], Quote]]:
         for stylist_id in ids:
-            yield schedule.day(stylist_id, day, service_ids=service_ids).starts(
+            offer = quotes[stylist_id]
+            starts = schedule.day(stylist_id, day, service_ids=service_ids).starts(
                 now,
-                duration,
+                offer.duration_minutes,
                 busy.get(stylist_id, {}).get(day, []),
                 customer_id=customer_id,
                 reschedule_id=reschedule_id,
+                buffer_minutes=offer.buffer_minutes,
             )
+            yield starts, offer
 
     return on
 
@@ -183,7 +217,7 @@ def availability(
     except PastDate as e:
         raise AppError(422, code="validation_error", message=str(e)) from e
 
-    branch, total_duration, stylists = _offer(
+    branch, services, stylists = _offer(
         session,
         customer_id=customer_id,
         branch_id=branch_id,
@@ -198,22 +232,23 @@ def availability(
         session,
         tenant_id=branch.tenant_id,
         stylists=stylists,
-        service_ids=service_ids,
-        duration=total_duration,
+        services=services,
         first=req_date,
         last=req_date,
         now=now,
         customer_id=customer_id,
         reschedule_id=reschedule_id,
     )
+    kept = _kept_total(session, customer_id, reschedule_id, service_ids)
 
     return [
         SlotResponse(
             id=make_slot_id(start),
             start=start,
-            end=start + timedelta(minutes=total_duration),
+            end=start + timedelta(minutes=offer.duration_minutes),
+            total=offer.total if kept is None else kept,
         )
-        for start in merge_any(free(req_date))
+        for start, offer in first_free(free(req_date))
     ]
 
 
@@ -228,7 +263,7 @@ def available_dates(
 ) -> AvailableDatesResponse:
     """POST /api/v1/booking/available-dates: the open dates that have a free time."""
     now = datetime.now(UTC)
-    branch, total_duration, stylists = _offer(
+    branch, services, stylists = _offer(
         session,
         customer_id=customer_id,
         branch_id=branch_id,
@@ -244,8 +279,7 @@ def available_dates(
             session,
             tenant_id=branch.tenant_id,
             stylists=stylists,
-            service_ids=service_ids,
-            duration=total_duration,
+            services=services,
             first=today,
             last=last,
             now=now,
@@ -253,7 +287,7 @@ def available_dates(
             reschedule_id=reschedule_id,
         )
         every = (today + timedelta(days=n) for n in range((last - today).days + 1))
-        dates = [day for day in every if any(free(day))]
+        dates = [day for day in every if any(starts for starts, _ in free(day))]
     return AvailableDatesResponse(
         dates=dates, open_until=last, next_opening=next_opening(now, weeks)
     )
@@ -324,10 +358,6 @@ def hold(
         raise AppError(404, message="One or more services not found")
     if any(not s.active for s in svcs):
         raise AppError(409, code="slot_unavailable", message="A service is no longer active")
-    total_duration = sum(s.duration_minutes for s in svcs)
-    total_price = sum(s.price for s in svcs)
-
-    slot_end = slot_start + timedelta(minutes=total_duration)
 
     # D-018 rule 4: at most 5 upcoming bookings per customer (not checked for reschedule)
     if reschedule_id is None:
@@ -355,55 +385,22 @@ def hold(
                 message="Cannot reschedule within 2 hours of start",
             )
 
-        # D-018 rule 2 / G12: a reschedule that keeps the same services keeps the
-        # appointment's original price; only a changed set of services is re-priced from
-        # the catalog (rule 3, already handled by total_price above). "Same services" is
-        # a set comparison -- order never matters, and appointment_items has no quantity
-        # column, so there is nothing to compare there. This also covers a service's
-        # catalog price having changed since the original booking: the appointment's own
-        # `total` is carried over as-is, not recomputed from today's prices.
-        original_service_ids = repo.get_appointment_item_service_ids(
-            session, appt[1], reschedule_id
-        )
-        if set(service_ids) == original_service_ids:
-            total_price = appt[5]
-
-    if stylist_id is not None:
-        stylists = repo.get_stylists_for_branch(
-            session, branch.tenant_id, branch_id, stylist_id
-        )
-        if not stylists:
+    stylists = repo.get_stylists_for_branch(session, branch.tenant_id, branch_id, stylist_id)
+    if not stylists:
+        if stylist_id is not None:
             raise AppError(404, message="Stylist not found")
-        chosen_stylist = stylists[0]
-        # Held to commit, so an owner's hours or leave write cannot slip past this check.
-        advisory_lock(session, STYLIST_LOCK, chosen_stylist.id, shared=True)
-        day = stylist_day(
-            session,
-            branch.tenant_id,
-            chosen_stylist.id,
-            _india_date(slot_start),
-            service_ids=service_ids,
-        )
-        if not day.takes(slot_start, now, total_duration):
-            chosen_stylist = None
-    else:
-        all_stylists = repo.get_stylists_for_branch(session, branch.tenant_id, branch_id)
-        if not all_stylists:
-            raise AppError(409, code="slot_unavailable", message="No stylists available")
-        chosen_stylist = _pick_stylist(
-            session,
-            branch,
-            all_stylists,
-            service_ids,
-            slot_start,
-            slot_end,
-            reschedule_id,
-            customer_id,
-            now,
-        )
+        raise AppError(409, code="slot_unavailable", message="No stylists available")
 
-    if chosen_stylist is None:
+    picked = _pick_stylist(
+        session, branch, stylists, svcs, slot_start, reschedule_id, customer_id, now
+    )
+    if picked is None:
         raise AppError(409, code="slot_unavailable", message="Slot is not available")
+    chosen_stylist, offer = picked
+
+    slot_end = slot_start + timedelta(minutes=offer.duration_minutes)
+    kept = _kept_total(session, customer_id, reschedule_id, service_ids)
+    total_price = offer.total if kept is None else kept
 
     repo.release_active_hold(session, customer_id)
 
@@ -416,30 +413,37 @@ def hold(
         starts_at=slot_start,
         ends_at=slot_end,
         total=total_price,
+        buffer_minutes=offer.buffer_minutes,
         request_id=request_id,
         req_hash=req_hash,
         reschedule_id=reschedule_id,
     )
-    repo.insert_hold_items(session, branch.tenant_id, hold_id, svcs)
+    repo.insert_hold_items(session, branch.tenant_id, hold_id, offer.items)
 
     hold_row = repo.get_hold_by_request(session, customer_id, request_id)
     expires_at = (
         _to_utc(hold_row[2]) if hold_row else datetime.now(UTC) + timedelta(seconds=120)
     )
 
-    repo.insert_stylist_claim_for_hold(
-        session,
-        tenant_id=branch.tenant_id,
-        stylist_id=chosen_stylist.id,
-        hold_id=hold_id,
-        starts_at=slot_start,
-        ends_at=slot_end,
-        expires_at=expires_at,
-        # R1: a reschedule hold must be allowed to overlap the very appointment it is
-        # replacing. The EXCLUDE constraint only allows that when booking_key matches the
-        # appointment's own claim, so key on reschedule_id here instead of the hold's own id.
-        booking_key=reschedule_id,
-    )
+    try:
+        repo.insert_stylist_claim_for_hold(
+            session,
+            tenant_id=branch.tenant_id,
+            stylist_id=chosen_stylist.id,
+            hold_id=hold_id,
+            starts_at=slot_start,
+            ends_at=slot_end + timedelta(minutes=offer.buffer_minutes),
+            expires_at=expires_at,
+            # R1: a reschedule hold must be allowed to overlap the very appointment it is
+            # replacing. The EXCLUDE constraint only allows that when booking_key matches the
+            # appointment's own claim, so key on reschedule_id here instead of the hold's id.
+            booking_key=reschedule_id,
+        )
+    except IntegrityError as error:
+        # Another booking took the time between the check and the insert.
+        if getattr(error.orig, "sqlstate", None) != "23P01":
+            raise
+        raise AppError(409, code="slot_unavailable", message="Slot is not available") from error
 
     return HoldResponse(id=hold_id, expires_at=expires_at, total=total_price)
 
@@ -448,39 +452,39 @@ def _pick_stylist(
     session: Session,
     branch: BranchInfo,
     stylists: list[StylistInfo],
-    service_ids: list[UUID],
+    services: list[ServiceInfo],
     slot_start: datetime,
-    slot_end: datetime,
     reschedule_id: UUID | None,
     customer_id: UUID,
     now: datetime,
-) -> StylistInfo | None:
-    """Find first stylist who can handle this slot."""
+) -> tuple[StylistInfo, Quote] | None:
+    """The first of these stylists, by id, who can take the slot, with their quote. The one
+    named stylist of a hold is judged the same way.
+    """
     slot_date = _india_date(slot_start)
-    day_start = instant(slot_date, 0)
-    day_end = instant(slot_date, 24 * 60)
+    service_ids = [s.id for s in services]
 
     # Ascending id is the booking lock order (design 4.2).
     for stylist in sorted(stylists, key=lambda s: s.id):
+        # Held to commit, so an owner's hours or leave write cannot slip past this check.
         advisory_lock(session, STYLIST_LOCK, stylist.id, shared=True)
-        day = stylist_day(
-            session, branch.tenant_id, stylist.id, slot_date, service_ids=service_ids
-        )
-        busy = repo.get_busy_for_stylist(
-            session, branch.tenant_id, stylist.id, day_start, day_end
-        )
-        duration = int((slot_end - slot_start).total_seconds() // 60)
-        if not day.takes(
+        schedule = load_schedule(session, branch.tenant_id, [stylist.id], slot_date, slot_date)
+        if stylist.id in schedule.limits:
+            # One booker at a time, so the last place of a day is taken once.
+            advisory_lock(session, CAPACITY_LOCK, stylist.id)
+        busy = _busy(session, branch.tenant_id, [stylist.id], slot_date, slot_date)
+        offer = schedule.quote(stylist.id, services)
+        day = schedule.day(stylist.id, slot_date, service_ids=service_ids)
+        if day.takes(
             slot_start,
             now,
-            duration,
-            busy,
+            offer.duration_minutes,
+            busy.get(stylist.id, []),
             customer_id=customer_id,
             reschedule_id=reschedule_id,
+            buffer_minutes=offer.buffer_minutes,
         ):
-            continue
-
-        return stylist
+            return stylist, offer
     return None
 
 
@@ -492,15 +496,20 @@ def confirm(
     request_id: UUID,
 ) -> AppointmentResponse:
     """POST /api/v1/booking/confirm — T4."""
-    now = datetime.now(UTC)
-
     # The stylist lock comes before the hold's row lock. The other order can deadlock: hold()
     # holds the lock and updates this row when it replaces an earlier hold, and a queued owner
-    # write makes a new shared request wait. A hold's stylist never changes.
-    stylist_id = repo.get_hold_stylist_id(session, customer_id, hold_id)
-    if stylist_id is None:
+    # write makes a new shared request wait. A hold's stylist and salon never change.
+    found = repo.get_hold_stylist(session, customer_id, hold_id)
+    if found is None:
         raise AppError(404)
-    advisory_lock(session, STYLIST_LOCK, stylist_id, shared=True)
+    set_scope(session, Scope(user_id=customer_id, tenant_id=found.tenant_id))
+    advisory_lock(session, STYLIST_LOCK, found.stylist_id, shared=True)
+    if repo.has_daily_limit(session, found.tenant_id, found.stylist_id):
+        # A booker counting this stylist's day must not see the hold expire and then lose
+        # the place to it.
+        advisory_lock(session, CAPACITY_LOCK, found.stylist_id)
+    # Read after the locks, for the same reason.
+    now = datetime.now(UTC)
 
     hold_row = repo.get_hold_for_confirm(session, customer_id, hold_id)
     if hold_row is None:
@@ -521,12 +530,8 @@ def confirm(
         h_appointment_id,
         h_confirm_request_id,
         _h_request_hash,
+        h_buffer_minutes,
     ) = hold_row
-
-    # booking.holds' UPDATE WITH CHECK (and the appointment/claim INSERTs below) require
-    # tenant_id = app.current_tenant_id(); a fresh request's transaction never sets it on its
-    # own, so it's resolved here from the hold's own row, same as hold()'s equivalent fix.
-    set_scope(session, Scope(user_id=customer_id, tenant_id=h_tenant_id))
 
     if h_status == "confirmed" and h_appointment_id is not None:
         if h_confirm_request_id is not None and h_confirm_request_id != request_id:
@@ -575,6 +580,7 @@ def confirm(
             starts_at=h_starts_at_utc,
             ends_at=h_ends_at_utc,
             total=h_total,
+            buffer_minutes=h_buffer_minutes,
         )
     else:
         # Insert appointment + items + outbox atomically (FK constraint on outbox)
@@ -587,6 +593,7 @@ def confirm(
             starts_at=h_starts_at_utc,
             ends_at=h_ends_at_utc,
             total=h_total,
+            buffer_minutes=h_buffer_minutes,
         )
 
         repo.insert_appointment_items(session, h_tenant_id, appt_id, h_id)
@@ -599,7 +606,7 @@ def confirm(
             stylist_id=h_stylist_id,
             appointment_id=appt_id,
             starts_at=h_starts_at_utc,
-            ends_at=h_ends_at_utc,
+            ends_at=h_ends_at_utc + timedelta(minutes=h_buffer_minutes),
         )
 
     repo.confirm_hold(session, h_id, appt_id, request_id)
@@ -645,6 +652,7 @@ def _confirm_reschedule(
     starts_at: datetime,
     ends_at: datetime,
     total: Decimal,
+    buffer_minutes: int,
 ) -> tuple[UUID, datetime]:
     """DB 4.5: move the existing appointment in place instead of creating a new one.
 
@@ -689,6 +697,7 @@ def _confirm_reschedule(
         starts_at=starts_at,
         ends_at=ends_at,
         total=total,
+        buffer_minutes=buffer_minutes,
     )
     repo.insert_stylist_claim_for_appointment(
         session,
@@ -696,7 +705,7 @@ def _confirm_reschedule(
         stylist_id=h_stylist_id,
         appointment_id=h_reschedule_id,
         starts_at=starts_at,
-        ends_at=ends_at,
+        ends_at=ends_at + timedelta(minutes=buffer_minutes),
     )
     return h_reschedule_id, _to_utc(o_starts_at)
 

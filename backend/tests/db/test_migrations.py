@@ -52,6 +52,8 @@ TABLES = {
     "salon.stylist_days_off",
     "salon.stylist_hours",
     "salon.stylist_service_exclusions",
+    "salon.stylist_daily_limits",
+    "salon.stylist_service_terms",
     "salon.stylist_time_blocks",
     "salon.stylists",
     "salon.tenants",
@@ -77,7 +79,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0045",
+                "0046",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -112,7 +114,8 @@ def test_each_step_up_and_down(empty_db):
                                ("0038", "0037"),
                                ("0039", "0038"), ("0040", "0039"),
                                ("0041", "0040"), ("0042", "0041"), ("0043", "0042"),
-                               ("0044", "0043"), ("0045", "0044")):
+                               ("0044", "0043"), ("0045", "0044"),
+                               ("0046", "0045")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)
@@ -270,7 +273,13 @@ PRIVILEGES = {
         "customer": "S", "tenant": "SIU", "stylist": "S", "platform": "S",
     },
     "salon.stylist_service_exclusions": {
-        "customer": "S", "tenant": "SID", "stylist": "S", "platform": "S",
+        "public": "S", "customer": "S", "tenant": "SID", "stylist": "S", "platform": "S",
+    },
+    "salon.stylist_service_terms": {
+        "public": "S", "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
+    },
+    "salon.stylist_daily_limits": {
+        "customer": "S", "tenant": "SIUD", "stylist": "S", "platform": "S",
     },
     # salon_public reads ready rows only (0021): finished files are public by a
     # Product Owner decision — docs/uploads/PUBLIC_FILES.md.

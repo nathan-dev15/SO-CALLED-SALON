@@ -23,6 +23,7 @@ class SlotResponse(BaseModel):
     id: str  # slot_id e.g. "20270115T0630Z"
     start: datetime
     end: datetime
+    total: Decimal  # with the stylist a hold on this time would pick
 
 
 class AvailableDatesRequest(BaseModel):

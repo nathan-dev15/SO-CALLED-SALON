@@ -265,7 +265,9 @@ def test_a_customer_and_the_public_change_nothing(api, data, salon, table):
     statement, row = insert(table, salon)
     refused(api, DbRole.CUSTOMER, statement, scope, **row)
     refused(api, DbRole.CUSTOMER, f"DELETE FROM salon.{table}", scope)
-    refused(api, DbRole.PUBLIC, f"SELECT 1 FROM salon.{table}")
+    # Since 0046 the public price reads who performs what, and no other column.
+    private = "created_at" if table == "stylist_service_exclusions" else "1"
+    refused(api, DbRole.PUBLIC, f"SELECT {private} FROM salon.{table}")
 
 
 @pytest.mark.parametrize("table", ["stylist_time_blocks", "stylist_days_off"])
