@@ -13,6 +13,8 @@ const range = z.object({weekday: z.number().int().min(1).max(7), start_minute: m
 const period = {start_minute: minute, end_minute: minute};
 const span = {id, customer_name: z.string(), starts_at: instant, ends_at: instant};
 
+const bookingWindow = {weeks: z.number().int().min(1).max(4).nullable(), open_until: date, next_opening: date.nullable()};
+
 export const availabilityResponse = z.object({
   today: date,
   now_minute: minute,
@@ -21,6 +23,7 @@ export const availabilityResponse = z.object({
   services: z.array(z.object({id, name: z.string(), duration_minutes: z.number().int().positive()})),
   salon_hours: z.array(range),
   stylists_can_edit: z.boolean(),
+  advance_booking: z.object({...bookingWindow, choices: z.array(z.object(bookingWindow))}),
   closures: z.array(z.object({date, name: z.string()})),
   stylists: z.array(z.object({
     id, name: z.string(), specialty: text, branch_ids: z.array(id), own_hours: z.boolean(), version,
@@ -34,7 +37,9 @@ export const availabilityResponse = z.object({
   })),
   bookings: z.array(z.object({...span, stylist_id: id, status: z.string()})),
 });
-export const hoursResponse = z.object({version, changed: z.boolean()});
+export const rulesResponse = z.object({version, changed: z.boolean()});
+/** A save of hours may carry the slot interval, so it answers the rules' version too. */
+export const hoursResponse = rulesResponse.extend({rules_version: version});
 export const addedResponse = z.object({added: z.number().int()});
 export const removedResponse = z.object({removed: z.number().int()});
 export const blockResponse = z.object({added: z.number().int(), group_id: id.nullish()});
@@ -53,7 +58,12 @@ export type Stylist = {
   hours: Range[]; leave: {date: DateKey; reason: string}[];
   dateHours: ({date: DateKey} & Span)[]; blocks: TimeBlock[]; rules: Rules & {version: Version};
 };
+/** How far ahead customers can book: `weeks` of `null` is 60 days. Worked out by the server. */
+export type BookingWindow = {weeks: number | null; openUntil: DateKey; nextOpening: DateKey | null};
+/** What is changed for the whole salon. */
+export type SalonChange = {stylistsCanEdit?: boolean; advanceWeeks?: number | null};
 export type Data = {
+  advanceBooking: BookingWindow & {choices: BookingWindow[]};
   today: DateKey;
   nowMinute: number;
   salonName: string;
@@ -70,6 +80,7 @@ export type Failure = {ok: false; message: string; signIn?: boolean; status?: nu
 export type Loaded = {data: Data; from: DateKey; to: DateKey};
 export type LoadResult = ({ok: true} & Loaded) | Failure;
 export type SaveResult = {ok: true; version: Version; changed: boolean} | Failure;
+export type HoursResult = {ok: true; version: Version; changed: boolean; rulesVersion: Version} | Failure;
 export type LeaveResult = {ok: true; count: number} | Failure;
 export type BlockResult = {ok: true; count: number; groupId: string | null} | Failure;
 export type SettingsResult = {ok: true; changed: boolean} | Failure;
@@ -78,10 +89,12 @@ export type ClosedReason = z.infer<typeof previewResponse>['closed_reason'];
 export type Slot = {start: number; reason: z.infer<typeof previewResponse>['slots'][number]['reason']};
 export type PreviewResult = {ok: true; slots: Slot[]; closedReason: ClosedReason} | Failure;
 export type BlockSpan = {from: DateKey; to: DateKey} & Span;
+/** Full-day leave: every day from one to another, or the chosen dates. */
+export type LeaveDays = {from: DateKey; to: DateKey} | {dates: DateKey[]};
 /** What to check: weekly hours (`null`: the salon's), leave, the hours of some dates (`null`: weekly), or a block. */
 export type Proposal =
   | {hours: Range[] | null}
-  | {leave: {from: DateKey; to: DateKey}}
+  | {leave: LeaveDays}
   | {dateHours: {dates: DateKey[]; hours: Span[] | null}}
   | {block: BlockSpan};
 
@@ -97,6 +110,9 @@ export function toAppointment(row: {id: string; customer_name: string; starts_at
   return {id: row.id, customer: row.customer_name, date: starts.date, start: starts.minutes, end: starts.minutes + length};
 }
 
+const toWindow = (w: {weeks: number | null; open_until: string; next_opening: string | null}): BookingWindow =>
+  ({weeks: w.weeks, openUntil: w.open_until, nextOpening: w.next_opening});
+
 export function toData(body: z.infer<typeof availabilityResponse>): Data {
   return {
     today: body.today,
@@ -106,6 +122,7 @@ export function toData(body: z.infer<typeof availabilityResponse>): Data {
     services: body.services.map((s) => ({id: s.id, name: s.name, minutes: s.duration_minutes})),
     salonHours: body.salon_hours.map(toRange),
     stylistsCanEdit: body.stylists_can_edit,
+    advanceBooking: {...toWindow(body.advance_booking), choices: body.advance_booking.choices.map(toWindow)},
     closures: body.closures,
     stylists: body.stylists.map((s) => ({
       id: s.id, name: s.name, branchIds: s.branch_ids, ownHours: s.own_hours, version: s.version, hours: s.hours.map(toRange), leave: s.leave,

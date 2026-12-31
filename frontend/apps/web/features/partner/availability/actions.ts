@@ -4,9 +4,9 @@ import {getSession} from '../../../lib/session';
 import {authorize} from '../../management/repository';
 import {addDays} from '../calendar/dates';
 import {
-  addedResponse, blockResponse, checkResponse, hoursResponse, previewResponse, removedResponse, settingsResponse,
+  addedResponse, blockResponse, checkResponse, hoursResponse, previewResponse, removedResponse, rulesResponse, settingsResponse,
   toAppointment, toBlockWire, toPeriods, toWire,
-  type BlockResult, type CheckResult, type Failure, type LeaveResult, type LoadResult, type PreviewResult, type SaveResult, type SettingsResult,
+  type BlockResult, type CheckResult, type Failure, type HoursResult, type LeaveResult, type LoadResult, type PreviewResult, type SaveResult, type SettingsResult,
 } from './model';
 import {readAvailability, send, SIGNED_OUT} from './repository';
 import {INTERVALS, MAX_LEAVE_DAYS, MAX_PERIODS, MAX_REASON, NOTICES} from './schedule';
@@ -32,14 +32,19 @@ const dates = z.array(date).min(1).max(31).refine(unique);
 const within = ({from, to}: {from: string; to: string}) => from <= to && to <= addDays(from, MAX_LEAVE_DAYS - 1);
 const leave = z.object({from: date, to: date}).refine(within);
 const block = z.object({from: date, to: date, start: minute, end: minute}).refine((b) => within(b) && b.start < b.end);
+const leaveDays = z.array(date).min(1).max(MAX_LEAVE_DAYS).refine(unique);
+/** Left out, the stored slot interval stays. */
+const interval = z.number().refine((n) => INTERVALS.includes(n)).optional();
 const reason = z.string().trim().max(MAX_REASON).refine((text) => !text.includes('\0'));
 const rules = z.object({
-  interval: z.number().refine((n) => INTERVALS.includes(n)),
+  interval: interval.unwrap(),
   notice: z.number().refine((n) => NOTICES.includes(n)),
   accepts: z.boolean(),
   excluded: z.array(guid).max(500).refine(unique),
 });
-const proposal = z.union([z.object({hours}), z.object({leave}), z.object({dateHours: z.object({dates, hours: dayHours})}), z.object({block})]);
+const salonChange = z.strictObject({stylistsCanEdit: z.boolean().optional(), advanceWeeks: z.number().int().min(1).max(4).nullable().optional()})
+  .refine((c) => c.stylistsCanEdit !== undefined || c.advanceWeeks !== undefined);
+const proposal = z.union([z.object({hours}), z.object({leave: z.union([leave.strict(), z.object({dates: leaveDays}).strict()])}), z.object({dateHours: z.object({dates, hours: dayHours})}), z.object({block})]);
 const invalid: Failure = {ok: false, status: 422, message: 'Invalid request.'};
 
 /** The owner's token, or `null` when the sign-in has expired. */
@@ -56,13 +61,16 @@ export async function loadAvailability(from: unknown): Promise<LoadResult> {
   return day.success ? readAvailability(token, day.data) : invalid;
 }
 
-export async function saveHours(id: unknown, version: unknown, week: unknown): Promise<SaveResult> {
+const withInterval = (minutes: number | undefined) => (minutes === undefined ? {} : {slot_interval_minutes: minutes});
+const savedHours = ({rules_version: rulesVersion, ...rest}: z.infer<typeof hoursResponse>): HoursResult => ({ok: true, ...rest, rulesVersion});
+
+export async function saveHours(id: unknown, version: unknown, week: unknown, slots?: unknown): Promise<HoursResult> {
   const token = await owner(true);
   if (!token) return SIGNED_OUT;
-  const input = z.object({id: guid, version: revision, week: hours}).safeParse({id, version, week});
+  const input = z.object({id: guid, version: revision, week: hours, slots: interval}).safeParse({id, version, week, slots});
   if (!input.success) return invalid;
-  const sent = await send(token, hoursResponse, 'PUT', `/${input.data.id}/hours`, {version: input.data.version, hours: toWire(input.data.week)});
-  return sent.ok ? {ok: true, ...sent.data} : sent;
+  const sent = await send(token, hoursResponse, 'PUT', `/${input.data.id}/hours`, {version: input.data.version, hours: toWire(input.data.week), ...withInterval(input.data.slots)});
+  return sent.ok ? savedHours(sent.data) : sent;
 }
 
 export async function addLeave(id: unknown, from: unknown, to: unknown, note: unknown): Promise<LeaveResult> {
@@ -71,6 +79,15 @@ export async function addLeave(id: unknown, from: unknown, to: unknown, note: un
   const input = z.object({id: guid, days: leave, reason}).safeParse({id, days: {from, to}, reason: note});
   if (!input.success) return invalid;
   const sent = await send(token, addedResponse, 'POST', `/${input.data.id}/leave`, {...input.data.days, reason: input.data.reason});
+  return sent.ok ? {ok: true, count: sent.data.added} : sent;
+}
+
+export async function addLeaveDates(id: unknown, dates: unknown, note: unknown): Promise<LeaveResult> {
+  const token = await owner(true);
+  if (!token) return SIGNED_OUT;
+  const input = z.object({id: guid, dates: leaveDays, reason}).safeParse({id, dates, reason: note});
+  if (!input.success) return invalid;
+  const sent = await send(token, addedResponse, 'POST', `/${input.data.id}/leave`, {dates: input.data.dates, reason: input.data.reason});
   return sent.ok ? {ok: true, count: sent.data.added} : sent;
 }
 
@@ -111,13 +128,13 @@ export async function previewSlots(id: unknown, day: unknown, serviceId: unknown
     : sent;
 }
 
-export async function saveDateHours(id: unknown, current: unknown, days: unknown, periods: unknown): Promise<SaveResult> {
+export async function saveDateHours(id: unknown, current: unknown, days: unknown, periods: unknown, slots?: unknown): Promise<HoursResult> {
   const token = await owner(true);
   if (!token) return SIGNED_OUT;
-  const input = z.object({id: guid, version: revision, days: dates, periods: dayHours}).safeParse({id, version: current, days, periods});
+  const input = z.object({id: guid, version: revision, days: dates, periods: dayHours, slots: interval}).safeParse({id, version: current, days, periods, slots});
   if (!input.success) return invalid;
-  const sent = await send(token, hoursResponse, 'PUT', `/${input.data.id}/date-hours`, {version: input.data.version, dates: input.data.days, hours: toPeriods(input.data.periods)});
-  return sent.ok ? {ok: true, ...sent.data} : sent;
+  const sent = await send(token, hoursResponse, 'PUT', `/${input.data.id}/date-hours`, {version: input.data.version, dates: input.data.days, hours: toPeriods(input.data.periods), ...withInterval(input.data.slots)});
+  return sent.ok ? savedHours(sent.data) : sent;
 }
 
 export async function addBlock(id: unknown, span: unknown, note: unknown): Promise<BlockResult> {
@@ -144,17 +161,22 @@ export async function saveRules(id: unknown, current: unknown, chosen: unknown):
   const input = z.object({id: guid, version: revision, rules}).safeParse({id, version: current, rules: chosen});
   if (!input.success) return invalid;
   const {rules: next} = input.data;
-  const sent = await send(token, hoursResponse, 'PUT', `/${input.data.id}/rules`, {
+  const sent = await send(token, rulesResponse, 'PUT', `/${input.data.id}/rules`, {
     version: input.data.version, slot_interval_minutes: next.interval, advance_notice_minutes: next.notice,
     accepts_bookings: next.accepts, excluded_service_ids: next.excluded,
   });
   return sent.ok ? {ok: true, ...sent.data} : sent;
 }
 
-export async function saveSettings(stylistsCanEdit: unknown): Promise<SettingsResult> {
+export async function saveSettings(change: unknown): Promise<SettingsResult> {
   const token = await owner(true);
   if (!token) return SIGNED_OUT;
-  if (typeof stylistsCanEdit !== 'boolean') return invalid;
-  const sent = await send(token, settingsResponse, 'PUT', '/settings', {stylists_can_edit: stylistsCanEdit});
+  const input = salonChange.safeParse(change);
+  if (!input.success) return invalid;
+  const {stylistsCanEdit, advanceWeeks} = input.data;
+  const sent = await send(token, settingsResponse, 'PUT', '/settings', {
+    ...(stylistsCanEdit === undefined ? {} : {stylists_can_edit: stylistsCanEdit}),
+    ...(advanceWeeks === undefined ? {} : {advance_booking_weeks: advanceWeeks}),
+  });
   return sent.ok ? {ok: true, ...sent.data} : sent;
 }

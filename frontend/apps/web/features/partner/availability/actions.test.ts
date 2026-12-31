@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {fakeApi, GROUP, HAIRCUT, KUMAR, SHAVE} from '../../../../../test/availability';
-import {addBlock, addLeave, checkChange, loadAvailability, previewSlots, removeBlock, removeLeave, saveDateHours, saveHours, saveRules, saveSettings} from './actions';
+import {addBlock, addLeave, addLeaveDates, checkChange, loadAvailability, previewSlots, removeBlock, removeLeave, saveDateHours, saveHours, saveRules, saveSettings} from './actions';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
 vi.mock('next/headers', () => ({cookies: async () => jar, headers: async () => new Headers()}));
@@ -12,11 +12,12 @@ const writes = [
   ['saveHours', () => saveHours(KUMAR, 'v1', hours)],
   ['addLeave', () => addLeave(KUMAR, '2027-01-04', '2027-01-05', 'Trip')],
   ['removeLeave', () => removeLeave(KUMAR, '2027-01-04', '2027-01-05')],
+  ['addLeaveDates', () => addLeaveDates(KUMAR, ['2027-01-04'], '')],
   ['saveDateHours', () => saveDateHours(KUMAR, 'v1', ['2027-01-04'], null)],
   ['addBlock', () => addBlock(KUMAR, {from: '2027-01-04', to: '2027-01-04', start: 600, end: 660}, '')],
   ['removeBlock', () => removeBlock(KUMAR, GROUP)],
   ['saveRules', () => saveRules(KUMAR, 'r1', {interval: 15, notice: 60, accepts: true, excluded: []})],
-  ['saveSettings', () => saveSettings(false)],
+  ['saveSettings', () => saveSettings({stylistsCanEdit: false})],
 ] as const;
 
 describe('who may change availability', () => {
@@ -44,7 +45,7 @@ describe('the requests', () => {
 
   it('sends hours in the wire shape, and null for salon hours', async () => {
     const api = fakeApi();
-    await expect(saveHours(KUMAR, 'v1', hours)).resolves.toEqual({ok: true, version: 'v2', changed: true});
+    await expect(saveHours(KUMAR, 'v1', hours)).resolves.toEqual({ok: true, version: 'v2', changed: true, rulesVersion: 'r2'});
     await saveHours(KUMAR, 'v1', null);
     expect(api.calls.map((c) => [c.method, c.path, c.body])).toEqual([
       ['PUT', `/${KUMAR}/hours`, {version: 'v1', hours: [{weekday: 1, start_minute: 540, end_minute: 780}]}],
@@ -89,11 +90,11 @@ describe('stage 2 and 3 requests', () => {
 
   it('sends the wire shapes', async () => {
     const api = fakeApi();
-    await expect(saveDateHours(KUMAR, 'v1', ['2027-01-04'], [{start: 600, end: 660}])).resolves.toEqual({ok: true, version: 'v2', changed: true});
+    await expect(saveDateHours(KUMAR, 'v1', ['2027-01-04'], [{start: 600, end: 660}])).resolves.toEqual({ok: true, version: 'v2', changed: true, rulesVersion: 'r2'});
     await expect(addBlock(KUMAR, span, ' Course ')).resolves.toEqual({ok: true, count: 1, groupId: GROUP});
     await expect(removeBlock(KUMAR, GROUP)).resolves.toEqual({ok: true, count: 1});
     await expect(saveRules(KUMAR, 'r1', chosen)).resolves.toEqual({ok: true, version: 'r2', changed: true});
-    await expect(saveSettings(false)).resolves.toEqual({ok: true, changed: true});
+    await expect(saveSettings({stylistsCanEdit: false})).resolves.toEqual({ok: true, changed: true});
     await checkChange(KUMAR, {block: span});
     const wire = {from: '2027-01-04', to: '2027-01-05', start_minute: 600, end_minute: 660};
     expect(api.calls.map((c) => [c.method, c.path, c.body])).toEqual([
@@ -106,8 +107,37 @@ describe('stage 2 and 3 requests', () => {
     ]);
   });
 
+  it('sends chosen dates for leave, and the interval with the hours', async () => {
+    const api = fakeApi();
+    const dates = ['2027-01-04', '2027-01-06'];
+    await addLeaveDates(KUMAR, dates, '');
+    await checkChange(KUMAR, {leave: {dates}});
+    await saveHours(KUMAR, 'v1', null, 30);
+    await saveDateHours(KUMAR, 'v1', dates, null, 5);
+    expect(api.calls.map((c) => c.body)).toEqual([
+      {dates, reason: ''},
+      {leave: {dates}},
+      {version: 'v1', hours: null, slot_interval_minutes: 30},
+      {version: 'v1', dates, hours: null, slot_interval_minutes: 5},
+    ]);
+  });
+
+  it('sends the booking window, null for 60 days', async () => {
+    const api = fakeApi();
+    await saveSettings({advanceWeeks: 3});
+    await saveSettings({advanceWeeks: null});
+    expect(api.calls.map((c) => [c.path, c.body])).toEqual([['/settings', {advance_booking_weeks: 3}], ['/settings', {advance_booking_weeks: null}]]);
+  });
+
   const period = (start: number) => ({start, end: start + 30});
   it.each([
+    ['settings with nothing in them', () => saveSettings({})],
+    ['5 weeks ahead', () => saveSettings({advanceWeeks: 5})],
+    ['an unknown setting', () => saveSettings({stylistsCanEdit: true, other: 1})],
+    ['no leave dates', () => addLeaveDates(KUMAR, [], '')],
+    ['63 leave dates', () => addLeaveDates(KUMAR, Array.from({length: 63}, (_, i) => new Date(Date.UTC(2027, 0, i + 1)).toISOString().slice(0, 10)), '')],
+    ['a repeated leave date', () => checkChange(KUMAR, {leave: {dates: ['2027-01-04', '2027-01-04']}})],
+    ['another interval with the hours', () => saveHours(KUMAR, 'v1', null, 25)],
     ['no dates', () => saveDateHours(KUMAR, 'v1', [], null)],
     ['32 dates', () => saveDateHours(KUMAR, 'v1', Array.from({length: 32}, (_, i) => `2027-03-${String(i + 1).padStart(2, '0')}`), null)],
     ['a repeated date', () => saveDateHours(KUMAR, 'v1', ['2027-01-04', '2027-01-04'], null)],

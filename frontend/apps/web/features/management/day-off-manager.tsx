@@ -1,5 +1,5 @@
 'use client';
-import {useId, useState, useTransition} from 'react';
+import {useId, useRef, useState, useTransition} from 'react';
 import {addDayOffAction, removeDayOffAction} from './day-off-actions';
 import {NOTE_MAX, formatDate, type DayOff, type Outcome} from './day-off-model';
 
@@ -14,7 +14,12 @@ export function DayOffManager({stylistId, days, today}: {stylistId?: string; day
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [pending, start] = useTransition();
 
-  const run = (action: () => Promise<Outcome>, done?: () => void) =>
+  // Set in the press itself, so a second press in the same tick sends nothing.
+  const sending = useRef(false);
+
+  const run = (action: () => Promise<Outcome>, done?: () => void) => {
+    if (sending.current) return;
+    sending.current = true;
     start(async () => {
       setOutcome(null);
       try {
@@ -23,8 +28,11 @@ export function DayOffManager({stylistId, days, today}: {stylistId?: string; day
         if (result.ok) done?.();
       } catch {
         setOutcome({ok: false, message: 'Service unavailable.'});
+      } finally {
+        sending.current = false;
       }
     });
+  };
 
   return (
     <div className="grid gap-6">
