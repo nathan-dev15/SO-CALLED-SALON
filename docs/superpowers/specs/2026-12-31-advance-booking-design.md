@@ -89,7 +89,7 @@ A direct request for a date outside the window returns no slots, and a hold on i
   fitting. Opening hours affect only stylists without own hours, and not on dates with date hours.
   A holiday affects every stylist. Appointments that already do not fit never block a save.
 - The answer lists `conflicts[{id, customer_name, stylist_name, starts_at, ends_at}]`: the first 20,
-  with `total`. The screen shows them, keeps the typed values and says to reschedule or cancel first.
+  with `total`, both inside `error` (as `upcoming_bookings` is for days off). The screen shows them, keeps the typed values and says to reschedule or cancel first.
 - The write takes the exclusive stylist lock of every active stylist, in ascending id, before it
   checks. A customer confirming at the same moment cannot slip through.
 - The same-tick guard, no-op and one-log-entry rules of the Availability contract apply here too.
