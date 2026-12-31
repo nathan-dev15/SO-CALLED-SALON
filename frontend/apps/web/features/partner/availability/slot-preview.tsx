@@ -10,7 +10,7 @@ const REASONS: Record<NonNullable<Slot['reason']>, string> = {past: 'Past', too_
 
 function closedText(reason: NonNullable<ClosedReason>, name: string, service: string, holiday?: string) {
   if (reason === 'past') return 'This date has passed.';
-  if (reason === 'too_far') return 'This date is too far ahead for customers to book.';
+  if (reason === 'too_far') return 'Not open for booking yet.';
   if (reason === 'holiday') return holiday ? `The salon is closed for ${holiday}.` : 'The salon is closed.';
   if (reason === 'leave') return `${name} is on leave.`;
   if (reason === 'not_accepting') return `${name} is not taking scheduled appointments.`;

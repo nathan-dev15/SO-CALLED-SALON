@@ -18,12 +18,20 @@ const stylist = (id: string, name: string, over: Record<string, unknown> = {}) =
   id, name, specialty: 'Barber', branch_ids: ['b1'], own_hours: false, version: 'v1', hours: week, leave: [], date_hours: [], blocks: [], rules: rules(), ...over,
 });
 
+const choice = (weeks: number | null, open_until: string) => ({weeks, open_until, next_opening: '2027-01-04'});
+/** The booking window as the server works it out for Wednesday 30 December 2026. */
+export const advanceBooking = (weeks: number | null = null) => {
+  const choices = [choice(1, '2027-01-03'), choice(2, '2027-01-10'), choice(3, '2027-01-17'), choice(4, '2027-01-24'), choice(null, '2027-02-28')];
+  return {...choices.find((c) => c.weeks === weeks)!, choices};
+};
+
 /** 30 December 2026 is a Wednesday; the screen opens on Thursday 31. */
 export const availability = (over: Record<string, unknown> = {}, kumar: Record<string, unknown> = {}) => ({
   today: '2026-12-30', now_minute: 600, salon_name: 'The Groom Room',
   branches: [{id: 'b1', name: 'Velachery'}],
   services: [{id: HAIRCUT, name: 'Haircut', duration_minutes: 30}, {id: SHAVE, name: 'Shave', duration_minutes: 15}],
   stylists_can_edit: true,
+  advance_booking: advanceBooking(),
   salon_hours: week,
   closures: [{date: '2027-01-01', name: 'New Year'}],
   stylists: [stylist(KUMAR, 'Kumar', kumar), stylist(RAVI, 'Ravi')],

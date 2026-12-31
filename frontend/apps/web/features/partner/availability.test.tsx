@@ -2,7 +2,7 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import {renderToString} from 'react-dom/server';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {availability, block, conflict, fakeApi, GROUP, held, HAIRCUT, KUMAR, rules, SHAVE, week} from '../../../../test/availability';
+import {advanceBooking, availability, block, conflict, fakeApi, GROUP, held, HAIRCUT, KUMAR, rules, SHAVE, week} from '../../../../test/availability';
 import {PartnerPage} from './page';
 
 const jar = vi.hoisted(() => ({get: vi.fn()}));
@@ -370,7 +370,7 @@ describe('apply to a date, week or month', () => {
     expect(api.of('PUT', 'hours')).toHaveLength(0);
   });
 
-  it('sends only today and later dates for a week and a month', async () => {
+  it('sends only today and later dates for a week', async () => {
     const {api} = await open();
     endEvening('19:00');
     scopeTo(/^This week/);
@@ -378,6 +378,10 @@ describe('apply to a date, week or month', () => {
     await screen.findByText('Availability saved.');
     // The week of Monday 28 December; today is Wednesday 30.
     expect(api.of('PUT', 'date-hours')[0]!.body.dates).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+  });
+
+  it('sends every chosen weekday of a later month', async () => {
+    const {api} = await open();
     fireEvent.click(screen.getByRole('button', {name: 'Next week'}));
     fireEvent.click(day('2027-01-04'));
     endEvening('19:00');
@@ -385,8 +389,8 @@ describe('apply to a date, week or month', () => {
     // January's appointments are read first.
     await waitFor(() => expect(saveButton()).toBeEnabled());
     fireEvent.click(saveButton());
-    await waitFor(() => expect(api.of('PUT', 'date-hours')).toHaveLength(2));
-    const dates = api.of('PUT', 'date-hours')[1]!.body.dates;
+    await waitFor(() => expect(api.of('PUT', 'date-hours')).toHaveLength(1));
+    const dates = api.of('PUT', 'date-hours')[0]!.body.dates;
     expect(dates).toHaveLength(26);
     expect(dates.every((d: string) => d >= '2027-01-01' && d <= '2027-01-31')).toBe(true);
   });
@@ -724,4 +728,77 @@ it('does not turn hours nobody edited into an edit when an interval save is refu
   expect(await screen.findByText(/changed somewhere else/)).toBeInTheDocument();
   await waitFor(() => expect(saveButton()).toBeEnabled());
   expect(screen.getByLabelText('Morning session from')).toHaveValue('10:00');
+});
+
+describe('how far ahead customers can book', () => {
+  const salon = () => within(screen.getByRole('region', {name: 'For the whole salon'}));
+  const choose = (name: string) => fireEvent.click(salon().getByRole('button', {name}));
+  const saveWindow = () => salon().getByRole('button', {name: /^(Save booking window|Saving)/});
+
+  it('shows the server’s result for the chosen option before saving', async () => {
+    const {api} = await open();
+    rulesTab();
+    expect(salon().getByRole('button', {name: '60 days'})).toHaveAttribute('aria-pressed', 'true');
+    expect(salon().getByText('Open now until Sun 28 Feb.')).toBeInTheDocument();
+    expect(saveWindow()).toBeDisabled();
+    choose('2 weeks');
+    expect(salon().getByText('Open now until Sun 10 Jan. Next dates open Mon 4 Jan.')).toBeInTheDocument();
+    expect(salon().queryByText(/only that day is left/)).not.toBeInTheDocument();
+    choose('1 week');
+    expect(salon().getByText('Open now until Sun 3 Jan. Next dates open Mon 4 Jan.')).toBeInTheDocument();
+    expect(salon().getByText(/by Sunday only that day is left/)).toBeInTheDocument();
+    choose('1 month');
+    expect(salon().getByText(/until Sun 24 Jan/)).toBeInTheDocument();
+    expect(api.of('PUT', 'settings')).toHaveLength(0);
+  });
+
+  it('saves once for two presses in one tick', async () => {
+    const gate = held({changed: true});
+    let weeks: number | null = null;
+    const {api} = await open({
+      'GET board': () => ({body: availability({advance_booking: advanceBooking(weeks)})}),
+      'PUT settings': async () => {
+        const answer = await gate.reply();
+        weeks = 2;
+        return answer;
+      },
+    });
+    rulesTab();
+    choose('2 weeks');
+    const button = saveWindow();
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await waitFor(() => expect(api.of('PUT', 'settings')).toHaveLength(1));
+    expect(saveWindow()).toBeDisabled();
+    expect(saveWindow()).toHaveTextContent('Saving');
+    gate.release();
+    await screen.findByText('Booking window saved.');
+    expect(api.of('PUT', 'settings').map((c) => c.body)).toEqual([{advance_booking_weeks: 2}]);
+    expect(salon().getByRole('button', {name: '2 weeks'})).toHaveAttribute('aria-pressed', 'true');
+    expect(saveWindow()).toBeDisabled();
+  });
+
+  it('keeps the choice when the save fails, and sends null for 60 days', async () => {
+    const {api} = await open({'GET board': () => ({body: availability({advance_booking: advanceBooking(1)})}), 'PUT settings': () => ({body: {}, status: 422})});
+    rulesTab();
+    choose('60 days');
+    fireEvent.click(saveWindow());
+    expect(await salon().findByText(/did not accept/)).toBeInTheDocument();
+    expect(salon().getByRole('button', {name: '60 days'})).toHaveAttribute('aria-pressed', 'true');
+    expect(api.of('PUT', 'settings')[0]!.body).toEqual({advance_booking_weeks: null});
+  });
+
+  it('cannot be changed without the write permission', async () => {
+    await open({}, ['tenant_admin.working-hours.read']);
+    rulesTab();
+    expect(salon().getByRole('button', {name: '2 weeks'})).toBeDisabled();
+    expect(salon().queryByRole('button', {name: /^Save/})).not.toBeInTheDocument();
+  });
+
+  it('words a date beyond the window in the preview', async () => {
+    await open({'POST preview': () => ({body: {slots: [], closed_reason: 'too_far'}})});
+    expect(await preview().findByText('Not open for booking yet.', {}, slow)).toBeInTheDocument();
+  });
 });

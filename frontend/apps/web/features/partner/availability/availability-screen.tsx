@@ -9,6 +9,7 @@ import {DateStrip} from './date-strip';
 import {HoursPanel, SaveScope} from './hours-panel';
 import {LeavePanel} from './leave-panel';
 import {RulesPanel} from './rules-panel';
+import {SalonSettings} from './salon-settings';
 import type {LoadResult} from './model';
 import {SlotPreview} from './slot-preview';
 import {StylistBar} from './stylist-bar';
@@ -43,7 +44,7 @@ export function AvailabilityScreen({initial, today, canWrite}: {initial: LoadRes
         {hasData && (
           <label htmlFor="stylists-edit" className={`min-h-11 cursor-pointer items-center gap-3 font-[650] ${styles.wideFlex}`}>
             Stylists can edit their own
-            <Switch id="stylists-edit" checked={data.stylistsCanEdit} disabled={!state.canWrite || !state.ready || state.switching || state.unsure} onChange={state.toggleStylistsCanEdit} />
+            <Switch id="stylists-edit" checked={data.stylistsCanEdit} disabled={!state.canWrite || !state.ready || state.salonSaving !== null || state.unsure} onChange={state.toggleStylistsCanEdit} />
           </label>
         )}
         {data.stylists.length > 0 && (
@@ -101,7 +102,12 @@ export function AvailabilityScreen({initial, today, canWrite}: {initial: LoadRes
               </div>
               {editorTab === 'hours' && <HoursPanel state={state} />}
               {editorTab === 'leave' && <LeavePanel state={state} />}
-              {editorTab === 'rules' && <RulesPanel state={state} />}
+              {editorTab === 'rules' && (
+                <>
+                  <RulesPanel state={state} />
+                  <SalonSettings state={state} />
+                </>
+              )}
             </section>
             <SlotPreview state={state} className={styles.preview} />
           </div>

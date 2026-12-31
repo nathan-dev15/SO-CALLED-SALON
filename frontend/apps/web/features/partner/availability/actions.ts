@@ -42,6 +42,8 @@ const rules = z.object({
   accepts: z.boolean(),
   excluded: z.array(guid).max(500).refine(unique),
 });
+const salonChange = z.strictObject({stylistsCanEdit: z.boolean().optional(), advanceWeeks: z.number().int().min(1).max(4).nullable().optional()})
+  .refine((c) => c.stylistsCanEdit !== undefined || c.advanceWeeks !== undefined);
 const proposal = z.union([z.object({hours}), z.object({leave: z.union([leave.strict(), z.object({dates: leaveDays}).strict()])}), z.object({dateHours: z.object({dates, hours: dayHours})}), z.object({block})]);
 const invalid: Failure = {ok: false, status: 422, message: 'Invalid request.'};
 
@@ -166,10 +168,15 @@ export async function saveRules(id: unknown, current: unknown, chosen: unknown):
   return sent.ok ? {ok: true, ...sent.data} : sent;
 }
 
-export async function saveSettings(stylistsCanEdit: unknown): Promise<SettingsResult> {
+export async function saveSettings(change: unknown): Promise<SettingsResult> {
   const token = await owner(true);
   if (!token) return SIGNED_OUT;
-  if (typeof stylistsCanEdit !== 'boolean') return invalid;
-  const sent = await send(token, settingsResponse, 'PUT', '/settings', {stylists_can_edit: stylistsCanEdit});
+  const input = salonChange.safeParse(change);
+  if (!input.success) return invalid;
+  const {stylistsCanEdit, advanceWeeks} = input.data;
+  const sent = await send(token, settingsResponse, 'PUT', '/settings', {
+    ...(stylistsCanEdit === undefined ? {} : {stylists_can_edit: stylistsCanEdit}),
+    ...(advanceWeeks === undefined ? {} : {advance_booking_weeks: advanceWeeks}),
+  });
   return sent.ok ? {ok: true, ...sent.data} : sent;
 }

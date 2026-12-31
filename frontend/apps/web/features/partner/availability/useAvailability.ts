@@ -11,7 +11,7 @@ import {
 
 export type Tab = 'hours' | 'leave' | 'rules' | 'preview';
 export type AvailabilityState = ReturnType<typeof useAvailability>;
-export type Problem = {scope: 'hours' | 'leave' | 'rules' | 'settings'; message: string; signIn?: boolean; conflicts: Appointment[]};
+export type Problem = {scope: 'hours' | 'leave' | 'rules' | 'settings' | 'window'; message: string; signIn?: boolean; conflicts: Appointment[]};
 type Move = {date?: DateKey; stylistId?: string};
 type Fail = (result: Failure | Appointment[], message?: string) => false;
 /** Puts back what the last save replaced, by saving again. */
@@ -21,7 +21,7 @@ type RulesDraft = Omit<Rules, 'interval'>;
 
 /** A change of weekly hours or leave costs the server's write limit, so the preview waits for typing to stop. */
 const PREVIEW_WAIT = 500;
-const NO_DATA: Data = {today: '', nowMinute: 0, salonName: '', branches: [], services: [], salonHours: [], stylistsCanEdit: false, closures: [], stylists: [], bookings: []};
+const NO_DATA: Data = {today: '', nowMinute: 0, salonName: '', branches: [], services: [], salonHours: [], stylistsCanEdit: false, advanceBooking: {weeks: null, openUntil: '', nextOpening: null, choices: []}, closures: [], stylists: [], bookings: []};
 const NO_STYLIST: Stylist = {
   id: '', name: '', branchIds: [], ownHours: false, version: '', hours: [], leave: [], dateHours: [], blocks: [],
   rules: {interval: 15, notice: 60, accepts: true, excluded: [], version: ''},
@@ -69,7 +69,9 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
   const [pending, setPending] = useState<Move | null>(null);
   /** Which save is running. The ref stops a second press in the same tick, before React has drawn again. */
   const [saving, setSaving] = useState<string | null>(null);
-  const [switching, setSwitching] = useState(false);
+  /** Which setting of the whole salon is being saved. */
+  const [salonSaving, setSalonSaving] = useState<'switch' | 'window' | null>(null);
+  const [windowDraft, setWindowDraft] = useState<{weeks: number | null} | null>(null);
   /** A save got no answer and the data could not be read again: nothing may be saved until it has been. */
   const [unsure, setUnsure] = useState(false);
   const locks = useRef(new Set<string>());
@@ -165,6 +167,11 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
     ? 'Choose at least one service, or switch off scheduled appointments.'
     : null;
   const canSaveRules = canWrite && ready && !unsure && rulesDirty && !rulesInvalid;
+
+  // How far ahead customers can book, for the whole salon.
+  const chosenWeeks = windowDraft ? windowDraft.weeks : data.advanceBooking.weeks;
+  const windowDirty = chosenWeeks !== data.advanceBooking.weeks;
+  const chosenWindow = data.advanceBooking.choices.find((c) => c.weeks === chosenWeeks);
 
   // Leave and blocks
   const from = date < today ? today : date;
@@ -482,12 +489,28 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
   const toggleStylistsCanEdit = () => {
     if (!ready) return;
     const next = !data.stylistsCanEdit;
-    void exclusive('settings', 'settings', setSwitching, async (fail) => {
-      const result = await saveSettings(next);
+    void exclusive('settings', 'settings', (on) => setSalonSaving(on ? 'switch' : null), async (fail) => {
+      const result = await saveSettings({stylistsCanEdit: next});
       if (!result.ok) return fail(result);
       setLoaded((before) => before && {...before, data: {...before.data, stylistsCanEdit: next}});
       await reload();
       say(next ? 'Stylists can edit their own availability.' : 'Only you can edit availability now.');
+      return true;
+    });
+  };
+
+  const saveWindow = () => {
+    if (!ready || !windowDirty) return;
+    const weeks = chosenWeeks;
+    void exclusive('settings', 'window', (on) => setSalonSaving(on ? 'window' : null), async (fail) => {
+      setWindowDraft({weeks});
+      const result = await saveSettings({advanceWeeks: weeks});
+      if (!result.ok) return fail(result);
+      setLoaded((before) => before && {...before, data: {...before.data, advanceBooking: {...before.data.advanceBooking, weeks}}});
+      setWindowDraft(null);
+      // Read again: the preview follows the new window.
+      await reload();
+      say(result.changed ? 'Booking window saved.' : 'This was already saved.');
       return true;
     });
   };
@@ -509,13 +532,13 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
     rule, saved: saved.rule, extraBreaks: saved.extra, hasOwnHours, dirty, invalid, canSave, summary,
     scope, scopeDays, targets, interval, intervalDirty,
     rules, rulesDirty, rulesInvalid, canSaveRules,
-    block, blockInvalid, saving, switching, unsure, locked, notice, problem, pending,
+    block, blockInvalid, saving, salonSaving, chosenWeeks, chosenWindow, windowDirty, unsure, locked, notice, problem, pending,
     serviceId, broken, unsaved, closedByDraft,
     preview: preview && preview.key === previewKey ? preview.result : null,
     dayBookings: bookings.filter((b) => b.date === date).sort((a, b) => a.start - b.start),
     bookingsOn: (day: DateKey) => bookings.filter((b) => b.date === day).length,
     blockGroups: groupBlocks(stylist.blocks).filter((g) => g.to >= today),
-    move, setView, setServiceId, save, resetDate, resetToSalonHours, submitBlock, submitRules, dropLeave, dropBlock, undo, toggleStylistsCanEdit, recheck,
+    move, setView, setServiceId, save, resetDate, resetToSalonHours, submitBlock, submitRules, dropLeave, dropBlock, undo, toggleStylistsCanEdit, saveWindow, recheck,
     shift: (step: 1 | -1) => move({date: view === 'Month' ? addMonths(date, step) : addDays(date, view === 'Week' ? 7 * step : step)}),
     setTab: (next: Tab) => {
       setTabState(next);
@@ -557,6 +580,10 @@ export function useAvailability(initial: LoadResult, serverToday: DateKey, canWr
     },
     editRules: (change: Partial<RulesDraft>) => {
       setRulesDraft({...rules, ...change});
+      clearMessages();
+    },
+    pickWeeks: (weeks: number | null) => {
+      setWindowDraft({weeks});
       clearMessages();
     },
     dismiss: () => setNotice(null),

@@ -39,10 +39,6 @@ export function RulesPanel({state}: {state: AvailabilityState}) {
         </div>
         {rulesInvalid && <div className="mt-3.5"><ProblemNote message={rulesInvalid} /></div>}
         {state.problem?.scope === 'rules' && <div className="mt-3.5"><ProblemNote {...state.problem} /></div>}
-        <div className={`${styles.row} ${styles.phoneRow} mt-4`}>
-          <label htmlFor="stylists-edit-phone" className={styles.label}>Stylists can edit their own<small>Applies to every stylist, straight away.</small></label>
-          <Switch id="stylists-edit-phone" checked={data.stylistsCanEdit} disabled={!state.ready || state.switching || state.unsure} onChange={state.toggleStylistsCanEdit} />
-        </div>
         {canWrite && (
           <div className={`${styles.footer} flex flex-wrap items-center justify-between gap-3`}>
             <span className={theme.muted}>Confirmed appointments stay as they are.</span>

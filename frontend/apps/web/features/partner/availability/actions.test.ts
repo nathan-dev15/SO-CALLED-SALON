@@ -17,7 +17,7 @@ const writes = [
   ['addBlock', () => addBlock(KUMAR, {from: '2027-01-04', to: '2027-01-04', start: 600, end: 660}, '')],
   ['removeBlock', () => removeBlock(KUMAR, GROUP)],
   ['saveRules', () => saveRules(KUMAR, 'r1', {interval: 15, notice: 60, accepts: true, excluded: []})],
-  ['saveSettings', () => saveSettings(false)],
+  ['saveSettings', () => saveSettings({stylistsCanEdit: false})],
 ] as const;
 
 describe('who may change availability', () => {
@@ -94,7 +94,7 @@ describe('stage 2 and 3 requests', () => {
     await expect(addBlock(KUMAR, span, ' Course ')).resolves.toEqual({ok: true, count: 1, groupId: GROUP});
     await expect(removeBlock(KUMAR, GROUP)).resolves.toEqual({ok: true, count: 1});
     await expect(saveRules(KUMAR, 'r1', chosen)).resolves.toEqual({ok: true, version: 'r2', changed: true});
-    await expect(saveSettings(false)).resolves.toEqual({ok: true, changed: true});
+    await expect(saveSettings({stylistsCanEdit: false})).resolves.toEqual({ok: true, changed: true});
     await checkChange(KUMAR, {block: span});
     const wire = {from: '2027-01-04', to: '2027-01-05', start_minute: 600, end_minute: 660};
     expect(api.calls.map((c) => [c.method, c.path, c.body])).toEqual([
@@ -122,8 +122,18 @@ describe('stage 2 and 3 requests', () => {
     ]);
   });
 
+  it('sends the booking window, null for 60 days', async () => {
+    const api = fakeApi();
+    await saveSettings({advanceWeeks: 3});
+    await saveSettings({advanceWeeks: null});
+    expect(api.calls.map((c) => [c.path, c.body])).toEqual([['/settings', {advance_booking_weeks: 3}], ['/settings', {advance_booking_weeks: null}]]);
+  });
+
   const period = (start: number) => ({start, end: start + 30});
   it.each([
+    ['settings with nothing in them', () => saveSettings({})],
+    ['5 weeks ahead', () => saveSettings({advanceWeeks: 5})],
+    ['an unknown setting', () => saveSettings({stylistsCanEdit: true, other: 1})],
     ['no leave dates', () => addLeaveDates(KUMAR, [], '')],
     ['63 leave dates', () => addLeaveDates(KUMAR, Array.from({length: 63}, (_, i) => new Date(Date.UTC(2027, 0, i + 1)).toISOString().slice(0, 10)), '')],
     ['a repeated leave date', () => checkChange(KUMAR, {leave: {dates: ['2027-01-04', '2027-01-04']}})],
