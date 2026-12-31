@@ -123,6 +123,7 @@ def assemble(
                 name=row.name,
                 category=row.category,
                 price=float(row.price),
+                price_varies=row.price_varies,
                 minutes=row.duration_minutes,
             )
         )

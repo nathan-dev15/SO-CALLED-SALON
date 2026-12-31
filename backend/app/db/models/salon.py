@@ -392,3 +392,40 @@ class StylistServiceExclusion(Base):
     stylist_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     service_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     created_at: Mapped[datetime] = created_at()
+
+
+class StylistServiceTerms(Base):
+    """What a stylist charges and takes for a service. No row, or a NULL, follows the service."""
+
+    __tablename__ = "stylist_service_terms"
+    __table_args__ = (
+        _within_tenant("stylist_service_terms", "stylist_id", "stylists"),
+        _within_tenant("stylist_service_terms", "service_id", "services"),
+        Index("stylist_service_terms_service_id_idx", "tenant_id", "service_id"),
+        {"schema": "salon"},
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(_tenant_fk(), primary_key=True)
+    stylist_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    service_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    duration_minutes: Mapped[int | None]
+    buffer_minutes: Mapped[int] = mapped_column(server_default=text("0"))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class StylistDailyLimit(Base):
+    """The most appointments a stylist takes on one date. No row means no limit."""
+
+    __tablename__ = "stylist_daily_limits"
+    __table_args__ = (
+        _within_tenant("stylist_daily_limits", "stylist_id", "stylists"),
+        {"schema": "salon"},
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(_tenant_fk(), primary_key=True)
+    stylist_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    daily_limit: Mapped[int]
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()

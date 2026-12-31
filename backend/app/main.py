@@ -42,6 +42,7 @@ from app.modules.memberships import router as memberships_router
 from app.modules.menus import router as menus_router
 from app.modules.notifications import router as notifications_router
 from app.modules.offers import router as offers_router
+from app.modules.pricing import router as pricing_router
 from app.modules.reviews import router as reviews_router
 from app.modules.rewards import router as rewards_router
 from app.modules.salon_offers import router as salon_offers_router
@@ -103,6 +104,7 @@ def create_app(
     for module in (
         salons_router,
         catalog_router,
+        pricing_router,
         staff_router,
         availability_router,
         owner_availability_router,

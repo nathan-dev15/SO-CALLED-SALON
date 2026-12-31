@@ -63,6 +63,8 @@ class Appointment(Base):
     starts_at: Mapped[datetime]
     ends_at: Mapped[datetime]
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Minutes kept free after `ends_at`; the claim covers them. CHECK in migration 0046.
+    buffer_minutes: Mapped[int] = mapped_column(server_default=text("0"))
     status: Mapped[str] = mapped_column(server_default=text("'confirmed'"))
     cancelled_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = created_at()
@@ -124,6 +126,7 @@ class Hold(Base):
     ends_at: Mapped[datetime]
     expires_at: Mapped[datetime]
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    buffer_minutes: Mapped[int] = mapped_column(server_default=text("0"))
     status: Mapped[str] = mapped_column(server_default=text("'active'"))
     request_id: Mapped[uuid.UUID]
     request_hash: Mapped[str]

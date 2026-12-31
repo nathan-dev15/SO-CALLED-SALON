@@ -23,7 +23,9 @@ def _grant(prefix: str, *, read: Iterable[str], write: Iterable[str]) -> frozens
     )
 
 
-_OWNER_WRITES = ("salon", "branches", "services", "stylists", "working-hours", "holidays")
+_OWNER_WRITES = (
+    "salon", "branches", "services", "stylists", "stylist-pricing", "working-hours", "holidays",
+)
 # Super Admin configuration and moderation screens, each read and write.
 _COMMERCIAL = (
     "fees", "gst_codes", "rewards", "memberships", "offers", "salon_offers", "campaigns",

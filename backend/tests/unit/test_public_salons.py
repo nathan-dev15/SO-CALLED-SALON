@@ -51,6 +51,7 @@ def service(**changes):
         "name": "Haircut",
         "category": "Hair",
         "price": Decimal("500.50"),
+        "price_varies": False,
         "duration_minutes": 30,
     }
     return Row(**values | changes)
@@ -87,6 +88,7 @@ def test_a_listed_branch_has_the_contract_shape():
                 "name": "Haircut",
                 "category": "Hair",
                 "price": 500.5,
+                "price_varies": False,
                 "minutes": 30,
             }
         ],
