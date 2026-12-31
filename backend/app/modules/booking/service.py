@@ -413,6 +413,7 @@ def hold(
         starts_at=slot_start,
         ends_at=slot_end,
         total=total_price,
+        buffer_minutes=offer.buffer_minutes,
         request_id=request_id,
         req_hash=req_hash,
         reschedule_id=reschedule_id,
@@ -431,7 +432,7 @@ def hold(
             stylist_id=chosen_stylist.id,
             hold_id=hold_id,
             starts_at=slot_start,
-            ends_at=slot_end,
+            ends_at=slot_end + timedelta(minutes=offer.buffer_minutes),
             expires_at=expires_at,
             # R1: a reschedule hold must be allowed to overlap the very appointment it is
             # replacing. The EXCLUDE constraint only allows that when booking_key matches the
@@ -495,15 +496,20 @@ def confirm(
     request_id: UUID,
 ) -> AppointmentResponse:
     """POST /api/v1/booking/confirm — T4."""
-    now = datetime.now(UTC)
-
     # The stylist lock comes before the hold's row lock. The other order can deadlock: hold()
     # holds the lock and updates this row when it replaces an earlier hold, and a queued owner
-    # write makes a new shared request wait. A hold's stylist never changes.
-    stylist_id = repo.get_hold_stylist_id(session, customer_id, hold_id)
-    if stylist_id is None:
+    # write makes a new shared request wait. A hold's stylist and salon never change.
+    found = repo.get_hold_stylist(session, customer_id, hold_id)
+    if found is None:
         raise AppError(404)
-    advisory_lock(session, STYLIST_LOCK, stylist_id, shared=True)
+    set_scope(session, Scope(user_id=customer_id, tenant_id=found.tenant_id))
+    advisory_lock(session, STYLIST_LOCK, found.stylist_id, shared=True)
+    if repo.has_daily_limit(session, found.tenant_id, found.stylist_id):
+        # A booker counting this stylist's day must not see the hold expire and then lose
+        # the place to it.
+        advisory_lock(session, CAPACITY_LOCK, found.stylist_id)
+    # Read after the locks, for the same reason.
+    now = datetime.now(UTC)
 
     hold_row = repo.get_hold_for_confirm(session, customer_id, hold_id)
     if hold_row is None:
@@ -524,12 +530,8 @@ def confirm(
         h_appointment_id,
         h_confirm_request_id,
         _h_request_hash,
+        h_buffer_minutes,
     ) = hold_row
-
-    # booking.holds' UPDATE WITH CHECK (and the appointment/claim INSERTs below) require
-    # tenant_id = app.current_tenant_id(); a fresh request's transaction never sets it on its
-    # own, so it's resolved here from the hold's own row, same as hold()'s equivalent fix.
-    set_scope(session, Scope(user_id=customer_id, tenant_id=h_tenant_id))
 
     if h_status == "confirmed" and h_appointment_id is not None:
         if h_confirm_request_id is not None and h_confirm_request_id != request_id:
@@ -578,6 +580,7 @@ def confirm(
             starts_at=h_starts_at_utc,
             ends_at=h_ends_at_utc,
             total=h_total,
+            buffer_minutes=h_buffer_minutes,
         )
     else:
         # Insert appointment + items + outbox atomically (FK constraint on outbox)
@@ -590,6 +593,7 @@ def confirm(
             starts_at=h_starts_at_utc,
             ends_at=h_ends_at_utc,
             total=h_total,
+            buffer_minutes=h_buffer_minutes,
         )
 
         repo.insert_appointment_items(session, h_tenant_id, appt_id, h_id)
@@ -602,7 +606,7 @@ def confirm(
             stylist_id=h_stylist_id,
             appointment_id=appt_id,
             starts_at=h_starts_at_utc,
-            ends_at=h_ends_at_utc,
+            ends_at=h_ends_at_utc + timedelta(minutes=h_buffer_minutes),
         )
 
     repo.confirm_hold(session, h_id, appt_id, request_id)
@@ -648,6 +652,7 @@ def _confirm_reschedule(
     starts_at: datetime,
     ends_at: datetime,
     total: Decimal,
+    buffer_minutes: int,
 ) -> tuple[UUID, datetime]:
     """DB 4.5: move the existing appointment in place instead of creating a new one.
 
@@ -692,6 +697,7 @@ def _confirm_reschedule(
         starts_at=starts_at,
         ends_at=ends_at,
         total=total,
+        buffer_minutes=buffer_minutes,
     )
     repo.insert_stylist_claim_for_appointment(
         session,
@@ -699,7 +705,7 @@ def _confirm_reschedule(
         stylist_id=h_stylist_id,
         appointment_id=h_reschedule_id,
         starts_at=starts_at,
-        ends_at=ends_at,
+        ends_at=ends_at + timedelta(minutes=buffer_minutes),
     )
     return h_reschedule_id, _to_utc(o_starts_at)
 

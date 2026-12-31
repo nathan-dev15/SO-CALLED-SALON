@@ -337,6 +337,7 @@ def insert_hold(
     starts_at: datetime,
     ends_at: datetime,
     total: Decimal,
+    buffer_minutes: int = 0,
     request_id: UUID,
     req_hash: str,
     reschedule_id: UUID | None,
@@ -348,11 +349,11 @@ def insert_hold(
             """
             INSERT INTO booking.holds
                 (id, tenant_id, customer_id, branch_id, stylist_id,
-                 starts_at, ends_at, expires_at, total,
+                 starts_at, ends_at, expires_at, total, buffer_minutes,
                  request_id, request_hash, reschedule_id)
             VALUES
                 (:id, :tenant_id, :customer_id, :branch_id, :stylist_id,
-                 :starts_at, :ends_at, :expires_at, :total,
+                 :starts_at, :ends_at, :expires_at, :total, :buffer_minutes,
                  :request_id, :req_hash, :reschedule_id)
             """
         ),
@@ -366,6 +367,7 @@ def insert_hold(
             "ends_at": ends_at.isoformat(),
             "expires_at": expires_at.isoformat(),
             "total": str(total),
+            "buffer_minutes": buffer_minutes,
             "request_id": str(request_id),
             "req_hash": req_hash,
             "reschedule_id": str(reschedule_id) if reschedule_id else None,
@@ -454,11 +456,23 @@ def insert_stylist_claim_for_hold(
 # ---------------------------------------------------------------------------
 
 
-def get_hold_stylist_id(session: Session, customer_id: UUID, hold_id: UUID) -> UUID | None:
-    """Read without a row lock, so confirm() can lock the stylist first."""
+def get_hold_stylist(session: Session, customer_id: UUID, hold_id: UUID) -> Row | None:
+    """(stylist_id, tenant_id), read without a row lock so confirm() can lock the stylist first."""
     return session.execute(
-        select(Hold.stylist_id).where(Hold.id == hold_id, Hold.customer_id == customer_id)
-    ).scalar_one_or_none()
+        select(Hold.stylist_id, Hold.tenant_id).where(
+            Hold.id == hold_id, Hold.customer_id == customer_id
+        )
+    ).first()
+
+
+def has_daily_limit(session: Session, tenant_id: UUID, stylist_id: UUID) -> bool:
+    return session.execute(
+        text(
+            "SELECT 1 FROM salon.stylist_daily_limits"
+            " WHERE tenant_id = :tenant AND stylist_id = :stylist"
+        ),
+        {"tenant": tenant_id, "stylist": stylist_id},
+    ).first() is not None
 
 
 def get_hold_for_confirm(
@@ -470,7 +484,7 @@ def get_hold_for_confirm(
             SELECT h.id, h.tenant_id, h.customer_id, h.branch_id, h.stylist_id,
                    h.starts_at, h.ends_at, h.total, h.status, h.expires_at,
                    h.reschedule_id, h.appointment_id, h.confirm_request_id,
-                   h.request_hash
+                   h.request_hash, h.buffer_minutes
             FROM booking.holds h
             WHERE h.id = :hold_id AND h.customer_id = :customer_id
             FOR UPDATE
@@ -490,6 +504,7 @@ def insert_appointment(
     starts_at: datetime,
     ends_at: datetime,
     total: Decimal,
+    buffer_minutes: int,
 ) -> UUID:
     appt_id = uuid4()
     session.execute(
@@ -497,10 +512,10 @@ def insert_appointment(
             """
             INSERT INTO booking.appointments
                 (id, tenant_id, customer_id, branch_id, stylist_id,
-                 starts_at, ends_at, total)
+                 starts_at, ends_at, total, buffer_minutes)
             VALUES
                 (:id, :tenant_id, :customer_id, :branch_id, :stylist_id,
-                 :starts_at, :ends_at, :total)
+                 :starts_at, :ends_at, :total, :buffer_minutes)
             """
         ),
         {
@@ -512,6 +527,7 @@ def insert_appointment(
             "starts_at": starts_at.isoformat(),
             "ends_at": ends_at.isoformat(),
             "total": str(total),
+            "buffer_minutes": buffer_minutes,
         },
     )
     return appt_id
@@ -984,8 +1000,9 @@ def update_appointment_for_reschedule(
     starts_at: datetime,
     ends_at: datetime,
     total: Decimal,
+    buffer_minutes: int,
 ) -> None:
-    """DB 4.5: the appointment keeps its id; only its time, stylist and total move.
+    """DB 4.5: the appointment keeps its id; only its time, stylist, total and buffer move.
 
     `updated_at` is excluded for the same reason as `cancel_appointment`: the
     set_updated_at trigger handles it, and salon_customer has no column grant for it.
@@ -998,6 +1015,7 @@ def update_appointment_for_reschedule(
             starts_at=starts_at,
             ends_at=ends_at,
             total=total,
+            buffer_minutes=buffer_minutes,
         )
         .execution_options(synchronize_session=False)
     )
