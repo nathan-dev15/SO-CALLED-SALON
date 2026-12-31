@@ -12,14 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.booking.slots import (
     BadSlotId,
-    OffGrid,
     PastDate,
-    check_on_grid,
-    india_today,
+    check_date,
     instant,
     merge_any,
     parse_slot_id,
-    start_allowed,
 )
 from app.booking.slots import slot_id as make_slot_id
 from app.core.errors import AppError
@@ -71,14 +68,6 @@ def _parse_date(date_str: str) -> date:
         ) from e
 
 
-def _check_date_range(req_date: date, now: datetime) -> bool:
-    """Returns True if within 60 days. Raises PastDate if past."""
-    today = india_today(now)
-    if req_date < today:
-        raise PastDate(req_date.isoformat())
-    return req_date <= today + timedelta(days=60)
-
-
 def _to_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
@@ -97,7 +86,7 @@ def availability(
     now = datetime.now(UTC)
 
     try:
-        within_horizon = _check_date_range(req_date, now)
+        check_date(req_date, now)  # only a past date is an error here
     except PastDate as e:
         raise AppError(422, code="validation_error", message=str(e)) from e
 
@@ -128,9 +117,6 @@ def availability(
     stylists = repo.get_stylists_for_branch(session, branch.tenant_id, branch_id, stylist_id)
     if stylist_id is not None and not stylists:
         raise AppError(404, message="Stylist not found on this branch")
-
-    if not within_horizon:
-        return []
 
     day_start = instant(req_date, 0)
     day_end = instant(req_date, 24 * 60)
@@ -179,20 +165,12 @@ def hold(
     except BadSlotId as e:
         raise AppError(404, message=f"Invalid slot id: {slot_id_str}") from e
 
-    try:
-        check_on_grid(slot_start)
-    except OffGrid as e:
-        raise AppError(409, code="slot_unavailable", message="Slot not on grid") from e
-
     req_date = _parse_date(date_str)
 
     try:
-        _check_date_range(req_date, now)
+        check_date(req_date, now)
     except PastDate as e:
         raise AppError(422, code="validation_error", message=str(e)) from e
-
-    if not start_allowed(slot_start, now):
-        raise AppError(409, code="slot_unavailable", message="Slot outside booking window")
 
     req_hash = repo.request_hash(branch_id, service_ids, stylist_id, slot_id_str, reschedule_id)
     existing = repo.get_hold_by_request(session, customer_id, request_id)
@@ -292,7 +270,7 @@ def hold(
             _india_date(slot_start),
             service_ids=service_ids,
         )
-        if not day.fits(slot_start, slot_end):
+        if not day.takes(slot_start, now, total_duration):
             chosen_stylist = None
     else:
         all_stylists = repo.get_stylists_for_branch(session, branch.tenant_id, branch_id)
@@ -307,6 +285,7 @@ def hold(
             slot_end,
             reschedule_id,
             customer_id,
+            now,
         )
 
     if chosen_stylist is None:
@@ -360,6 +339,7 @@ def _pick_stylist(
     slot_end: datetime,
     reschedule_id: UUID | None,
     customer_id: UUID,
+    now: datetime,
 ) -> StylistInfo | None:
     """Find first stylist who can handle this slot."""
     slot_date = _india_date(slot_start)
@@ -372,20 +352,18 @@ def _pick_stylist(
         day = stylist_day(
             session, branch.tenant_id, stylist.id, slot_date, service_ids=service_ids
         )
-        if not day.fits(slot_start, slot_end):
-            continue
-
         busy = repo.get_busy_for_stylist(
             session, branch.tenant_id, stylist.id, day_start, day_end
         )
-        blocking = [
-            b
-            for b in busy
-            if not (b.is_hold and b.customer_id == customer_id)
-            and not (b.appointment_id == reschedule_id)
-        ]
-
-        if any(b.start < slot_end and slot_start < b.end for b in blocking):
+        duration = int((slot_end - slot_start).total_seconds() // 60)
+        if not day.takes(
+            slot_start,
+            now,
+            duration,
+            busy,
+            customer_id=customer_id,
+            reschedule_id=reschedule_id,
+        ):
             continue
 
         return stylist
