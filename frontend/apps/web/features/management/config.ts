@@ -121,6 +121,14 @@ export const modules = {
       "permission": "tenant_admin.stylists.read",
       "writePermission": "tenant_admin.stylists.write"
     },
+    "stylist-pricing": {
+      "label": "Stylist pricing & capacity",
+      "fields": [],
+      "editable": false,
+      "endpoint": "TENANT_ADMIN_STYLIST_PRICING_PATH",
+      "permission": "tenant_admin.stylist-pricing.read",
+      "writePermission": "tenant_admin.stylist-pricing.write"
+    },
     "working-hours": {
       "label": "Working hours",
       "fields": [

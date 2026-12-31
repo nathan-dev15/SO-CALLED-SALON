@@ -19,7 +19,8 @@ def test_owner_permissions():
     assert ROLE_PERMISSIONS[Role.TENANT_ADMIN] == expected(
         "tenant_admin",
         ["dashboard", "categories", "customers", "subscriptions", "calendar", "stylist-calendar"],
-        ["salon", "branches", "services", "stylists", "working-hours", "holidays", "appointments"],
+        ["salon", "branches", "services", "stylists", "stylist-pricing", "working-hours",
+         "holidays", "appointments"],
     )
 
 
