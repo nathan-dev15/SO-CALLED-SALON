@@ -297,9 +297,9 @@ def test_names_are_trimmed_and_a_duplicate_name_is_409(client, su, two_tenants):
     first, _ = two_tenants
     owner = bearer(first.owner_token)
 
-    for path, values in (
-        ("branches", {"city": "Chennai"}),
-        ("services", {"price": 100, "duration_minutes": 30, "category": "Hair"}),
+    for path, values, code in (
+        ("branches", {"city": "Chennai"}, "branch_name_taken"),
+        ("services", {"price": 100, "duration_minutes": 30, "category": "Hair"}, "conflict"),
     ):
         url = f"{PARTNER}/{path}"
         made = client.post(url, json={"values": values | {"name": "  Main  "}}, headers=owner)
@@ -310,7 +310,7 @@ def test_names_are_trimmed_and_a_duplicate_name_is_409(client, su, two_tenants):
         # A deactivated row keeps its name: only the database's index sees this one.
         su.execute(f"UPDATE salon.{path} SET active = false WHERE tenant_id = %s", (first.id,))
         kept = client.post(url, json={"values": values | {"name": "MAIN"}}, headers=owner)
-        assert (kept.status_code, kept.json()["error"]["code"]) == (409, "conflict")
+        assert (kept.status_code, kept.json()["error"]["code"]) == (409, code)
 
 
 def test_deactivating_a_stylist_ends_their_sessions_and_their_link(client, su, two_tenants):

@@ -121,5 +121,5 @@ export async function changeTemporaryPassword(_previous: AccountState, form: For
     return unavailable;
   }
   jar.delete(cookieName);
-  redirect(session.role === 'TENANT_ADMIN' ? '/partner/login?changed=1' : session.role === 'STYLIST' ? '/stylist/login' : '/login');
+  redirect(session.role === 'TENANT_ADMIN' || session.role === 'BRANCH' ? '/partner/login?changed=1' : session.role === 'STYLIST' ? '/stylist/login' : '/login');
 }

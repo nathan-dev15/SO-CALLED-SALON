@@ -122,7 +122,7 @@ def test_invalid_sessions_are_refused(su, data, values):
 
 def test_every_application_role_name_is_storable(su, data):
     for role in Role:
-        staff = role in (Role.TENANT_ADMIN, Role.STYLIST)
+        staff = role in (Role.TENANT_ADMIN, Role.STYLIST, Role.BRANCH)
         admin = role is Role.SUPER_ADMIN
         user, tenant = data.user(), data.tenant() if staff else None
         membership = data.membership(tenant, user=user) if staff else None

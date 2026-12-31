@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import Role
 from app.db.membership import find_active_membership
 
-STAFF_ROLES = frozenset({Role.TENANT_ADMIN, Role.STYLIST})
+STAFF_ROLES = frozenset({Role.TENANT_ADMIN, Role.STYLIST, Role.BRANCH})
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class Membership:
     membership_id: UUID
     tenant_id: UUID
     stylist_id: UUID | None = None  # required for a stylist
+    branch_id: UUID | None = None  # required for a branch login
 
 
 class MembershipDirectory(Protocol):
@@ -44,4 +45,6 @@ class DatabaseMemberships:
         membership_id: UUID | None = None,
     ) -> Membership | None:
         found = find_active_membership(session, user_id, role, membership_id)
-        return found and Membership(found.membership_id, found.tenant_id, found.stylist_id)
+        return found and Membership(
+            found.membership_id, found.tenant_id, found.stylist_id, found.branch_id
+        )

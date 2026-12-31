@@ -1,6 +1,5 @@
 """SQL for the owner's business and branches. Callers open the transaction as the owner."""
 
-from collections.abc import Sequence
 from uuid import UUID, uuid4
 
 from sqlalchemy import Row, func, insert, select, update
@@ -19,6 +18,7 @@ _BRANCH = (
     Branch.state,
     Branch.postal_code,
     Branch.description,
+    Branch.active,
 )
 
 
@@ -51,28 +51,19 @@ def update_tenant(session: Session, tenant_id: UUID, **values) -> None:
 
 
 def _branches(tenant_id: UUID):
-    return select(*_BRANCH).where(Branch.tenant_id == tenant_id, Branch.active)
+    return select(*_BRANCH).where(Branch.tenant_id == tenant_id, Branch.deleted_at.is_(None))
 
 
 # Primary first, then oldest.
 _ORDER = (Branch.is_primary.desc(), Branch.created_at, Branch.id)
 
 
-def branches(session: Session, tenant_id: UUID, *, limit: int, offset: int) -> Sequence[Row]:
-    return session.execute(
-        _branches(tenant_id).order_by(*_ORDER).limit(limit).offset(offset)
-    ).all()
-
-
 def primary_branch(session: Session, tenant_id: UUID) -> Row | None:
     return session.execute(_branches(tenant_id).order_by(*_ORDER).limit(1)).first()
 
 
-def branch(session: Session, tenant_id: UUID, branch_id: UUID) -> Row | None:
-    return session.execute(_branches(tenant_id).where(Branch.id == branch_id)).first()
-
-
 def branch_named(session: Session, tenant_id: UUID, name: str) -> Row | None:
+    """Active or not, with `active`, so that a stylist can stay where they are."""
     return session.execute(
         _branches(tenant_id).where(func.lower(Branch.name) == name.lower()).order_by(*_ORDER)
     ).first()

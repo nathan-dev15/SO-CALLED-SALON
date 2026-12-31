@@ -298,7 +298,9 @@ def test_the_list_shows_a_deactivated_stylist_as_disabled(team, monkeypatch):
     [stylist] = team.stylists.values()
     stylist.active = False
     listed = Found(**vars(stylist), status="active")
-    monkeypatch.setattr(staff.repository, "stylists", lambda s, t, limit, offset: [listed])
+    monkeypatch.setattr(
+        staff.repository, "stylists", lambda s, t, **options: [listed]
+    )
 
     data = team.service.list_stylists(owner, Page())
 
@@ -944,7 +946,9 @@ def test_the_stylist_route_takes_the_two_fields_the_frontend_sends(app, team, au
 
 def test_stylist_rows_have_every_field_and_empty_lists_have_rows(app, team, monkeypatch):
     client = _client(app, actor(), stylists=team.service)
-    monkeypatch.setattr(staff.repository, "stylists", lambda s, t, limit, offset: [])
+    monkeypatch.setattr(
+        staff.repository, "stylists", lambda s, t, **options: []
+    )
     assert client.get("/api/v1/partner/stylists").json() == {"rows": []}
 
     bare = Found(
@@ -956,7 +960,7 @@ def test_stylist_rows_have_every_field_and_empty_lists_have_rows(app, team, monk
         active=True,
         status="invited",
     )
-    monkeypatch.setattr(staff.repository, "stylists", lambda s, t, limit, offset: [bare])
+    monkeypatch.setattr(staff.repository, "stylists", lambda s, t, limit, offset, **options: [bare])
     [row] = client.get("/api/v1/partner/stylists").json()["rows"]
     assert row["values"] == {
         "name": "Asha",

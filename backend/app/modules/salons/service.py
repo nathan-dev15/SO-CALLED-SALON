@@ -1,4 +1,4 @@
-"""The owner's Salon and Branches screens.
+"""The owner's Salon screen; branches are `app.modules.branches`.
 
 "Salon" is the business, shown to its owner as the shop profile: everything is the tenant's
 except the city, area, state and PIN code. Those are the primary branch's, which is what the
@@ -11,12 +11,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.core.paging import Page
 from app.core.schemas import ModuleData, Row
 from app.db.session import advisory_lock
 from app.modules.identity.actor import Actor
 from app.modules.salons import repository
-from app.modules.salons.schemas import BranchChanges, NewBranch, SalonChanges
+from app.modules.salons.schemas import SalonChanges
 from app.modules.tenant_categories import repository as tenant_categories
 from app.modules.tenants.repository import category_is_active
 from app.modules.uploads import repository as uploads
@@ -132,55 +131,3 @@ def update_salon(actor: Actor, salon_id: UUID, changes: SalonChanges) -> ModuleD
         if values or place:
             actor.audit(session, "tenant.updated", "tenant", actor.tenant_id)
         return _salon(session, actor)
-
-
-def _branch_row(found) -> Row:
-    return Row(id=str(found.id), values=_values(found, found))
-
-
-def list_branches(actor: Actor, page: Page) -> ModuleData:
-    with actor.db.transaction() as session:
-        found = repository.branches(
-            session, actor.tenant_id, limit=page.limit + 1, offset=page.offset
-        )
-    return ModuleData(
-        rows=[_branch_row(b) for b in found[: page.limit]], next_cursor=page.next_cursor(found)
-    )
-
-
-def create_branch(actor: Actor, new: NewBranch) -> ModuleData:
-    with actor.db.transaction() as session:
-        advisory_lock(session, "catalog", actor.tenant_id)
-        _refuse_taken_name(session, actor, new.name)
-        first = repository.primary_branch(session, actor.tenant_id) is None
-        branch_id = repository.add_branch(
-            session, actor.tenant_id, is_primary=first, **new.given()
-        )
-        actor.audit(session, "branch.created", "branch", branch_id)
-        return _one_branch(session, actor, branch_id)
-
-
-def update_branch(actor: Actor, branch_id: UUID, changes: BranchChanges) -> ModuleData:
-    values = changes.given()
-    with actor.db.transaction() as session:
-        advisory_lock(session, "catalog", actor.tenant_id)
-        if repository.branch(session, actor.tenant_id, branch_id) is None:
-            raise AppError(404)
-        if "name" in values:
-            _refuse_taken_name(session, actor, values["name"], except_id=branch_id)
-        if values:
-            repository.update_branch(session, actor.tenant_id, branch_id, **values)
-            actor.audit(session, "branch.updated", "branch", branch_id)
-        return _one_branch(session, actor, branch_id)
-
-
-def _refuse_taken_name(
-    session: Session, actor: Actor, name: str, *, except_id: UUID | None = None
-) -> None:
-    other = repository.branch_named(session, actor.tenant_id, name)
-    if other and other.id != except_id:
-        raise AppError(409, message="A branch with this name already exists")
-
-
-def _one_branch(session: Session, actor: Actor, branch_id: UUID) -> ModuleData:
-    return ModuleData(rows=[_branch_row(repository.branch(session, actor.tenant_id, branch_id))])

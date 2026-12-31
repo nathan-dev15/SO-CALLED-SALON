@@ -60,7 +60,10 @@ def list_users(
     total, options = tally(
         groups,
         {"role": filters.role, "status": filters.status},
-        {"role": [role.value for role in Role], "status": [s.value for s in UserStatus]},
+        {
+            "role": [role.value for role in Role if role is not Role.BRANCH],
+            "status": [s.value for s in UserStatus],
+        },
     )
     rows = [
         Row(

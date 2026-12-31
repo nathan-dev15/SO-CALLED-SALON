@@ -7,8 +7,14 @@ import {parseList} from '@salon/ui/list/query';
 import {SERVICES} from './services/model';
 import {readChoices, readServices} from './services/repository';
 import {ServiceActions, ServicesView} from './services/services-view';
-import {branchesScreen} from './views/branches';
+import {AddBranch} from './branches/branch-actions';
+import {BranchesView} from './branches/branches-view';
+import {readFilters} from './branches/model';
+import {readActiveBranches, readBranches} from './branches/repository';
+import {AddStylist} from './stylists/stylist-form';
+import {StylistFilter} from './stylists/stylist-filter';
 import {stylistsScreen} from './views/stylists';
+import {branchOptions} from './stylists/options';
 import {appointmentsScreen} from './views/appointments';
 import {customersScreen} from './views/customers';
 import {monthWeeks, toSalonTime} from './calendar/dates';
@@ -26,19 +32,21 @@ import {holidaysScreen} from './views/holidays';
 
 type Query = Record<string, string | string[] | undefined>;
 
-const SCREENS: Record<string, Descriptor> = {branches: branchesScreen, stylists: stylistsScreen, appointments: appointmentsScreen, customers: customersScreen, 'working-hours': workingHoursScreen, holidays: holidaysScreen};
+const SCREENS: Record<string, Descriptor> = {appointments: appointmentsScreen, customers: customersScreen, 'working-hours': workingHoursScreen, holidays: holidaysScreen};
 const unavailable = <p role="alert" className="ui-card">Service unavailable or invalid response. No live data displayed.</p>;
 const LEADS: Record<string, string> = {dashboard: 'How your salon is doing.', subscriptions: 'Your current plan.', services: 'Add your prices and durations once. Choose the stylists who do each service to make it bookable.', salon: 'Control what customers see in the marketplace.', categories: 'The service categories you can choose from.'};
 
 /** An owner screen. A slug with a redesigned view is drawn here; the rest still use the general management page. */
 export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
   const calendar = slug === 'calendar';
+  const branches = slug === 'branches';
+  const stylists = slug === 'stylists';
   const profile = slug === 'salon';
   const availability = slug === 'availability';
   const custom = slug === 'dashboard' || slug === 'subscriptions' || slug === 'categories';
   const desc = SCREENS[slug];
   const services = slug === 'services';
-  if (!desc && !calendar && !availability && !custom && !profile && !services) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
+  if (!desc && !calendar && !availability && !custom && !profile && !services && !branches && !stylists) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
 
   const {mod, session, token} = await authorize('TENANT_ADMIN', slug);
   if (profile) {
@@ -81,11 +89,40 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
     );
   }
   const canWrite = session.permissions.includes(mod.writePermission);
+  const ownBranch = session.role === 'BRANCH';
   if (availability) {
     const today = toSalonTime(Date.now()).date;
     return (
       <PartnerFrame suspended={suspended}>
         <AvailabilityScreen initial={await readAvailability(token, monthWeeks(today).from)} today={today} canWrite={canWrite} />
+      </PartnerFrame>
+    );
+  }
+  if (branches) {
+    const filters = readFilters(query);
+    const found = await readBranches(token, filters);
+    return (
+      <PartnerFrame title={ownBranch ? 'My branch' : mod.label} lead={ownBranch ? 'Your branch details and stylists.' : "Your salon's locations."}
+        action={canWrite ? <AddBranch /> : undefined} suspended={suspended}>
+        {found ? <BranchesView data={found} filters={filters} canWrite={canWrite} owner={!ownBranch} /> : unavailable}
+      </PartnerFrame>
+    );
+  }
+  if (stylists) {
+    const chosen = typeof query.branch_id === 'string' && /^[0-9a-f-]{36}$/i.test(query.branch_id) ? query.branch_id : '';
+    const cursor = typeof query.cursor === 'string' ? query.cursor.slice(0, 500) : '';
+    const [data, active] = await Promise.all([
+      readModule('TENANT_ADMIN', slug, {...(cursor ? {cursor} : {}), ...(chosen ? {branch_id: chosen} : {}), limit: '50'}),
+      session.permissions.includes('tenant_admin.branches.read') ? readActiveBranches(token) : [],
+    ]);
+    const options = branchOptions(active);
+    const locked = ownBranch ? (options[0]?.label ?? '') : undefined;
+    const screen = stylistsScreen(options, locked, chosen !== '');
+    const next = data?.next_cursor ? `/partner/stylists?${new URLSearchParams({cursor: data.next_cursor, ...(chosen ? {branch_id: chosen} : {})})}` : undefined;
+    return (
+      <PartnerFrame title={mod.label} lead={screen.lead} action={canWrite ? <AddStylist branches={options} locked={locked} /> : undefined} suspended={suspended}>
+        {!ownBranch && options.length > 0 && <StylistFilter key={chosen} branches={options} chosen={chosen} />}
+        {data ? <TableScreen desc={screen} rows={data.rows} canWrite={canWrite} nextHref={next} /> : unavailable}
       </PartnerFrame>
     );
   }

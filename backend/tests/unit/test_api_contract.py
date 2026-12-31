@@ -183,7 +183,8 @@ def _table(rows: list[tuple[int, str]], section_role: str | None) -> list[Docume
         role = _role_in(cells[0])
         if role is None and role_column is not None:
             plain = cells[role_column].replace("`", "").strip()
-            role = plain if plain in _ROLES else None
+            names = plain.split(" or ")  # a route open to more than one role
+            role = "|".join(sorted(names)) if set(names) <= set(_ROLES) else None
         found += _endpoints_in(cells[0], line, role or section_role)
     return found
 

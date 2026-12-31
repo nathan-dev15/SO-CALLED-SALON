@@ -7,9 +7,10 @@ vi.mock('../../../lib/actions', () => ({signIn: vi.fn(() => '')}));
 import {OwnerLoginForm} from './owner-login-form';
 
 describe('OwnerLoginForm', () => {
-  it('renders the email and password fields', () => {
+  it('renders the email-or-user-id and password fields', () => {
     render(<OwnerLoginForm />);
-    expect(screen.getByLabelText('Email address')).toBeDefined();
+    // A branch signs in here too, so the field takes an email or a User ID.
+    expect(screen.getByLabelText('Email or User ID')).toBeDefined();
     expect(screen.getByLabelText('Password')).toBeDefined();
   });
 

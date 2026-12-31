@@ -8,17 +8,16 @@ from argon2.exceptions import VerifyMismatchError
 
 PASSWORD_MIN_LENGTH = 12
 PASSWORD_MAX_LENGTH = 128
+BRANCH_PASSWORD_MIN_LENGTH = 8  # set by the owner for a branch login (Product Owner)
 TOKEN_BYTES = 32  # 256 bits
 
 _hasher = PasswordHasher()  # Argon2id with the library's recommended parameters
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(TOKEN_BYTES))
 
 
-def hash_password(password: str) -> str:
-    if not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH:
-        raise ValueError(
-            f"Password must be {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters"
-        )
+def hash_password(password: str, *, min_length: int = PASSWORD_MIN_LENGTH) -> str:
+    if not min_length <= len(password) <= PASSWORD_MAX_LENGTH:
+        raise ValueError(f"Password must be {min_length} to {PASSWORD_MAX_LENGTH} characters")
     return _hasher.hash(password)
 
 

@@ -19,8 +19,10 @@ from app.modules.staff.schemas import NewStylist, ProfileChanges, StylistChanges
 router = APIRouter(prefix="/api/v1")
 
 
-def _owner(permission: str):
-    return [Depends(allow(Role.TENANT_ADMIN, permission=f"tenant_admin.{permission}"))]
+def _team(permission: str):
+    """The owner, or a branch login, which row security keeps to its own branch."""
+    rule = allow(Role.TENANT_ADMIN, Role.BRANCH, permission=f"tenant_admin.{permission}")
+    return [Depends(rule)]
 
 
 def _stylist(permission: str):
@@ -36,21 +38,22 @@ def get_stylists(request: Request) -> service.StylistService:
 
 @router.get(
     "/partner/stylists",
-    dependencies=_owner("stylists.read"),
+    dependencies=_team("stylists.read"),
     response_model_exclude_none=True,
 )
 def stylists(
     actor: Actor = Depends(get_actor),
     paging: Page = Depends(page),
     team: service.StylistService = Depends(get_stylists),
+    branch_id: UUID | None = None,
 ) -> ModuleData:
-    return team.list_stylists(actor, paging)
+    return team.list_stylists(actor, paging, branch_id)
 
 
 @router.post(
     "/partner/stylists",
     status_code=201,
-    dependencies=_owner("stylists.write"),
+    dependencies=_team("stylists.write"),
     response_model_exclude_none=True,
 )
 def create_stylist(
@@ -63,7 +66,7 @@ def create_stylist(
 
 @router.patch(
     "/partner/stylists",
-    dependencies=_owner("stylists.write"),
+    dependencies=_team("stylists.write"),
     response_model_exclude_none=True,
 )
 def update_stylist(
@@ -77,7 +80,7 @@ def update_stylist(
 @router.post(
     "/partner/stylists/{stylist_id}/invite",
     status_code=202,
-    dependencies=_owner("stylists.write"),
+    dependencies=_team("stylists.write"),
 )
 def resend_invitation(
     stylist_id: UUID,

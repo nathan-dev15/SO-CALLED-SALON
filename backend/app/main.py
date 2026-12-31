@@ -29,6 +29,7 @@ from app.modules.booking.dashboard_router import (
 from app.modules.booking.owner_router import owner_router
 from app.modules.booking.owner_router import stylist_router as booking_stylist_router
 from app.modules.booking.router import customer_router
+from app.modules.branches import router as branches_router
 from app.modules.campaigns import router as campaigns_router
 from app.modules.catalog import router as catalog_router
 from app.modules.customer import router as customer_account_router
@@ -103,6 +104,7 @@ def create_app(
     app.include_router(billing_partner_router)
     for module in (
         salons_router,
+        branches_router,
         catalog_router,
         pricing_router,
         staff_router,

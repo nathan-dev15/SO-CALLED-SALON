@@ -13,6 +13,7 @@ class Role(StrEnum):
     CUSTOMER = "CUSTOMER"
     TENANT_ADMIN = "TENANT_ADMIN"
     STYLIST = "STYLIST"
+    BRANCH = "BRANCH"  # one branch of a business, signing in with a User ID
     SUPER_ADMIN = "SUPER_ADMIN"
 
 
@@ -48,6 +49,10 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
                 "appointments",
             ),
             write=(*_OWNER_WRITES, "appointments"),
+        ),
+        # The owner's Branches and Stylists screens, limited to the branch by the database.
+        Role.BRANCH: _grant(
+            "tenant_admin", read=("branches", "stylists"), write=("stylists",)
         ),
         Role.STYLIST: _grant(
             "stylist",

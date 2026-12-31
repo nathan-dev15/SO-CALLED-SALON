@@ -14,5 +14,6 @@ class Principal:
     mfa_verified: bool = False
     membership_id: UUID | None = None
     stylist_id: UUID | None = None
+    branch_id: UUID | None = None
     display_name: str = ""
     must_change_password: bool = False  # a temporary password is still in place

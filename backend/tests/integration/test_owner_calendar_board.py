@@ -84,14 +84,6 @@ def _branch(data, salon, name, *, primary=False, active=True):
     )
 
 
-def _serves(data, salon, stylist, branch):
-    data.connection.execute(
-        "INSERT INTO salon.stylist_branches (tenant_id, stylist_id, branch_id)"
-        " VALUES (%s, %s, %s)",
-        (salon.tenant, stylist, branch),
-    )
-
-
 def _day_off(data, salon, stylist, on_date):
     data.connection.execute(
         "INSERT INTO salon.stylist_days_off (tenant_id, stylist_id, on_date) VALUES (%s, %s, %s)",
@@ -234,11 +226,9 @@ def test_dates_are_india_dates_and_both_ends_count(client, data, salon, owner, c
     assert [b["id"] for b in bookings] == [str(first), str(last)]
 
 
-def test_stylist_with_several_branches_and_booking_branch(client, data, salon, owner, customer):
+def test_stylist_branch_and_booking_branch(client, data, salon, owner, customer):
     annexe = _branch(data, salon, "Annexe")
     closed = _branch(data, salon, "Closed", active=False)
-    _serves(data, salon, salon.stylist, annexe)
-    _serves(data, salon, salon.stylist, closed)
     at_main = _book(data, salon, customer.id, 0)
     at_annexe = _book(data, salon, customer.id, DAY, branch=annexe)
     at_closed = _book(data, salon, customer.id, 2 * DAY, branch=closed)
@@ -251,7 +241,7 @@ def test_stylist_with_several_branches_and_booking_branch(client, data, salon, o
         {"id": str(annexe), "name": "Annexe"},
     ]
     stylist = next(s for s in board["stylists"] if s["id"] == str(salon.stylist))
-    assert stylist["branch_ids"] == [str(salon.branch), str(annexe)]
+    assert stylist["branch_ids"] == [str(salon.branch)]
     assert {b["id"]: b["branch_id"] for b in board["bookings"]} == {
         str(at_main): str(salon.branch),
         str(at_annexe): str(annexe),

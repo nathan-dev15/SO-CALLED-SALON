@@ -12,8 +12,8 @@ describe('owner sign-in page', () => {
     expect(screen.getByText('Run your whole salon from one place.')).toBeInTheDocument();
     expect(screen.getByText('Partner login')).toBeInTheDocument();
     expect(screen.getByText('For salon owners and managers. Use your partner email and password.')).toBeInTheDocument();
-    // The sign-in form.
-    expect(screen.getByLabelText('Email address')).toBeInTheDocument();
+    // The sign-in form. A branch signs in here too, so the field takes an email or a User ID.
+    expect(screen.getByLabelText('Email or User ID')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Log in'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Show'})).toBeInTheDocument();
