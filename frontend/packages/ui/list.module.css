@@ -86,6 +86,14 @@
 .outline:hover:not(:disabled), .more:hover, .more[data-open='true'] { background: #f4f3ee; }
 .page .outline:disabled { color: #8b918a; cursor: not-allowed; }
 
+/* Beside `.records` in responsive.css, which draws one card per record. */
+@media (max-width: 1023px) {
+  .table.cards { min-width: 0; }
+  .table.cards tbody tr { box-sizing: border-box; margin: 12px; width: auto; border-color: #e0e1d9; }
+  .table.cards tbody td { height: auto; padding: 12px 16px; align-items: center; overflow-wrap: anywhere; }
+  .cards .actions { justify-content: flex-start; }
+}
+
 /* Pages */
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .pager p { margin: 0; font-size: 14px; color: #4b534c; }

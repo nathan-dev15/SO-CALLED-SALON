@@ -3,7 +3,10 @@ import {ManagementPage} from '../management/page';
 import {authorize, readModule, salonSuspended} from '../management/repository';
 import {PartnerFrame} from './frame';
 import {TableScreen, addAction, type Descriptor} from './table-screen';
-import {servicesScreen} from './views/services';
+import {parseList} from '@salon/ui/list/query';
+import {SERVICES} from './services/model';
+import {readChoices, readServices} from './services/repository';
+import {AddService, ServicesView} from './services/services-view';
 import {branchesScreen} from './views/branches';
 import {stylistsScreen} from './views/stylists';
 import {appointmentsScreen} from './views/appointments';
@@ -23,9 +26,9 @@ import {holidaysScreen} from './views/holidays';
 
 type Query = Record<string, string | string[] | undefined>;
 
-const SCREENS: Record<string, Descriptor> = {services: servicesScreen, branches: branchesScreen, stylists: stylistsScreen, appointments: appointmentsScreen, customers: customersScreen, 'working-hours': workingHoursScreen, holidays: holidaysScreen};
+const SCREENS: Record<string, Descriptor> = {branches: branchesScreen, stylists: stylistsScreen, appointments: appointmentsScreen, customers: customersScreen, 'working-hours': workingHoursScreen, holidays: holidaysScreen};
 const unavailable = <p role="alert" className="ui-card">Service unavailable or invalid response. No live data displayed.</p>;
-const LEADS: Record<string, string> = {dashboard: 'How your salon is doing.', subscriptions: 'Your current plan.', salon: 'Control what customers see in the marketplace.', categories: 'The service categories you can choose from.'};
+const LEADS: Record<string, string> = {dashboard: 'How your salon is doing.', subscriptions: 'Your current plan.', services: 'Add your prices and durations once. Choose the stylists who do each service to make it bookable.', salon: 'Control what customers see in the marketplace.', categories: 'The service categories you can choose from.'};
 
 /** An owner screen. A slug with a redesigned view is drawn here; the rest still use the general management page. */
 export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
@@ -34,7 +37,8 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
   const availability = slug === 'availability';
   const custom = slug === 'dashboard' || slug === 'subscriptions' || slug === 'categories';
   const desc = SCREENS[slug];
-  if (!desc && !calendar && !availability && !custom && !profile) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
+  const services = slug === 'services';
+  if (!desc && !calendar && !availability && !custom && !profile && !services) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
 
   const {mod, session, token} = await authorize('TENANT_ADMIN', slug);
   if (profile) {
@@ -43,6 +47,18 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
     return (
       <PartnerFrame title={mod.label} lead={LEADS.salon!} suspended={suspended}>
         {shop === null ? unavailable : <ShopProfileView profile={shop} categories={categories} listing={listing} canWrite={session.permissions.includes(mod.writePermission)} />}
+      </PartnerFrame>
+    );
+  }
+  if (services) {
+    const canWrite = session.permissions.includes(mod.writePermission);
+    const asked = parseList(SERVICES, query);
+    const [suspended, result, choices] = await Promise.all([salonSuspended(token), readServices(token, asked), canWrite ? readChoices(token) : null]);
+    // Without the choices, an owner who may edit would see a page that silently cannot.
+    const ready = canWrite && !choices ? null : result;
+    return (
+      <PartnerFrame title={mod.label} lead={LEADS.services!} action={ready && choices && <AddService choices={choices} />} suspended={suspended}>
+        {ready ? <ServicesView query={asked} result={ready} choices={choices} /> : unavailable}
       </PartnerFrame>
     );
   }

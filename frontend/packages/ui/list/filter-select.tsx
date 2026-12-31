@@ -1,10 +1,10 @@
 'use client';
 
 import {useState} from 'react';
-import {Popover} from '@salon/ui/popover';
+import {Popover} from '../popover';
 import {Chevron} from './icons';
 import type {Option} from './query';
-import styles from '@salon/ui/list.module.css';
+import styles from '../list.module.css';
 
 type Props = {
   /** What a value is called on screen. */

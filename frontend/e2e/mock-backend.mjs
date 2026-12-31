@@ -95,7 +95,7 @@ const fullRows = {
   ],
   '/api/v1/partner/branches': listOf(place, {name: 'Adyar', address: '', phone: ''}),
   '/api/v1/partner/categories': listOf({name: 'Grooming', description: 'Beard, shave and grooming services for every day and for special occasions.'}),
-  '/api/v1/partner/services': listOf({name: longName, price: 12500, duration_minutes: 150, category: 'Spa'}, {name: 'Haircut', price: 500, duration_minutes: 30, category: 'Hair'}),
+  '/api/v1/partner/services': listOf({name: longName, price: 12500, duration_minutes: 150, category: 'Spa', customer_group: 'women', active: true, stylists: 'Test Stylist', stylist_ids: ''}, {name: 'Haircut', price: 500, duration_minutes: 30, category: 'Hair', customer_group: 'everyone', active: false, stylists: '', stylist_ids: ''}),
   '/api/v1/partner/working-hours': hours,
   '/api/v1/partner/holidays': listOf({name: longName, date: '2027-01-14'}),
   '/api/v1/stylist/availability': hours,
