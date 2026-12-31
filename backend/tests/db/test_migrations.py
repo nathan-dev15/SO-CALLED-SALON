@@ -77,7 +77,7 @@ def test_upgrade_downgrade_and_upgrade_an_empty_database(empty_db):
         empty_db.check_drift()  # raises if the models and the migrations differ
         with empty_db.superuser() as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0043",
+                "0044",
             )
         empty_db.downgrade()
         with empty_db.superuser() as connection:
@@ -111,7 +111,8 @@ def test_each_step_up_and_down(empty_db):
                                ("0035", "0034"), ("0036", "0035"), ("0037", "0036"),
                                ("0038", "0037"),
                                ("0039", "0038"), ("0040", "0039"),
-                               ("0041", "0040"), ("0042", "0041"), ("0043", "0042")):
+                               ("0041", "0040"), ("0042", "0041"), ("0043", "0042"),
+                               ("0044", "0043")):
         empty_db.upgrade(revision)
         empty_db.downgrade(previous)
         empty_db.upgrade(revision)

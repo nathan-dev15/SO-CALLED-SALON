@@ -108,6 +108,8 @@ class Tenant(Base):
     chairs: Mapped[int] = mapped_column(server_default=text("0"))
     # Off: stylists change neither their hours nor their leave (row security, 0043).
     stylists_can_edit: Mapped[bool] = mapped_column(server_default=text("true"))
+    # Weeks ahead customers can book, opening on Mondays. NULL is 60 days. CHECK 1..4.
+    advance_booking_weeks: Mapped[int | None] = mapped_column(SmallInteger)
     subscription_status: Mapped[str] = mapped_column(server_default=text("'trial'"))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
