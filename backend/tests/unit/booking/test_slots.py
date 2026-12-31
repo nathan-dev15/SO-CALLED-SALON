@@ -76,9 +76,6 @@ def test_i7_slot_id_round_trip_and_errors():
     for bad in ["", "abc", "20270310T1030", "20270230T0000Z", "20270310T0430Zx"]:
         with pytest.raises(s.BadSlotId):
             s.parse_slot_id(bad)
-    s.check_on_grid(ist(DAY, 10, 15))
-    with pytest.raises(s.OffGrid):
-        s.check_on_grid(ist(DAY, 10, 10))
 
 
 def test_i8_closure_uses_india_date():
@@ -144,3 +141,14 @@ def test_intersect_and_merge_any():
     assert s.intersect([(0, 10)], [(10, 20)]) == []
     a, b = [ist(DAY, 9), ist(DAY, 10)], [ist(DAY, 10), ist(DAY, 11)]
     assert s.merge_any([a, b]) == [ist(DAY, 9), ist(DAY, 10), ist(DAY, 11)]
+
+
+def test_interval_and_notice_default_to_the_fixed_rules():
+    now = ist(DAY, 9, 0)
+    windows = [(9 * 60, 12 * 60)]
+    assert s.slots(DAY, now, windows, 30) == s.slots(
+        DAY, now, windows, 30, interval=15, notice=timedelta(minutes=60)
+    )
+    assert s.slots(DAY, now, windows, 30, interval=60, notice=timedelta(0)) == [
+        ist(DAY, hour) for hour in (9, 10, 11)
+    ]

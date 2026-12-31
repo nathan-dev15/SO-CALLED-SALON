@@ -1,6 +1,7 @@
 """Pure slot computation (D-018, G9). No database, no clock: the caller passes `now`.
 
-Rules: 15-minute grid from 00:00 India time, start at least 60 minutes ahead (inclusive),
+Rules: a grid from 00:00 India time (15 minutes unless the stylist has another interval), start
+at least the notice ahead (60 minutes unless set otherwise, inclusive),
 at most 60 India days ahead (inclusive), a service never crosses midnight or closing time,
 a slot overlapping busy time is not offered. Weekday and closures come from the India date.
 """
@@ -24,10 +25,6 @@ class PastDate(ValueError):
 
 class BadSlotId(ValueError):
     """The slot id cannot be read (404)."""
-
-
-class OffGrid(ValueError):
-    """Readable, but not on the 15-minute grid (409)."""
 
 
 @dataclass(frozen=True)
@@ -66,12 +63,6 @@ def parse_slot_id(value: str) -> datetime:
     return parsed
 
 
-def check_on_grid(start: datetime) -> None:
-    local = start.astimezone(INDIA)
-    if local.second or local.microsecond or (local.hour * 60 + local.minute) % GRID_MINUTES:
-        raise OffGrid(slot_id(start))
-
-
 def check_date(day: date, now: datetime) -> bool:
     """Raise `PastDate` for a past day; True when the day is within 60 days, else False."""
     today = india_today(now)
@@ -80,9 +71,9 @@ def check_date(day: date, now: datetime) -> bool:
     return day <= today + timedelta(days=HORIZON_DAYS)
 
 
-def start_allowed(start: datetime, now: datetime) -> bool:
-    """Notice and horizon check used by both availability and hold (G9)."""
-    if start < now + NOTICE:
+def start_allowed(start: datetime, now: datetime, notice: timedelta = NOTICE) -> bool:
+    """Notice and horizon check (G9)."""
+    if start < now + notice:
         return False
     return start.astimezone(INDIA).date() <= india_today(now) + timedelta(days=HORIZON_DAYS)
 
@@ -117,6 +108,8 @@ def slots(
     reschedule_id: UUID | None = None,
     closed: bool = False,
     bookable: bool = True,
+    interval: int = GRID_MINUTES,
+    notice: timedelta = NOTICE,
 ) -> list[datetime]:
     """Start instants (UTC) a stylist can begin a booking of `duration_minutes` on `day`.
 
@@ -129,12 +122,12 @@ def slots(
     blocking = [b for b in busy if not _ignored(b, customer_id, reschedule_id)]
     found = []
     for window_start, window_end in sorted(windows):
-        first = -(-max(window_start, 0) // GRID_MINUTES) * GRID_MINUTES
+        first = -(-max(window_start, 0) // interval) * interval
         last = min(window_end, DAY_MINUTES) - duration_minutes
-        for minute in range(first, last + 1, GRID_MINUTES):
+        for minute in range(first, last + 1, interval):
             start = instant(day, minute)
             end = start + timedelta(minutes=duration_minutes)
-            if not start_allowed(start, now):
+            if not start_allowed(start, now, notice):
                 continue
             if any(b.start < end and start < b.end for b in blocking):
                 continue
