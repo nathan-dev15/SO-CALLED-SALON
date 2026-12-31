@@ -30,6 +30,14 @@ def signed_in(app, monkeypatch):
         actor_module, "record_event", lambda session, **event: events.append(event)
     )
 
+    # The salon's locks, its "already stored?" lookups and the booking check read the database;
+    # tests/integration/test_salon_booking_check.py covers them.
+    check, repository = availability.salon_check, availability.repository
+    monkeypatch.setattr(check, "lock_salon", lambda session, tenant_id: None)
+    monkeypatch.setattr(check, "refuse_lost_bookings", lambda session, tenant_id, change: None)
+    monkeypatch.setattr(repository, "same_period", lambda session, tenant_id, **values: None)
+    monkeypatch.setattr(repository, "same_closure", lambda session, tenant_id, **values: None)
+
     def sign_in(role=Role.TENANT_ADMIN):
         who = actor(role)
         app.dependency_overrides[current_principal] = lambda: who.principal
