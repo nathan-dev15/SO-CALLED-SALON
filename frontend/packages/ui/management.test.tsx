@@ -1,4 +1,4 @@
-import {render, screen, waitFor} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {useState} from 'react';
 import {describe, expect, it, vi} from 'vitest';
@@ -89,6 +89,24 @@ describe('RecordEditor saving', () => {
     expect(await screen.findByRole('button', {name: 'Saving…'})).toBeDisabled();
     finish('Saved.');
     expect(await screen.findByRole('button', {name: 'Save'})).toBeEnabled();
+  });
+});
+
+describe('RecordEditor pressed twice', () => {
+  it('sends one request for two clicks in one tick, and saves again afterwards', async () => {
+    let finish: (message: string) => void = () => {};
+    const action = vi.fn<Mutation>(() => new Promise((resolve) => (finish = resolve)));
+    render(<RecordEditor fields={nameField} row={{id: '1', values: {name: 'Haircut'}}} action={action} />);
+    const button = screen.getByRole('button', {name: 'Save'});
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await act(async () => finish('Service unavailable.'));
+    expect(action).toHaveBeenCalledTimes(1);
+    await save();
+    expect(action).toHaveBeenCalledTimes(2);
+    await act(async () => finish('Saved.'));
   });
 });
 

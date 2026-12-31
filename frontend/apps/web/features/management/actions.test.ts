@@ -230,6 +230,7 @@ describe('message for a refused save', () => {
     ['STYLIST', 'availability', hours, 409, overlap],
     ['TENANT_ADMIN', 'services', service, 422, invalid],
     ['STYLIST', 'availability', hours, 422, invalid],
+    ['STYLIST', 'availability', hours, 403, 'You do not have permission to save this.'],
     ['TENANT_ADMIN', 'stylists', stylist, 422, 'The server did not accept these values. To correct a stylist’s email, deactivate them and invite them at the new address.'],
     ['TENANT_ADMIN', 'services', service, 401, 'Your session has ended. Sign in again.'],
     ['TENANT_ADMIN', 'services', service, 403, 'You do not have permission to save this.'],
@@ -242,6 +243,19 @@ describe('message for a refused save', () => {
     signInAs(role, status);
     await expect(call(role, slug, '1', formOf(values))).resolves.toBe(message);
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe('a stylist refused because editing is switched off', () => {
+  it('is told so, only for that code', async () => {
+    const off = 'Your salon owner has switched off editing, so this was not saved. Ask the owner to make the change.';
+    for (const [code, message] of [['stylist_editing_off', off], ['forbidden', 'You do not have permission to save this.']]) {
+      stubBackend({
+        SESSION_ENDPOINT: {body: {role: 'STYLIST', permissions: ['stylist.availability.read', 'stylist.availability.write']}},
+        STYLIST_AVAILABILITY_PATH: {body: {error: {code}}, status: 403},
+      });
+      await expect(call('STYLIST', 'availability', '1', formOf(hours))).resolves.toBe(message);
+    }
   });
 });
 

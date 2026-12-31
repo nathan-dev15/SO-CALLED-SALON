@@ -30,7 +30,7 @@ const header = [link('Discover'), link('For business'), link('Sign in')];
 const chooseService = async (page: Page) => {
   await hydrated(page);
   await page.getByLabel(/Haircut/).check();
-  await page.getByLabel('Date').fill(new Date(Date.now() + 48 * 3_600_000).toISOString().slice(0, 10));
+  await page.getByRole('group', {name: 'Date'}).getByRole('button').first().click();
 };
 
 const reserveSlot = async (page: Page) => {

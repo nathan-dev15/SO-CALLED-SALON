@@ -345,3 +345,10 @@ describe('suspended salon banner on the day off screen', () => {
     });
   });
 });
+
+it('says the owner switched editing off only for that code', () => {
+  const off = failureFor(403, {error: {code: 'stylist_editing_off'}});
+  expect(messageFor(off, false)).toBe('Your salon owner has switched off editing, so this was not saved. Ask the owner to make the change.');
+  expect(messageFor(failureFor(403, {error: {code: 'forbidden'}}), false)).toBe('You do not have permission to change days off.');
+  expect(messageFor(failureFor(403, null), false)).toBe('You do not have permission to change days off.');
+});

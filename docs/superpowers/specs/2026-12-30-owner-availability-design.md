@@ -208,3 +208,20 @@ The screen helps; the server decides; the database is the last guard. Each rule 
 17. Two identical saves together: one change, one log entry. Two different saves with one version:
     one succeeds, one gets 409. Leave or block saved while a customer confirms: either the save
     reports the booking or the confirm is refused, never both succeeding.
+
+### Contract answers (Team Lead, 2026-12-31)
+One press of Save is one request and one transaction. These replace earlier text where they differ.
+1. `POST /{id}/preview`: `hours` keeps the weekly shape; only the ranges of that date's weekday count
+   and they replace the date's hours. Unsaved rules are not previewed.
+2. A stylist write refused because editing is off is 403 with code `stylist_editing_off`. Any other
+   403 keeps the general message.
+3. `POST /{id}/leave` (and `check` with `leave`) takes `{from,to}` or `{dates[1..62]}`, never both.
+   All dates are saved or none. Closing a week or month sends one request with `dates`.
+4. `PUT /{id}/hours` and `PUT /{id}/date-hours` take an optional `slot_interval_minutes`, saved in the
+   same transaction. Both answer `{version, changed, rules_version}`. `changed` is true if either
+   part changed; each changed part has its own log entry.
+5. `added` and `removed` count days. Repeating a block answers `added: 0` with the existing `group_id`.
+6. `GET` returns every date of a block that touches the asked range, also those outside it.
+7. `excluded_service_ids` in `GET` lists active services only. `PUT /{id}/rules` replaces exclusions of
+   active services and keeps those of inactive ones.
+8. 409 codes are `stale_version`, `booking_conflict` and `block_overlap`.
