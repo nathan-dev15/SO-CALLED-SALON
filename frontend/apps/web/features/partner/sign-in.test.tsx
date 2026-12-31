@@ -5,16 +5,20 @@ import PartnerLogin from '../../app/partner/login/page';
 vi.mock('../../lib/actions', () => ({signIn: vi.fn()}));
 
 describe('owner sign-in page', () => {
-  it('shows the branded card with the sign-in form, Forgot password and Home links', () => {
+  it('shows the two-panel brand and sign-in: form, Forgot password, register and switch links', () => {
     render(PartnerLogin());
-    expect(screen.getByRole('heading', {level: 1, name: 'Salon owner sign in'})).toBeInTheDocument();
-    // The redesign adds a branded badge and a lead line.
-    expect(screen.getByText('Salon owner')).toBeInTheDocument();
-    expect(screen.getByText('Manage your salon, team and bookings.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {level: 1, name: 'Log in to your salon'})).toBeInTheDocument();
+    // Brand panel and the Partner-login chip.
+    expect(screen.getByText('Run your whole salon from one place.')).toBeInTheDocument();
+    expect(screen.getByText('Partner login')).toBeInTheDocument();
+    expect(screen.getByText('For salon owners and managers. Use your partner email and password.')).toBeInTheDocument();
+    // The sign-in form.
+    expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Sign in'})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Forgot password?'})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Home'})).toHaveAttribute('href', '/');
+    expect(screen.getByRole('button', {name: 'Log in'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Show'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Forgot password?'})).toHaveAttribute('href', '/password/forgot');
+    expect(screen.getByRole('link', {name: 'Register your salon'})).toHaveAttribute('href', '/for-salons');
+    expect(screen.getByRole('link', {name: 'Stylist login'})).toHaveAttribute('href', '/stylist/login');
   });
 });

@@ -101,11 +101,11 @@ describe('with booking off', () => {
   });
 
   it.each([
-    ['owner', PartnerLogin],
-    ['stylist', StylistLogin],
-  ])('keeps the %s sign-in page', (_role, Page) => {
+    ['owner', PartnerLogin, 'Log in'],
+    ['stylist', StylistLogin, 'Sign in'],
+  ])('keeps the %s sign-in page', (_role, Page, button) => {
     render(<Page />);
-    expect(screen.getByRole('button', {name: 'Sign in'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: button})).toBeInTheDocument();
   });
 });
 
