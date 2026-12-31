@@ -1,8 +1,8 @@
+import type {Page} from '@playwright/test';
 import {backendRequests, expect, hydrated, signInAs, submitSignIn, test} from './fixtures';
 import {accounts} from './test-data';
 
-/** Tomorrow's date in India, as the date input expects it. */
-const tomorrow = () => new Date(Date.now() + (24 * 60 + 330) * 60_000).toISOString().slice(0, 10);
+const dates = (page: Page) => page.getByRole('group', {name: 'Date'}).getByRole('button');
 
 test.beforeEach(async ({page}) => {
   await signInAs(page, 'customer');
@@ -12,7 +12,7 @@ test.beforeEach(async ({page}) => {
 });
 
 test('a customer holds a slot and releases it', async ({page}) => {
-  await page.getByLabel('Date').fill(tomorrow());
+  await dates(page).first().click();
   await page.getByRole('button', {name: 'Find available slots'}).click();
   await page.getByRole('radio').check();
   await page.getByRole('button', {name: 'Reserve temporarily'}).click();
@@ -26,13 +26,11 @@ test('a customer holds a slot and releases it', async ({page}) => {
   await expect(page.getByRole('heading', {name: '3. Review reservation'})).toHaveCount(0);
 });
 
-test('a past date is refused without asking the backend', async ({page}) => {
-  await page.getByLabel('Date').fill('2000-01-01');
-  await page.getByRole('button', {name: 'Find available slots'}).click();
-
-  await expect(page.getByText('Choose a valid date, today or later.')).toBeVisible();
-  await expect(page.getByRole('radio')).toHaveCount(0);
-  expect((await backendRequests(page)).filter((request) => request.body?.date === '2000-01-01')).toEqual([]);
+test('only the dates the salon offers can be chosen', async ({page}) => {
+  await expect(dates(page)).toHaveCount(2);
+  await expect(page.locator('input[type="date"]')).toHaveCount(0);
+  await expect(page.getByText(/^More dates open on Monday /)).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Find available slots'})).toBeDisabled();
 });
 
 test.describe('rescheduling', () => {
@@ -51,7 +49,7 @@ test.describe('rescheduling', () => {
     await expect(page.getByLabel(/Haircut/)).toBeChecked();
     await expect(page.getByLabel(/Stylist/)).toHaveValue('sty-1');
 
-    await page.getByLabel('Date').fill(tomorrow());
+    await dates(page).first().click();
     await page.getByRole('button', {name: 'Find available slots'}).click();
     await page.getByRole('radio').check();
     await page.getByRole('button', {name: 'Reserve temporarily'}).click();
