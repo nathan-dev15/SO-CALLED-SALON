@@ -7,7 +7,10 @@ leave or block reasons, so no query here selects them.
 
 Order on one date: salon holiday, then full-day leave, then date hours, else own weekly hours,
 else salon hours. Blocks and bookings are then taken out; a stylist who accepts no bookings,
-or does not perform a chosen service, is closed.
+or does not perform a chosen service, is closed, and a day at the daily limit offers nothing.
+
+What a booking costs and takes differs by stylist: `Schedule.quote` is the one place that
+works it out.
 """
 
 from collections.abc import Collection, Iterable, Sequence
@@ -23,15 +26,19 @@ from app.booking.slots import (
     INDIA,
     NOTICE,
     Busy,
+    booked_on,
     india_today,
     instant,
     slots,
 )
+from app.booking.terms import CatalogService, Quote, Terms, quote
 from app.db.days_off import days_off
 from app.modules.booking import repository as repo
 
 # advisory_lock namespace, by stylist id: booking takes it shared, owner writes exclusive.
 STYLIST_LOCK = "stylist"
+# Taken exclusive by stylist id, after STYLIST_LOCK, by a booker of a stylist with a daily limit.
+CAPACITY_LOCK = "stylist_capacity"
 
 # What a customer reads when a live hold is stopped, by reason.
 _STOPPED = {
@@ -70,6 +77,7 @@ class StylistDay:
     blocks: Periods = field(default_factory=list)
     rules: Rules = field(default_factory=Rules)
     advance_weeks: int | None = None  # how far ahead the salon takes bookings
+    daily_limit: int | None = None  # most bookings starting on this date
 
     def fits(self, start: datetime, end: datetime) -> bool:
         """`start` is on this day and the whole of [start, end) lies inside one window."""
@@ -81,6 +89,18 @@ class StylistDay:
             for opens, closes in self.blocks
         )
 
+    def full(
+        self,
+        busy: Iterable[Busy],
+        *,
+        customer_id: UUID | None = None,
+        reschedule_id: UUID | None = None,
+    ) -> bool:
+        """The daily limit is reached. `busy` holds all of the day's bookings and holds."""
+        return self.daily_limit is not None and (
+            booked_on(self.day, busy, customer_id, reschedule_id) >= self.daily_limit
+        )
+
     def starts(
         self,
         now: datetime,
@@ -89,6 +109,7 @@ class StylistDay:
         *,
         customer_id: UUID | None = None,
         reschedule_id: UUID | None = None,
+        buffer_minutes: int = 0,
     ) -> list[datetime]:
         """The start times to offer on this day. Raises `PastDate` for a past day."""
         blocked = [
@@ -100,7 +121,10 @@ class StylistDay:
             now,
             self.windows,
             duration_minutes,
-            [*busy, *blocked],
+            busy,
+            blocked=blocked,
+            buffer_minutes=buffer_minutes,
+            daily_limit=self.daily_limit,
             customer_id=customer_id,
             reschedule_id=reschedule_id,
             interval=self.rules.slot_interval_minutes,
@@ -117,12 +141,18 @@ class StylistDay:
         *,
         customer_id: UUID | None = None,
         reschedule_id: UUID | None = None,
+        buffer_minutes: int = 0,
     ) -> bool:
         """A hold may start at `start`: it is one of the times `starts` offers."""
         if self.day < india_today(now):
             return False
         return start in self.starts(
-            now, duration_minutes, busy, customer_id=customer_id, reschedule_id=reschedule_id
+            now,
+            duration_minutes,
+            busy,
+            customer_id=customer_id,
+            reschedule_id=reschedule_id,
+            buffer_minutes=buffer_minutes,
         )
 
 
@@ -142,6 +172,12 @@ class Schedule:
     rules: dict[UUID, Rules]
     excluded: dict[UUID, frozenset[UUID]]  # services a stylist does not perform
     advance_weeks: int | None = None  # the salon's booking window, see `last_open_date`
+    terms: dict[UUID, dict[UUID, Terms]] = field(default_factory=dict)  # stylist, then service
+    limits: dict[UUID, int] = field(default_factory=dict)  # bookings a day, by stylist
+
+    def quote(self, stylist_id: UUID, services: Iterable[CatalogService]) -> Quote:
+        """The price, duration and buffer of these services with this stylist."""
+        return quote(services, self.terms.get(stylist_id, {}))
 
     def shut_reason(self, stylist_id: UUID, day: date) -> str | None:
         """Holiday or leave: the date itself is shut, whatever the hours say."""
@@ -184,7 +220,9 @@ class Schedule:
         if reason is None:
             windows = self.hours(stylist_id, day, own_hours=own_hours)
             reason = None if windows else "closed"
-        return StylistDay(day, windows, reason, blocks, rules, self.advance_weeks)
+        return StylistDay(
+            day, windows, reason, blocks, rules, self.advance_weeks, self.limits.get(stylist_id)
+        )
 
 
 def load_schedule(

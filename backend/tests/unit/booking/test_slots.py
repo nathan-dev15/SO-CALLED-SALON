@@ -136,11 +136,9 @@ def test_suspended_or_not_bookable_gives_empty():
     assert starts(bookable=False) == []
 
 
-def test_intersect_and_merge_any():
+def test_intersect():
     assert s.intersect([(540, 1080)], [(600, 700), (1000, 1200)]) == [(600, 700), (1000, 1080)]
     assert s.intersect([(0, 10)], [(10, 20)]) == []
-    a, b = [ist(DAY, 9), ist(DAY, 10)], [ist(DAY, 10), ist(DAY, 11)]
-    assert s.merge_any([a, b]) == [ist(DAY, 9), ist(DAY, 10), ist(DAY, 11)]
 
 
 def test_interval_and_notice_default_to_the_fixed_rules():
