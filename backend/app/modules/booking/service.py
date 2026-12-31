@@ -37,13 +37,9 @@ from app.modules.booking.stylist_day import (
     STYLIST_LOCK,
     confirm_refusal,
     stylist_day,
-    windows_for_weekday,
 )
 
 INDIA = ZoneInfo("Asia/Kolkata")
-
-# Old name, still imported by the owner availability service.
-_windows_for_stylist = windows_for_weekday
 
 
 def _can_cancel(starts_at: datetime, server_now: datetime, status: str) -> bool:

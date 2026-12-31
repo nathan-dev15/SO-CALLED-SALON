@@ -91,12 +91,12 @@ def test_release_expired_holds_frees_the_hold_and_its_claim(su, salon, customer,
 
     with worker_database.transaction() as session:
         released = release_expired_holds(session)
-    assert released == 1
+    assert released >= 1  # the database is shared: other tests' expired holds count too
 
     status = su.execute(
         "SELECT status FROM booking.holds WHERE id = %s", (hold_id,)
     ).fetchone()
-    assert status is not None and status[0] != "active", (
+    assert status is not None and status[0] == "released", (
         "the expired hold is still 'active' -- release_expired_holds did not actually change it"
     )
 

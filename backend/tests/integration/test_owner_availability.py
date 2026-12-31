@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.booking.slots import INDIA, instant
+from app.booking.slots import INDIA, instant, slot_id
 from app.core.permissions import Role
 from tests.db.booking_data import BASE, appointment
 from tests.db.conftest import Data
@@ -693,3 +693,124 @@ def test_stylist_portal_writes_take_the_same_lock(database, app, su, salon, styl
     )
 
     assert [r.status_code for r in responses] == [201, 200], [r.text for r in responses]
+
+
+# ---------------------------------------------------------------------------
+# Leave saved while a customer confirms (rule 17), in both orders
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def held(client, settings, su, salon, customer):
+    """A customer's live hold with the stylist on `MONDAY`, and the headers to confirm it."""
+    bff = caller_headers(settings)
+    token = token_for(client, customer.email, Role.CUSTOMER, headers=bff)
+    headers = {**bff, **bearer(token)}
+    response = client.post(
+        "/api/v1/booking/holds",
+        json={
+            "salon_id": str(salon.branch),
+            "service_ids": [str(salon.service)],
+            "stylist_id": str(salon.stylist),
+            "date": MONDAY.isoformat(),
+            "slot_id": slot_id(instant(MONDAY, 660)),
+            "request_id": str(uuid4()),
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    yield response.json()["id"], headers
+    # A hold left active would later expire in the database the worker tests share.
+    su.execute(
+        "DELETE FROM booking.stylist_claims WHERE tenant_id = %s AND hold_id IS NOT NULL",
+        (salon.tenant,),
+    )
+    su.execute(
+        "UPDATE booking.holds SET status = 'released' WHERE tenant_id = %s AND status = 'active'",
+        (salon.tenant,),
+    )
+
+
+def _in_turn(database, app, block, first, second):
+    """Stops `first` part way with `block`, a statement another session holds, starts
+    `second` once `first` is waiting, and lets both go when `second` is waiting too."""
+    responses = [None, None]
+
+    def run(index, call):
+        responses[index] = call(TestClient(app))
+
+    threads = [threading.Thread(target=run, args=pair) for pair in enumerate((first, second))]
+    with database.superuser() as holder, database.superuser() as watcher:
+        with holder.transaction():
+            holder.execute(*block)
+            for count, thread in enumerate(threads, start=1):
+                thread.start()
+                waiting = 0
+                for _ in range(200):
+                    waiting = watcher.execute(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    ).fetchone()[0]
+                    if waiting == count:
+                        break
+                    threading.Event().wait(0.01)
+                assert waiting == count, f"request {count} did not wait"
+    for thread in threads:
+        thread.join(timeout=30)
+    return responses
+
+
+def _confirm(headers, hold_id):
+    return lambda c: c.post(
+        "/api/v1/booking/confirm",
+        json={"hold_id": hold_id, "request_id": str(uuid4())},
+        headers=headers,
+    )
+
+
+def _appointments(su, tenant) -> int:
+    return su.execute(
+        "SELECT count(*) FROM booking.appointments WHERE tenant_id = %s", (tenant,)
+    ).fetchone()[0]
+
+
+def test_leave_saved_while_a_confirm_is_running_reports_the_booking(
+    database, app, su, salon, owner, held
+):
+    hold_id, headers = held
+
+    # The confirm has taken the stylist lock and waits for its hold's row.
+    confirmed, saved = _in_turn(
+        database,
+        app,
+        ("SELECT 1 FROM booking.holds WHERE id = %s FOR UPDATE", (hold_id,)),
+        _confirm(headers, hold_id),
+        lambda c: _leave(c, owner, salon.stylist),
+    )
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert saved.status_code == 409, saved.text
+    assert saved.json()["error"]["code"] == "booking_conflict"
+    assert _days_off(su, salon.stylist) == []
+    assert _appointments(su, salon.tenant) == 1
+
+
+def test_a_confirm_while_leave_is_being_saved_is_refused(
+    database, app, su, salon, owner, held
+):
+    hold_id, headers = held
+
+    # The save has taken the stylist lock and written the leave, and waits to log it.
+    saved, confirmed = _in_turn(
+        database,
+        app,
+        ("LOCK TABLE audit.events IN EXCLUSIVE MODE",),
+        lambda c: _leave(c, owner, salon.stylist),
+        _confirm(headers, hold_id),
+    )
+
+    assert (saved.status_code, saved.json()) == (200, {"added": 1})
+    assert confirmed.status_code == 409, confirmed.text
+    assert confirmed.json()["error"]["code"] == "slot_unavailable"
+    assert _days_off(su, salon.stylist) == [MONDAY]
+    assert _appointments(su, salon.tenant) == 0

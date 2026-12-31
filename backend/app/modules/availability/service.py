@@ -14,7 +14,6 @@ from app.core.permissions import Role
 from app.core.schemas import ModuleData, Row
 from app.db.session import advisory_lock
 from app.modules.availability import repository
-from app.modules.availability.owner_service import STYLIST_LOCK
 from app.modules.availability.schemas import (
     WEEKDAYS,
     HolidayChanges,
@@ -24,6 +23,7 @@ from app.modules.availability.schemas import (
     clock,
     minutes,
 )
+from app.modules.booking.stylist_day import STYLIST_LOCK
 from app.modules.identity.actor import Actor
 
 
