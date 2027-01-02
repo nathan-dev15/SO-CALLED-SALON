@@ -3,7 +3,7 @@ import {useEffect, useRef, useState, useTransition, type FormEvent, type ReactNo
 import {unstable_rethrow} from 'next/navigation';
 import {saveShopProfile} from './actions';
 import {ImagePicker} from './image-picker';
-import {CHECK_FIELDS, checkChanges, onlyChanged, type Category, type FieldErrors, type FieldName, type SaveResult, type ShopProfile} from './model';
+import {CHECK_FIELDS, checkChanges, means, onlyChanged, shownValue, unsaved, type Category, type FieldErrors, type FieldName, type SaveResult, type ShopProfile} from './model';
 import styles from './shop-profile.module.css';
 
 type TextName = 'name' | 'address' | 'area' | 'city' | 'state' | 'postal_code' | 'phone' | 'chairs' | 'description';
@@ -35,19 +35,12 @@ function Field({name, label, error, hint, children}: {name: string; label: strin
   );
 }
 
-/** What a box shows for a saved field. 0 chairs is "not stated". */
-const shownValue = (profile: ShopProfile, name: FieldName) => (name === 'chairs' && !profile.chairs ? '' : String(profile[name]));
-
-/** Whether what a box holds means the saved value, however it was typed. */
-function means(typed: string, profile: ShopProfile, name: FieldName) {
-  const checked = checkChanges({[name]: typed});
-  return (checked.ok ? checked.changes[name] : typed) === profile[name];
-}
-
 /** The business details, edited in place. Only what changed is sent, and a failed save keeps what was typed. */
 export function ShopProfileForm({profile, categories}: {profile: ShopProfile; categories: Category[] | null}) {
   const form = useRef<HTMLFormElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
   const focusError = useRef(false);
+  const focusSave = useRef(false);
   const [pending, startSaving] = useTransition();
   const [result, setResult] = useState(NOTHING);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -56,9 +49,45 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
   const [logoBusy, setLogoBusy] = useState(false);
   const [bannerBusy, setBannerBusy] = useState(false);
   const [descLength, setDescLength] = useState([...profile.description].length);
+  const [changeCount, setChangeCount] = useState(0);
+  const [pickerKey, setPickerKey] = useState(0);
   const uploading = logoBusy || bannerBusy;
   // The profile the boxes were filled from. A change is what differs from this.
   const filledFrom = useRef(profile);
+
+  const recount = () => {
+    const typed: Partial<Record<FieldName, string>> = {};
+    for (const name of ORDER) {
+      const control = form.current?.elements.namedItem(name);
+      if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) {
+        typed[name] = control.value;
+      }
+    }
+    if (logo !== undefined) typed.logo_upload_id = logo;
+    if (banner !== undefined) typed.banner_upload_id = banner;
+    setChangeCount(unsaved(typed, filledFrom.current).length);
+  };
+
+  const formEdit = () => {
+    recount();
+    if (result.ok && result.message) setResult(NOTHING);
+  };
+
+  const discard = () => {
+    for (const name of ORDER) {
+      const control = form.current?.elements.namedItem(name);
+      if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) {
+        control.value = shownValue(filledFrom.current, name);
+      }
+    }
+    setErrors({});
+    setResult(NOTHING);
+    setLogo(undefined);
+    setBanner(undefined);
+    setPickerKey((k) => k + 1);
+    setChangeCount(0);
+    setDescLength([...filledFrom.current.description].length);
+  };
 
   // The page brings the latest profile after a save, which may hold changes made elsewhere. A box nobody
   // has touched takes the new value, so that a later save cannot put the old one back.
@@ -72,6 +101,7 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
     filledFrom.current = profile;
     const desc = form.current?.elements.namedItem('description');
     if (desc instanceof HTMLTextAreaElement) setDescLength([...desc.value].length);
+    recount();
   }, [profile]);
 
   // After the messages are on the page, so that the focused field is read out with its own.
@@ -82,6 +112,14 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
     const control = first && form.current?.elements.namedItem(first);
     if (control instanceof HTMLElement) control.focus();
   }, [errors]);
+
+  useEffect(() => { recount(); }, [logo, banner]);
+
+  useEffect(() => {
+    if (!focusSave.current) return;
+    focusSave.current = false;
+    saveRef.current?.focus();
+  }, [result]);
 
   const refuse = (refusal: SaveResult) => {
     focusError.current = true;
@@ -115,6 +153,7 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
       }
       startSaving(() => {
         if (!saved.ok) return refuse(saved);
+        focusSave.current = true;
         setResult(saved);
         setLogo(undefined);
         setBanner(undefined);
@@ -149,11 +188,11 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
   const retired = categories && profile.category_id && !categories.some((category) => category.id === profile.category_id);
 
   return (
-    <form ref={form} noValidate onSubmit={submit} aria-label="Business details" className={styles.details}>
+    <form ref={form} noValidate onSubmit={submit} onInput={formEdit} onChange={formEdit} aria-label="Business details" className={styles.details}>
       <section className={`ui-card ${styles.section}`}>
         <h2 className={styles.cardTitle}>Photos</h2>
-        <ImagePicker kind="banner" label="Banner" saved={profile.banner_upload_id} choice={banner} onChoice={setBanner} onBusy={setBannerBusy} locked={pending} />
-        <ImagePicker kind="logo" label="Logo" saved={profile.logo_upload_id} choice={logo} onChoice={setLogo} onBusy={setLogoBusy} locked={pending} />
+        <ImagePicker key={`banner-${pickerKey}`} kind="banner" label="Banner" saved={profile.banner_upload_id} choice={banner} onChoice={setBanner} onBusy={setBannerBusy} locked={pending} />
+        <ImagePicker key={`logo-${pickerKey}`} kind="logo" label="Logo" saved={profile.logo_upload_id} choice={logo} onChoice={setLogo} onBusy={setLogoBusy} locked={pending} />
       </section>
       <section className={`ui-card ${styles.section}`}>
         <h2 className={styles.cardTitle}>Basics</h2>
@@ -186,15 +225,18 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
         <h2 className={styles.cardTitle}>Capacity</h2>
         {CAPACITY.map(textField)}
       </section>
-      <button type="submit" disabled={pending || uploading} className={`ui-btn ui-btn-primary ${styles.wide}`}>{pending ? 'Saving…' : 'Save changes'}</button>
-      <p role="status" className={result.ok && result.message ? styles.saved : 'ui-sr-only'}>{result.ok ? result.message : ''}</p>
-      {!result.ok && (
-        <p role="alert" className="ui-field-error">
-          {result.message}
-          {/* A new tab, so that this page and what is typed on it stay. */}
-          {result.signIn && <> <a href="/partner/login" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a>, then press Save changes.</>}
-        </p>
-      )}
+      <div className={styles.bar}>
+        <p className={styles.quiet}>{changeCount === 0 ? 'No unsaved changes' : changeCount === 1 ? '1 unsaved change' : `${changeCount} unsaved changes`}</p>
+        <button type="button" disabled={changeCount === 0 || uploading} className="ui-btn ui-btn-outline" onClick={discard}>Discard</button>
+        <button ref={saveRef} type="submit" aria-disabled={pending || uploading || undefined} className="ui-btn ui-btn-primary">{pending ? 'Saving…' : 'Save changes'}</button>
+        <p role="status" className={result.ok && result.message ? styles.saved : 'ui-sr-only'}>{result.ok ? result.message : ''}</p>
+        {!result.ok && (
+          <p role="alert" className="ui-field-error">
+            {result.message}
+            {result.signIn && <> <a href="/partner/login" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a>, then press Save changes.</>}
+          </p>
+        )}
+      </div>
     </form>
   );
 }

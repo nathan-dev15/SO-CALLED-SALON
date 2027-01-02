@@ -270,11 +270,11 @@ def test_the_salon_is_one_row_and_city_and_area_go_to_the_primary_branch(
 
     response = client.patch(
         f"{PARTNER}/salon",
-        json={"id": str(tenant_id), "values": {"phone": "044", "city": "Chennai"}},
+        json={"id": str(tenant_id), "values": {"phone": "4412345678", "city": "Chennai"}},
     )
 
     assert response.status_code == 200
-    assert (tenant.phone, branch.city) == ("044", "Chennai")
+    assert (tenant.phone, branch.city) == ("4412345678", "Chennai")
     assert not hasattr(branch, "phone")
     assert response.json()["rows"] == [
         {
@@ -282,7 +282,7 @@ def test_the_salon_is_one_row_and_city_and_area_go_to_the_primary_branch(
             "values": {
                 "name": "Studio",
                 "address": "",
-                "phone": "044",
+                "phone": "4412345678",
                 "city": "Chennai",
                 "area": "",
                 "state": "",
@@ -498,7 +498,7 @@ def test_times_are_hours_and_minutes_only(signed_in, monkeypatch):
 SHOP = {"chairs": 0, "category_id": None, "category_name": None}
 IMAGES = {"logo_upload_id": None, "banner_upload_id": None}
 PLACE = {"state": "", "postal_code": ""}
-THREE_FIELDS = {"name": "Renamed", "address": "1 Road", "phone": "044"}
+THREE_FIELDS = {"name": "Renamed", "address": "1 Road", "phone": "4412345678"}
 KEPT = {"city": "Chennai", "area": "Adyar", "description": "Since 2001"}
 
 

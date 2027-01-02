@@ -87,3 +87,14 @@ export function checkChanges(input: unknown): {ok: true; changes: Changes} | {ok
 export function onlyChanged(changes: Changes, saved: ShopProfile): Changes {
   return Object.fromEntries(Object.entries(changes).filter(([name, value]) => value !== saved[name as FieldName]));
 }
+
+export const shownValue = (profile: ShopProfile, name: FieldName) => (name === 'chairs' && !profile.chairs ? '' : String(profile[name]));
+
+export function means(typed: string, profile: ShopProfile, name: FieldName) {
+  const checked = checkChanges({[name]: typed});
+  return (checked.ok ? checked.changes[name] : typed) === profile[name];
+}
+
+export function unsaved(typed: Partial<Record<FieldName, string>>, saved: ShopProfile): FieldName[] {
+  return (Object.keys(typed) as FieldName[]).filter((name) => !means(typed[name]!, saved, name));
+}

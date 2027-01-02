@@ -305,6 +305,7 @@ describe('a profile that changed elsewhere, such as in another tab', () => {
     expect(field('Category')).toHaveValue(SPA_ID);
     expect(field('Area')).toHaveValue('Besant Nagar');
     expect(field('Description')).toHaveValue('New words.');
+    expect(screen.getByText('No unsaved changes')).toBeInTheDocument();
     await savePhone('9222222222', rerender, elsewhere);
     expect(api.save.mock.calls.map(([, changes]) => changes)).toEqual([{phone: '9111111111'}, {phone: '9222222222'}]);
   });
@@ -389,20 +390,26 @@ describe('the logo and banner pickers', () => {
     expect(api.presign).not.toHaveBeenCalled();
   });
 
-  it('cannot save while an upload is running, then can', async () => {
+  it('cannot save while an upload is running or a save is pending', async () => {
     sized(1200, 400);
-    let finish: (value: unknown) => void = () => {};
-    api.complete.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finishUpload: (value: unknown) => void = () => {};
+    api.complete.mockReturnValue(new Promise((resolve) => (finishUpload = resolve)));
     await open();
     choose('Upload banner', png('banner.png'));
     expect(await screen.findByRole('progressbar', {name: 'Uploading banner'})).toBeInTheDocument();
-    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.submit(screen.getByRole('form', {name: 'Business details'}));
     expect(api.save).not.toHaveBeenCalled();
     await waitFor(() => expect(api.complete).toHaveBeenCalled());
-    finish({ok: true, data: {id: NEW_ID}});
-    await waitFor(() => expect(saveButton()).toBeEnabled());
+    finishUpload({ok: true, data: {id: NEW_ID}});
+    await waitFor(() => expect(saveButton()).not.toHaveAttribute('aria-disabled'));
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    let finishSave!: (value: unknown) => void;
+    api.save.mockReturnValueOnce(new Promise((resolve) => (finishSave = resolve)));
+    await userEvent.click(saveButton());
+    fireEvent.submit(screen.getByRole('form', {name: 'Business details'}));
+    expect(api.save).toHaveBeenCalledTimes(1);
+    finishSave({ok: true, message: 'Your shop profile is saved.'});
   });
 
   it('keeps the saved image and says so when the upload fails', async () => {
@@ -432,5 +439,65 @@ describe('the logo and banner pickers', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Remove logo'}));
     await userEvent.click(saveButton());
     expect(api.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('the save bar', () => {
+  it('counts unsaved changes', async () => {
+    await open();
+    expect(screen.getByText('No unsaved changes')).toBeInTheDocument();
+    await userEvent.type(field('City'), 'x');
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+    await userEvent.type(field('Area'), 'x');
+    expect(screen.getByText('2 unsaved changes')).toBeInTheDocument();
+    await userEvent.clear(field('City'));
+    await userEvent.type(field('City'), 'Chennai');
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+  });
+
+  it('discards', async () => {
+    sized(200, 200);
+    await open();
+    await userEvent.type(field('City'), 'x');
+    await userEvent.selectOptions(screen.getByLabelText('Category'), 'Spa');
+    choose('Upload logo', png());
+    await screen.findByText('Uploaded. Save changes to use it.');
+    await userEvent.click(screen.getByRole('button', {name: 'Discard'}));
+    expect(field('City')).toHaveValue('Chennai');
+    expect(field('Category')).toHaveValue(HAIR_ID);
+    expect(screen.queryByRole('img', {name: 'New logo'})).not.toBeInTheDocument();
+    expect(screen.getByText('No unsaved changes')).toBeInTheDocument();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('disables Discard with no changes and while uploading', async () => {
+    sized(1200, 400);
+    let finish: (value: unknown) => void = () => {};
+    api.complete.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await open();
+    const discard = () => screen.getByRole('button', {name: 'Discard'});
+    expect(discard()).toBeDisabled();
+    choose('Upload banner', png('banner.png'));
+    await waitFor(() => expect(api.complete).toHaveBeenCalled());
+    expect(discard()).toBeDisabled();
+    finish({ok: true, data: {id: NEW_ID}});
+    await waitFor(() => expect(discard()).toBeEnabled());
+  });
+
+  it('keeps focus on Save after saving', async () => {
+    await open();
+    await userEvent.type(field('City'), 'x');
+    await userEvent.click(saveButton());
+    await screen.findByText('Your shop profile is saved.');
+    expect(saveButton()).toHaveFocus();
+  });
+
+  it('drops the saved message when the owner edits again', async () => {
+    await open();
+    await userEvent.type(field('City'), 'x');
+    await userEvent.click(saveButton());
+    await screen.findByText('Your shop profile is saved.');
+    await userEvent.type(field('Area'), 'y');
+    expect(screen.queryByText('Your shop profile is saved.')).not.toBeInTheDocument();
   });
 });
