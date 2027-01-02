@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
 
@@ -117,11 +117,26 @@ async def _handle_integrity_error(request: Request, error: IntegrityError) -> JS
     return error_response(_request_id(request), status)
 
 
+async def _handle_data_error(request: Request, error: DataError) -> JSONResponse:
+    # A request value could not be represented in the database: a NUL (U+0000) in text, which
+    # psycopg refuses before the server sees it (so there is no sqlstate), or a data exception
+    # PostgreSQL itself raised (SQLSTATE class 22, e.g. a bad number or timestamp). Both come
+    # from the caller's own values, so the answer is 422, not a server fault. The sqlstate is
+    # logged (never the message: it can repeat bound values); anything else stays a 500.
+    sqlstate = getattr(error.orig, "sqlstate", None)
+    if sqlstate is None or sqlstate.startswith("22"):
+        logger.warning("Data error sqlstate=%s status=422", sqlstate)
+        return error_response(_request_id(request), 422)
+    logger.error("Unexpected data error", exc_info=error)  # the message is not written
+    return error_response(_request_id(request), 500)
+
+
 def register_error_handlers(app: FastAPI) -> None:
     # Unhandled exceptions are turned into a 500 by RequestContextMiddleware.
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(HTTPException, _handle_http_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(IntegrityError, _handle_integrity_error)
+    app.add_exception_handler(DataError, _handle_data_error)
     app.add_exception_handler(OperationalError, _handle_database_unavailable)
     app.add_exception_handler(PoolTimeoutError, _handle_database_unavailable)
