@@ -7,6 +7,7 @@ const GROUPS: [label: string, slugs: string[]][] = [
   ['Salon', ['salon', 'branches', 'categories', 'services']],
   ['Team', ['stylists', 'working-hours', 'availability', 'holidays']],
   ['Business', ['customers', 'subscriptions']],
+  ['Marketing', ['offers']],
 ];
 
 /** The owner's side menu: every released screen the session may read, under its group. */
