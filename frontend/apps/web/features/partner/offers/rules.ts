@@ -112,6 +112,17 @@ export function checkVisit(
   return null;
 }
 
+export function canMeet(offer: Offer, other: Offer): boolean {
+  return (
+    other.start <= offer.end &&
+    offer.start <= other.end &&
+    toMinutes(other.from) < toMinutes(offer.until) &&
+    toMinutes(offer.from) < toMinutes(other.until) &&
+    (!other.stylistId || !offer.stylistId || other.stylistId === offer.stylistId) &&
+    other.serviceIds.every((id) => offer.serviceIds.includes(id))
+  );
+}
+
 export function addDays(date: string, days: number): string {
   const d = new Date(date + 'T00:00:00');
   d.setDate(d.getDate() + days);
