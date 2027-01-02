@@ -1,0 +1,26 @@
+.page { display: flex; flex-direction: column; gap: 18px; }
+.field { min-width: 0; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-weight: 600; }
+.field::placeholder { color: var(--muted); font-weight: 500; }
+.btnLime, .btnDark, .btnPlain { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 9px; padding: 0 20px; border-radius: 13px; font-weight: 700; white-space: nowrap; }
+.btnLime { background: var(--lime); font-weight: 750; }
+.btnLime:hover { background: #c8e27e; }
+.btnDark { background: var(--ink); color: #fff; }
+.btnPlain { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+
+.ticket { display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.tear { position: relative; margin: 0 18px; border-top: 2px dashed #b9c1b2; }
+.tear::before, .tear::after { content: ""; position: absolute; top: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--ivory); box-shadow: inset 0 0 0 1px var(--line); }
+.tear::before { left: -30px; }
+.tear::after { right: -30px; }
+
+.toastArea { position: fixed; z-index: 60; bottom: 24px; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); }
+.toast { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-radius: 16px; background: var(--ink); color: #fff; font-weight: 650; box-shadow: 0 12px 40px rgb(23 28 25 / 0.3); }
+.toast button:focus-visible { outline-color: var(--lime); }
+.undo { min-height: 44px; padding: 0 14px; border-radius: 12px; background: #37423b; color: #fff; font-weight: 600; }
+.dismiss { display: grid; width: 44px; height: 44px; place-items: center; }
+
+@media (max-width: 860px) {
+  .page { gap: 12px; }
+  .wide { display: none; }
+  .toastArea { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
