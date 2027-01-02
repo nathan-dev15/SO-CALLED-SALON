@@ -35,8 +35,10 @@ export function useOffers(data: OffersData, today: string) {
   const [filter, setFilter] = useState<OfferState | 'All'>('All');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>('live');
+  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [notice, setNotice] = useState<{text: string; undo?: Offer[]} | null>(null);
+  const pageSize = 9;
 
   const stylistName = (id: string | null) =>
     data.stylists.find((s) => s.id === id)?.name ?? 'Any stylist';
@@ -75,9 +77,14 @@ export function useOffers(data: OffersData, today: string) {
     )
     .sort(sorters[sort]);
 
+  const totalPages = Math.max(1, Math.ceil(shown.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paged = shown.slice((safePage - 1) * pageSize, safePage * pageSize);
+
   const showAll = () => {
     setFilter('All');
     setSearch('');
+    setPage(1);
   };
 
   const open = (draft: Offer, step: Step, furthest: Step) => {
@@ -134,7 +141,10 @@ export function useOffers(data: OffersData, today: string) {
     filter,
     search,
     sort,
-    shown,
+    shown: paged,
+    totalShown: shown.length,
+    page: safePage,
+    totalPages,
     editing,
     notice,
     stylistName,
@@ -142,9 +152,10 @@ export function useOffers(data: OffersData, today: string) {
     isEmpty: offers.length === 0,
     count: (state: OfferState | 'All') =>
       offers.filter((o) => state === 'All' || stateOf(o, today) === state).length,
-    setFilter,
-    setSearch,
-    setSort,
+    setFilter: (f: OfferState | 'All') => { setFilter(f); setPage(1); },
+    setSearch: (s: string) => { setSearch(s); setPage(1); },
+    setSort: (s: Sort) => { setSort(s); setPage(1); },
+    setPage,
     showAll,
     create,
     toggle,

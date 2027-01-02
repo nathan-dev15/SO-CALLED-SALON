@@ -85,6 +85,16 @@ export function OfferList({state}: {state: OffersState}) {
         </div>
       )}
 
+      {state.totalPages > 1 && (
+        <nav aria-label="Offer pages" className={styles.pager}>
+          <button type="button" className={styles.pageBtn} disabled={state.page <= 1} onClick={() => state.setPage(state.page - 1)} aria-label="Previous page">‹</button>
+          {Array.from({length: state.totalPages}, (_, i) => i + 1).map((n) => (
+            <button key={n} type="button" className={styles.pageBtn} aria-current={n === state.page ? 'page' : undefined} onClick={() => state.setPage(n)}>{n}</button>
+          ))}
+          <button type="button" className={styles.pageBtn} disabled={state.page >= state.totalPages} onClick={() => state.setPage(state.page + 1)} aria-label="Next page">›</button>
+        </nav>
+      )}
+
       <p className={styles.footnote}>
         Bookings already made keep the price they were booked at, even if you change or pause an offer.
       </p>
