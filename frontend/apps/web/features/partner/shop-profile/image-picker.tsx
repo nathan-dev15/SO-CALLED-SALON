@@ -1,6 +1,6 @@
 'use client';
 import {useEffect, useRef, useState, type ChangeEvent} from 'react';
-import {createUploader} from '@salon/ui/upload';
+import {MAX_UPLOAD_BYTES, createUploader} from '@salon/ui/upload';
 import {completeUpload, presignUpload} from '../../uploads/actions';
 import {savedImage} from './listing-preview';
 import type {ImageKind} from './model';
@@ -16,6 +16,13 @@ const NOT_AN_IMAGE = new Set(['content_type_mismatch', 'unsupported_file', 'unsu
 
 /** The problem with a chosen file, or `null`. Type and size first, because they need no decoding. */
 async function problemWith(kind: ImageKind, file: File): Promise<string | null> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    const ext = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase();
+    if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') {
+      const mb = Math.ceil(file.size / (1024 * 1024) * 10) / 10;
+      return `This image is ${mb} MB. The most you can upload is 5 MB.`;
+    }
+  }
   const checked = checkFile(file);
   if (!checked.ok) return checked.error;
   try {

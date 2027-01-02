@@ -1,8 +1,9 @@
 /* The owner's Shop profile screen. Colours and cards come from packages/ui/tokens.css. */
 .columns { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 20px; }
-.details { display: grid; gap: 18px; }
-.preview { display: grid; gap: 14px; }
-.columns > .details, .columns > .preview { padding: 26px; }
+.details { display: grid; gap: 20px; }
+.section { display: grid; gap: 18px; }
+.preview { display: grid; gap: 14px; position: sticky; top: 20px; align-self: start; }
+.columns > .preview { padding: 26px; }
 .cardTitle { margin: 0; font: var(--weight-heading) 20px/28px var(--font-display); }
 
 .field { display: grid; gap: 7px; min-width: 0; }
@@ -43,5 +44,6 @@ textarea.input { resize: vertical; }
 
 @media (max-width: 900px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
-  .columns > .details, .columns > .preview { padding: 20px; }
+  .columns > .preview { padding: 20px; }
+  .preview { position: static; }
 }

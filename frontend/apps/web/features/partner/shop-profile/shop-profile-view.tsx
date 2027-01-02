@@ -4,26 +4,12 @@ import type {Category, Listing, ShopProfile} from './model';
 import {ShopProfileForm} from './shop-profile-form';
 import styles from './shop-profile.module.css';
 
-function ReadOnlyDetails({profile}: {profile: ShopProfile}) {
-  const details: [label: string, value: string][] = [
-    ['Logo', profile.logo_upload_id ? 'Added' : ''],
-    ['Banner', profile.banner_upload_id ? 'Added' : ''],
-    ['Shop name', profile.name],
-    ['Category', profile.category],
-    ['Address', profile.address],
-    ['Area', profile.area],
-    ['City', profile.city],
-    ['State', profile.state],
-    ['PIN code', profile.postal_code],
-    ['Phone', profile.phone],
-    ['Available chairs', profile.chairs ? String(profile.chairs) : 'Not stated'],
-    ['Description', profile.description],
-  ];
+function DetailSection({heading, items}: {heading: string; items: [string, string][]}) {
   return (
-    <section aria-labelledby="business-details-heading" className={`ui-card ${styles.details}`}>
-      <h2 id="business-details-heading" className={styles.cardTitle}>Business details</h2>
+    <section className={`ui-card ${styles.section}`}>
+      <h2 className={styles.cardTitle}>{heading}</h2>
       <dl className={styles.values}>
-        {details.map(([label, value]) => (
+        {items.map(([label, value]) => (
           <div key={label}>
             <dt className={styles.quiet}>{label}</dt>
             <dd className={styles.value}>{value || '—'}</dd>
@@ -31,6 +17,17 @@ function ReadOnlyDetails({profile}: {profile: ShopProfile}) {
         ))}
       </dl>
     </section>
+  );
+}
+
+function ReadOnlyDetails({profile}: {profile: ShopProfile}) {
+  return (
+    <div role="region" aria-label="Business details" className={styles.details}>
+      <DetailSection heading="Photos" items={[['Logo', profile.logo_upload_id ? 'Added' : ''], ['Banner', profile.banner_upload_id ? 'Added' : '']]} />
+      <DetailSection heading="Basics" items={[['Shop name', profile.name], ['Category', profile.category], ['Description', profile.description]]} />
+      <DetailSection heading="Location and contact" items={[['Address', profile.address], ['Area', profile.area], ['City', profile.city], ['State', profile.state], ['PIN code', profile.postal_code], ['Phone', profile.phone]]} />
+      <DetailSection heading="Capacity" items={[['Available chairs', profile.chairs ? String(profile.chairs) : 'Not stated']]} />
+    </div>
   );
 }
 

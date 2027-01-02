@@ -9,19 +9,19 @@ import styles from './shop-profile.module.css';
 type TextName = 'name' | 'address' | 'area' | 'city' | 'state' | 'postal_code' | 'phone' | 'chairs' | 'description';
 type TextField = {name: TextName; label: string; type?: string; inputMode?: 'numeric'; autoComplete?: string; required?: boolean};
 
-const BEFORE_CATEGORY: TextField[] = [{name: 'name', label: 'Shop name', autoComplete: 'organization', required: true}];
-const AFTER_CATEGORY: TextField[] = [
+const BASICS: TextField[] = [{name: 'name', label: 'Shop name', autoComplete: 'organization', required: true}];
+const LOCATION: TextField[] = [
   {name: 'address', label: 'Address', autoComplete: 'street-address'},
   {name: 'area', label: 'Area'},
   {name: 'city', label: 'City', autoComplete: 'address-level2'},
   {name: 'state', label: 'State', autoComplete: 'address-level1'},
   {name: 'postal_code', label: 'PIN code', inputMode: 'numeric', autoComplete: 'postal-code'},
   {name: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel', required: true},
-  // Text, not type=number: a number box reports a wrong entry as empty, which here means "not stated".
-  {name: 'chairs', label: 'Available chairs', inputMode: 'numeric'},
 ];
+// Text, not type=number: a number box reports a wrong entry as empty, which here means "not stated".
+const CAPACITY: TextField[] = [{name: 'chairs', label: 'Available chairs', inputMode: 'numeric'}];
 /** The order on the page, so the first wrong field takes the focus. */
-const ORDER: FieldName[] = ['name', 'category_id', 'address', 'area', 'city', 'state', 'postal_code', 'phone', 'chairs', 'description'];
+const ORDER: FieldName[] = ['name', 'category_id', 'description', 'address', 'area', 'city', 'state', 'postal_code', 'phone', 'chairs'];
 const NOTHING: SaveResult = {ok: true, message: ''};
 
 function Field({name, label, error, hint, children}: {name: string; label: string; error?: string; hint?: string; children: ReactNode}) {
@@ -55,6 +55,7 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
   const [banner, setBanner] = useState<string>();
   const [logoBusy, setLogoBusy] = useState(false);
   const [bannerBusy, setBannerBusy] = useState(false);
+  const [descLength, setDescLength] = useState([...profile.description].length);
   const uploading = logoBusy || bannerBusy;
   // The profile the boxes were filled from. A change is what differs from this.
   const filledFrom = useRef(profile);
@@ -69,6 +70,8 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
       if (control.value === shownValue(before, name) || means(control.value, profile, name)) control.value = shownValue(profile, name);
     }
     filledFrom.current = profile;
+    const desc = form.current?.elements.namedItem('description');
+    if (desc instanceof HTMLTextAreaElement) setDescLength([...desc.value].length);
   }, [profile]);
 
   // After the messages are on the page, so that the focused field is read out with its own.
@@ -126,6 +129,16 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
     'aria-invalid': errors[name] ? true : undefined,
     'aria-describedby': [errors[name] && `shop-${name}-error`, hint && `shop-${name}-hint`].filter(Boolean).join(' ') || undefined,
     onChange: () => {if (errors[name]) setErrors(({[name]: _fixed, ...rest}) => rest);},
+    onBlur: (event: {currentTarget: {value: string}}) => {
+      const value = event.currentTarget.value;
+      if (name === 'category_id' && value === '') return;
+      const checked = checkChanges({[name]: value});
+      if (!checked.ok && checked.errors[name]) {
+        setErrors((prev) => ({...prev, [name]: checked.errors[name]}));
+      } else if (errors[name]) {
+        setErrors(({[name]: _cleared, ...rest}) => rest);
+      }
+    },
   });
   const saved = (name: TextName) => (name === 'chairs' ? (profile.chairs ? String(profile.chairs) : '') : profile[name]);
   const textField = ({name, label, ...rest}: TextField) => (
@@ -136,30 +149,43 @@ export function ShopProfileForm({profile, categories}: {profile: ShopProfile; ca
   const retired = categories && profile.category_id && !categories.some((category) => category.id === profile.category_id);
 
   return (
-    <form ref={form} noValidate onSubmit={submit} aria-labelledby="business-details-heading" className={`ui-card ${styles.details}`}>
-      <h2 id="business-details-heading" className={styles.cardTitle}>Business details</h2>
-      <ImagePicker kind="logo" label="Logo" saved={profile.logo_upload_id} choice={logo} onChoice={setLogo} onBusy={setLogoBusy} locked={pending} />
-      <ImagePicker kind="banner" label="Banner" saved={profile.banner_upload_id} choice={banner} onChoice={setBanner} onBusy={setBannerBusy} locked={pending} />
-      {BEFORE_CATEGORY.map(textField)}
-      {categories
-        ? (
-          <Field name="category_id" label="Category" error={errors.category_id}>
-            <select {...attributes('category_id')} defaultValue={profile.category_id}>
-              {!profile.category_id && <option value="">Choose a category</option>}
-              {retired && <option value={profile.category_id}>{profile.category} (no longer offered)</option>}
-              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-          </Field>
-        )
-        : (
-          <Field name="category" label="Category" hint="The category cannot be changed right now.">
-            <input id="shop-category" type="text" readOnly value={profile.category || 'Not chosen'} aria-describedby="shop-category-hint" className={styles.input} />
-          </Field>
-        )}
-      {AFTER_CATEGORY.map(textField)}
-      <Field name="description" label="Description" error={errors.description}>
-        <textarea rows={4} {...attributes('description')} defaultValue={profile.description} />
-      </Field>
+    <form ref={form} noValidate onSubmit={submit} aria-label="Business details" className={styles.details}>
+      <section className={`ui-card ${styles.section}`}>
+        <h2 className={styles.cardTitle}>Photos</h2>
+        <ImagePicker kind="banner" label="Banner" saved={profile.banner_upload_id} choice={banner} onChoice={setBanner} onBusy={setBannerBusy} locked={pending} />
+        <ImagePicker kind="logo" label="Logo" saved={profile.logo_upload_id} choice={logo} onChoice={setLogo} onBusy={setLogoBusy} locked={pending} />
+      </section>
+      <section className={`ui-card ${styles.section}`}>
+        <h2 className={styles.cardTitle}>Basics</h2>
+        {BASICS.map(textField)}
+        {categories
+          ? (
+            <Field name="category_id" label="Category" error={errors.category_id}>
+              <select {...attributes('category_id')} defaultValue={profile.category_id}>
+                {!profile.category_id && <option value="">Choose a category</option>}
+                {retired && <option value={profile.category_id}>{profile.category} (no longer offered)</option>}
+                {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              </select>
+            </Field>
+          )
+          : (
+            <Field name="category" label="Category" hint="The category cannot be changed right now.">
+              <input id="shop-category" type="text" readOnly value={profile.category || 'Not chosen'} aria-describedby="shop-category-hint" className={styles.input} />
+            </Field>
+          )}
+        <Field name="description" label="Description" error={errors.description} hint={`${descLength} / 500`}>
+          <textarea rows={4} {...attributes('description', true)} defaultValue={profile.description}
+            onInput={(e) => setDescLength([...e.currentTarget.value].length)} />
+        </Field>
+      </section>
+      <section className={`ui-card ${styles.section}`}>
+        <h2 className={styles.cardTitle}>Location and contact</h2>
+        {LOCATION.map(textField)}
+      </section>
+      <section className={`ui-card ${styles.section}`}>
+        <h2 className={styles.cardTitle}>Capacity</h2>
+        {CAPACITY.map(textField)}
+      </section>
       <button type="submit" disabled={pending || uploading} className={`ui-btn ui-btn-primary ${styles.wide}`}>{pending ? 'Saving…' : 'Save changes'}</button>
       <p role="status" className={result.ok && result.message ? styles.saved : 'ui-sr-only'}>{result.ok ? result.message : ''}</p>
       {!result.ok && (

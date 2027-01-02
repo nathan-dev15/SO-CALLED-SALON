@@ -57,7 +57,9 @@ describe('the Shop profile page', () => {
     expect(screen.getByText('Close my account')).toBeInTheDocument();
     const form = screen.getByRole('form', {name: 'Business details'});
     const names = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea')].map((control) => control.labels?.[0]?.textContent);
-    expect(names).toEqual(['Upload logo', 'Upload banner', 'Shop name', 'Category', 'Address', 'Area', 'City', 'State', 'PIN code', 'Phone', 'Available chairs', 'Description']);
+    expect(names).toEqual(['Upload banner', 'Upload logo', 'Shop name', 'Category', 'Description', 'Address', 'Area', 'City', 'State', 'PIN code', 'Phone', 'Available chairs']);
+    const headings = within(form).getAllByRole('heading', {level: 2}).map((h) => h.textContent);
+    expect(headings).toEqual(['Photos', 'Basics', 'Location and contact', 'Capacity']);
     expect(field('PIN code')).toHaveValue('600020');
     expect(field('Available chairs')).toHaveValue('4');
   });
@@ -107,6 +109,24 @@ describe('the Shop profile page', () => {
   it('says so when the profile cannot be read or breaks the contract', async () => {
     await open({}, {salon: {rows: [{id: SALON_ID, values: {name: 'Asha Salon'}}]}});
     expect(screen.getByRole('alert')).toHaveTextContent('Service unavailable');
+  });
+
+  it('checks a field when the owner leaves it', async () => {
+    await open({category_id: '', category: ''});
+    await userEvent.clear(field('Shop name'));
+    await userEvent.tab();
+    expect(field('Shop name')).toHaveAccessibleDescription('Enter the shop name.');
+    expect(api.save).not.toHaveBeenCalled();
+    await userEvent.tab();
+    expect(field('Category')).not.toBeInvalid();
+  });
+
+  it('counts the description', async () => {
+    await open();
+    expect(screen.getByText('16 / 500')).toBeInTheDocument();
+    expect(field('Description')).toHaveAccessibleDescription(expect.stringContaining('16 / 500'));
+    await userEvent.type(field('Description'), '!');
+    expect(screen.getByText('17 / 500')).toBeInTheDocument();
   });
 });
 
@@ -225,6 +245,17 @@ describe('saving', () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
+  it('keeps a chosen logo when the stored phone is invalid', async () => {
+    sized(200, 200);
+    await open({phone: ''});
+    choose('Upload logo', png());
+    await screen.findByText('Uploaded. Save changes to use it.');
+    await userEvent.click(saveButton());
+    expect(field('Phone')).toHaveFocus();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(screen.getByRole('img', {name: 'New logo'})).toBeInTheDocument();
+  });
+
   it('keeps the typed values and marks the field when the server refuses', async () => {
     api.save.mockResolvedValue({ok: false, message: 'Check the marked field.', errors: {category_id: 'This category is no longer available. Choose another one.'}});
     await open();
@@ -338,7 +369,7 @@ describe('the logo and banner pickers', () => {
 
   it.each([
     ['a wrong type', 'Upload logo', new File(['x'], 'a.gif', {type: 'image/gif'}), [900, 900], 'Choose a JPEG or PNG image.'],
-    ['a file over 5 MB', 'Upload logo', new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'a.png', {type: 'image/png'}), [900, 900], 'The image is larger than 5 MB.'],
+    ['a file over 5 MB', 'Upload logo', new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'a.png', {type: 'image/png'}), [900, 900], 'This image is 5.1 MB. The most you can upload is 5 MB.'],
     ['a small logo', 'Upload logo', png(), [199, 400], 'The logo must be at least 200 x 200 pixels. This one is 199 x 400.'],
     ['a small banner', 'Upload banner', png(), [1200, 399], 'The banner must be at least 1200 x 400 pixels. This one is 1200 x 399.'],
   ])('refuses %s before uploading', async (_what, label, file, [width, height], message) => {
