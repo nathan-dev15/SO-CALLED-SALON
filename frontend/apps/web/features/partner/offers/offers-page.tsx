@@ -1,14 +1,10 @@
 'use client';
 
+import {OfferEditor} from './offer-editor';
 import {OfferList} from './offer-list';
 import type {OffersData} from './types';
 import {useOffers} from './useOffers';
-import type {OffersState, OfferEditorState} from './useOffers';
 import styles from './offers-page.module.css';
-
-function OfferEditor(_props: {state: OffersState; editor: OfferEditorState}) {
-  return null;
-}
 
 export function OffersPage({data, today}: {data: OffersData; today: string}) {
   const state = useOffers(data, today);
