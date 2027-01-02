@@ -17,11 +17,13 @@ export function OwnerLoginForm() {
   return (
     <form action={action} onSubmit={keepEmail} className={styles.form} noValidate>
       <div className={styles.field}>
-        <label htmlFor="owner-email" className={styles.label}>Email address</label>
+        <label htmlFor="owner-email" className={styles.label}>Email or User ID</label>
         <input
           id="owner-email"
           name="email"
-          type="email"
+          type="text"
+          autoCapitalize="none"
+          spellCheck={false}
           autoComplete="username"
           required
           placeholder="you@yoursalon.test"

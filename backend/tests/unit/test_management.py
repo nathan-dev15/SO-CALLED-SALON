@@ -13,6 +13,7 @@ from app.api.access import current_principal
 from app.api.scope import caller_database
 from app.core.permissions import Role
 from app.modules.availability import service as availability
+from app.modules.branches import service as branches
 from app.modules.catalog import service as catalog
 from app.modules.identity import actor as actor_module
 from app.modules.identity.principal import Principal
@@ -303,8 +304,12 @@ def test_the_salon_is_one_row_and_city_and_area_go_to_the_primary_branch(
 
 
 def test_a_branch_name_is_unique_within_the_salon(signed_in, monkeypatch):
-    switching(monkeypatch, salons)
-    monkeypatch.setattr(salons.repository, "branch_named", lambda s, t, n: Found(id=uuid4()))
+    switching(monkeypatch, branches)
+    monkeypatch.setattr(
+        branches.repository,
+        "branches",
+        lambda s, t, **options: [Found(id=uuid4(), name="adyar")],
+    )
     response = signed_in().post(f"{PARTNER}/branches", json={"values": {"name": "Adyar"}})
     assert response.status_code == 409
 
@@ -437,7 +442,6 @@ def test_a_holiday_keeps_its_date(signed_in, monkeypatch):
     ("role", "path", "module", "read"),
     [
         (Role.TENANT_ADMIN, f"{PARTNER}/categories", catalog, "categories"),
-        (Role.TENANT_ADMIN, f"{PARTNER}/branches", salons, "branches"),
         (Role.TENANT_ADMIN, f"{PARTNER}/working-hours", availability, "hours"),
         (Role.TENANT_ADMIN, f"{PARTNER}/holidays", availability, "closures"),
         (Role.STYLIST, "/api/v1/stylist/availability", availability, "hours"),
@@ -502,7 +506,7 @@ THREE_FIELDS = {"name": "Renamed", "address": "1 Road", "phone": "044"}
 KEPT = {"city": "Chennai", "area": "Adyar", "description": "Since 2001"}
 
 
-@pytest.mark.parametrize("screen", ["salon", "branches"])
+@pytest.mark.parametrize("screen", ["salon"])
 def test_saving_the_frontend_fields_keeps_city_area_and_description(
     signed_in, monkeypatch, screen
 ):
@@ -518,7 +522,7 @@ def test_saving_the_frontend_fields_keeps_city_area_and_description(
         vars(record).update(values)
 
     repository = salons.repository
-    for read in ("tenant", "primary_branch", "branch"):
+    for read in ("tenant", "primary_branch"):
         monkeypatch.setattr(repository, read, lambda *arguments: record)
     monkeypatch.setattr(repository, "branch_named", lambda *arguments: None)
     monkeypatch.setattr(repository, "update_tenant", save)

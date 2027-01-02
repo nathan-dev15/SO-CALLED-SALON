@@ -29,6 +29,7 @@ class Scope:
     user_id: UUID | None = None
     tenant_id: UUID | None = None
     stylist_id: UUID | None = None
+    branch_id: UUID | None = None
 
 
 class Database:
@@ -125,13 +126,14 @@ def switch_role(session: Session, role: DbRole) -> None:
 
 
 def set_scope(session: Session, scope: Scope) -> None:
-    """Set all three context values; an absent one becomes empty, which matches no row."""
+    """Set every context value; an absent one becomes empty, which matches no row."""
     session.flush()
     session.execute(
         text(
             "SELECT set_config('app.user_id', :user_id, true),"
             " set_config('app.tenant_id', :tenant_id, true),"
-            " set_config('app.stylist_id', :stylist_id, true)"
+            " set_config('app.stylist_id', :stylist_id, true),"
+            " set_config('app.branch_id', :branch_id, true)"
         ),
         {
             name: "" if value is None else str(value)
@@ -139,6 +141,7 @@ def set_scope(session: Session, scope: Scope) -> None:
                 ("user_id", scope.user_id),
                 ("tenant_id", scope.tenant_id),
                 ("stylist_id", scope.stylist_id),
+                ("branch_id", scope.branch_id),
             )
         },
     )

@@ -29,20 +29,27 @@ DATABASE_ROLES = {
     Role.CUSTOMER: DbRole.CUSTOMER,
     Role.TENANT_ADMIN: DbRole.TENANT,
     Role.STYLIST: DbRole.STYLIST,
+    Role.BRANCH: DbRole.BRANCH,
     Role.SUPER_ADMIN: DbRole.PLATFORM,
 }
 
 
 def scope_of(principal: Principal) -> Scope:
-    """403 rather than a partial scope when a staff session lacks its tenant or stylist."""
-    staff = principal.role in (Role.TENANT_ADMIN, Role.STYLIST)
+    """403 rather than a partial scope when a staff session lacks its tenant, stylist or branch."""
+    staff = principal.role in (Role.TENANT_ADMIN, Role.STYLIST, Role.BRANCH)
     stylist = principal.role is Role.STYLIST
-    if (staff and principal.tenant_id is None) or (stylist and principal.stylist_id is None):
+    branch = principal.role is Role.BRANCH
+    if (
+        (staff and principal.tenant_id is None)
+        or (stylist and principal.stylist_id is None)
+        or (branch and principal.branch_id is None)
+    ):
         raise AppError(403)
     return Scope(
         user_id=principal.user_id,
         tenant_id=principal.tenant_id if staff else None,
         stylist_id=principal.stylist_id if stylist else None,
+        branch_id=principal.branch_id if branch else None,
     )
 
 

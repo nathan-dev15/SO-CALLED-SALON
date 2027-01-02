@@ -388,11 +388,8 @@ def test_everybody_but_a_ready_owner_is_403(app, shop, method, path, principal):
 @pytest.mark.parametrize(
     "extra",
     [
-        {"state": "Kerala"},
-        {"postal_code": "600020"},
         {"chairs": 3},
         {"category_id": str(SPA)},
-        {"logo_upload_id": ""},
         {"banner_upload_id": str(uuid4())},
     ],
 )
@@ -403,23 +400,6 @@ def test_a_branch_does_not_take_the_shop_fields(shop, extra):
         shop.client.patch(BRANCHES, json={"id": str(shop.branch.id), "values": extra}),
     ):
         refused(shop, response, "validation_error")
-
-
-def test_a_branch_row_has_only_its_six_fields(shop, monkeypatch):
-    six = {
-        "name": "Main",
-        "address": "1 Road",
-        "phone": "044",
-        "city": "Chennai",
-        "area": "Adyar",
-        "description": "Corner",
-    }
-    shop.add_branch(**six, state="Tamil Nadu", postal_code="600020")
-    monkeypatch.setattr(
-        salons.repository, "branches", lambda s, t, limit, offset: [shop.branch]
-    )
-    [row] = shop.client.get(BRANCHES).json()["rows"]
-    assert row == {"id": str(shop.branch.id), "values": six}
 
 
 @pytest.mark.parametrize("sqlstate, status", [("23503", 422), ("XX000", 500)])

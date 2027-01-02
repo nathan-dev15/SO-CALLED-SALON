@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -27,10 +28,17 @@ class StylistService:
         self._invitations = invitations
         self._limiter = limiter
 
-    def list_stylists(self, actor: Actor, page: Page) -> ModuleData:
+    def list_stylists(
+        self, actor: Actor, page: Page, branch_id: UUID | None = None
+    ) -> ModuleData:
+        """A branch login sees its own stylists only: row security hides the others."""
         with actor.db.transaction() as session:
             found = repository.stylists(
-                session, actor.tenant_id, limit=page.limit + 1, offset=page.offset
+                session,
+                actor.tenant_id,
+                limit=page.limit + 1,
+                offset=page.offset,
+                branch_id=branch_id,
             )
             rows = self._rows(session, actor, found[: page.limit])
         return ModuleData(rows=rows, next_cursor=page.next_cursor(found))
@@ -41,6 +49,18 @@ class StylistService:
         A deactivated stylist is invited again on the same membership, with a new link.
         """
         self._limiter.count([(INVITATIONS, str(actor.tenant_id))])
+        try:
+            return self._create(actor, new)
+        except IntegrityError as error:
+            # A branch login cannot see that another branch already has this person.
+            constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            if constraint != "memberships_tenant_user_role_key":
+                raise
+            raise AppError(
+                409, message="This person is already one of your stylists"
+            ) from error
+
+    def _create(self, actor: Actor, new: NewStylist) -> ModuleData:
         with actor.db.transaction() as session:
             switch_role(session, DbRole.AUTH)
             account = accounts.find_account(session, new.email)
@@ -116,7 +136,8 @@ class StylistService:
             if values:
                 repository.update_stylist(session, actor.tenant_id, stylist_id, **values)
             if "branch" in given:
-                branch_id = self._branch_id(session, actor, given["branch"])
+                current = repository.branch_of(session, actor.tenant_id, stylist_id)
+                branch_id = self._branch_id(session, actor, given["branch"], current=current)
                 repository.set_branch(session, actor.tenant_id, stylist_id, branch_id)
             if values or "branch" in given:
                 actor.audit(session, "stylist.updated", "stylist", stylist_id)
@@ -163,13 +184,17 @@ class StylistService:
         accounts.revoke_membership_sessions(session, membership_id)
         switch_role(session, actor.db.role)
 
-    def _branch_id(self, session: Session, actor: Actor, name: str | None) -> UUID | None:
-        """None only for a business without any branch."""
+    def _branch_id(
+        self, session: Session, actor: Actor, name: str | None, *, current: UUID | None = None
+    ) -> UUID | None:
+        """None only for a business without any branch. An inactive branch takes nobody new."""
         if name is None:
+            if actor.principal.branch_id:
+                return actor.principal.branch_id
             primary = branches.primary_branch(session, actor.tenant_id)
             return primary and primary.id
         branch = branches.branch_named(session, actor.tenant_id, name)
-        if branch is None:
+        if branch is None or (not branch.active and branch.id != current):
             raise AppError(422, message="Unknown branch")
         return branch.id
 

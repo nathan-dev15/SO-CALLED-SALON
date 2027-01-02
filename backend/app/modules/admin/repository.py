@@ -90,7 +90,7 @@ def users(
     role = _role()
     query = select(
         User.id, User.name, User.email, User.status, User.created_at, role.label("role")
-    )
+    ).where(User.login_id.is_(None))
     if filters.search:
         query = query.where(contains(filters.search, User.name, User.email))
     if filters.role:
@@ -112,11 +112,14 @@ def users(
 
 def user_counts(session: Session, filters: UserFilters) -> tuple[int, list[tuple]]:
     """How many accounts exist, and `(role, status, count)` for those matching the search."""
-    query = select(_role().label("role"), User.status.label("status"))
+    query = select(_role().label("role"), User.status.label("status")).where(
+        User.login_id.is_(None)
+    )
     if filters.search:
         query = query.where(contains(filters.search, User.name, User.email))
     matching = query.subquery()
-    return _total(session, User), _grouped(session, matching.c.role, matching.c.status)
+    people = select(func.count()).select_from(User).where(User.login_id.is_(None))
+    return session.scalar(people) or 0, _grouped(session, matching.c.role, matching.c.status)
 
 
 def _audit_matches(

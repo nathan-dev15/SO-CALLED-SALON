@@ -132,3 +132,24 @@ describe('token revocation (SEC-13)', () => {
     expect(redirect).toHaveBeenCalledExactlyOnceWith('/login/sign-out-unconfirmed');
   });
 });
+
+describe('branch sign-in on the owner page', () => {
+  const branchForm = new FormData();
+  branchForm.set('email', 'adyar.desk');
+  branchForm.set('password', 'not-a-real-password');
+
+  beforeEach(() => jar.get.mockReturnValue(undefined));
+
+  it('signs a value without @ in as a branch and opens its branch page', async () => {
+    const fetchMock = backendAsRole('BRANCH');
+    await signIn('TENANT_ADMIN', '', '', branchForm);
+    expect(String((fetchMock.mock.calls[0] as unknown as [URL, RequestInit])[1].body)).toContain('"role":"BRANCH"');
+    expect(redirect).toHaveBeenCalledWith('/partner/branches');
+  });
+
+  it('refuses a User ID on the other sign-in pages', async () => {
+    const fetchMock = backendAsRole('BRANCH');
+    await expect(signIn('STYLIST', '', '', branchForm)).resolves.toBe('Check your credentials.');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

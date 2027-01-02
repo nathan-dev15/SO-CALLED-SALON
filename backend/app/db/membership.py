@@ -15,6 +15,7 @@ from app.db.models.salon import Membership, MembershipRole, MembershipStatus, St
 MEMBERSHIP_ROLES = {
     Role.TENANT_ADMIN: MembershipRole.OWNER,
     Role.STYLIST: MembershipRole.STYLIST,
+    Role.BRANCH: MembershipRole.BRANCH,
 }
 
 
@@ -23,6 +24,7 @@ class ActiveMembership:
     membership_id: UUID
     tenant_id: UUID
     stylist_id: UUID | None  # set for a stylist who has a stylist record, otherwise None
+    branch_id: UUID | None = None  # set for a branch login
 
 
 def find_active_membership(
@@ -36,7 +38,7 @@ def find_active_membership(
     wanted = MEMBERSHIP_ROLES.get(role)
     if wanted is None:
         return None
-    query = select(Membership.id, Membership.tenant_id).where(
+    query = select(Membership.id, Membership.tenant_id, Membership.branch_id).where(
         Membership.user_id == user_id,
         Membership.role == wanted,
         Membership.status == MembershipStatus.ACTIVE,
@@ -51,4 +53,6 @@ def find_active_membership(
     row = session.execute(query).first()
     if row is None:
         return None
-    return ActiveMembership(row.id, row.tenant_id, row._mapping.get("stylist_id"))
+    return ActiveMembership(
+        row.id, row.tenant_id, row._mapping.get("stylist_id"), row.branch_id
+    )

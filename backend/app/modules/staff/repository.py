@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, delete, func, insert, select, update
+from sqlalchemy import Row, delete, exists, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.identity import User
@@ -38,9 +38,25 @@ def _stylists(tenant_id: UUID):
     )
 
 
-def stylists(session: Session, tenant_id: UUID, *, limit: int, offset: int) -> Sequence[Row]:
+def stylists(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    limit: int,
+    offset: int,
+    branch_id: UUID | None = None,
+) -> Sequence[Row]:
+    query = _stylists(tenant_id)
+    if branch_id:
+        query = query.where(
+            exists().where(
+                StylistBranch.tenant_id == Stylist.tenant_id,
+                StylistBranch.stylist_id == Stylist.id,
+                StylistBranch.branch_id == branch_id,
+            )
+        )
     return session.execute(
-        _stylists(tenant_id)
+        query
         .order_by(Stylist.display_name, Stylist.id)
         .limit(limit)
         .offset(offset)
@@ -166,12 +182,27 @@ def update_stylist(session: Session, tenant_id: UUID, stylist_id: UUID, **values
     )
 
 
+def branch_of(session: Session, tenant_id: UUID, stylist_id: UUID) -> UUID | None:
+    return session.execute(
+        select(StylistBranch.branch_id).where(
+            StylistBranch.tenant_id == tenant_id, StylistBranch.stylist_id == stylist_id
+        )
+    ).scalar_one_or_none()
+
+
 def set_branch(session: Session, tenant_id: UUID, stylist_id: UUID, branch_id: UUID) -> None:
-    session.execute(
-        delete(StylistBranch)
-        .where(StylistBranch.tenant_id == tenant_id, StylistBranch.stylist_id == stylist_id)
-        .execution_options(synchronize_session=False)
-    )
+    """A stylist has one branch. A branch login never gets as far as moving one."""
+    current = branch_of(session, tenant_id, stylist_id)
+    if current == branch_id:
+        return
+    if current is not None:
+        session.execute(
+            delete(StylistBranch)
+            .where(
+                StylistBranch.tenant_id == tenant_id, StylistBranch.stylist_id == stylist_id
+            )
+            .execution_options(synchronize_session=False)
+        )
     session.execute(
         insert(StylistBranch.__table__)
         .values(tenant_id=tenant_id, stylist_id=stylist_id, branch_id=branch_id)

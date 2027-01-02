@@ -44,6 +44,7 @@ class User(Base):
 
     id: Mapped[uuid.UUID] = uuid_key()
     email: Mapped[str | None]
+    login_id: Mapped[str | None]  # a branch account signs in with this instead of an email
     name: Mapped[str]
     phone: Mapped[str] = mapped_column(server_default=text("''"))
     avatar_upload_id: Mapped[uuid.UUID | None]
@@ -55,6 +56,7 @@ class User(Base):
 
     __table_args__ = (
         Index("users_email_key", text("lower(email)"), unique=True),
+        Index("users_login_id_key", text("lower(login_id)"), unique=True),
         {"schema": "identity"},
     )
 

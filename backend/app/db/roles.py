@@ -11,6 +11,7 @@ class DbRole(StrEnum):
     TENANT = "salon_tenant"
     STYLIST = "salon_stylist"
     CUSTOMER = "salon_customer"
+    BRANCH = "salon_branch"
     RATELIMIT = "salon_ratelimit"
     PLATFORM = "salon_platform"
 
@@ -24,6 +25,7 @@ API_ROLES = frozenset(
         DbRole.TENANT,
         DbRole.STYLIST,
         DbRole.CUSTOMER,
+        DbRole.BRANCH,
         DbRole.RATELIMIT,
     }
 )

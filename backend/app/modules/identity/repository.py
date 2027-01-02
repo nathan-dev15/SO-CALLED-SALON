@@ -1,6 +1,6 @@
 """SQL for identity. The caller opens the transaction with the role each function names."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -57,6 +57,16 @@ def _email_is(email: str):
 
 def find_account(session: Session, email: str) -> Account | None:
     """As `salon_auth`: the only role that reads password hashes for sign-in."""
+    return _account(session, _email_is(email))
+
+
+def find_branch_account(session: Session, login_id: str) -> Account | None:
+    """As `salon_auth`. A branch account has no email, so none is verified."""
+    found = _account(session, func.lower(User.login_id) == login_id)
+    return found and replace(found, verified=True)
+
+
+def _account(session: Session, matches) -> Account | None:
     row = session.execute(
         select(
             User.id,
@@ -66,7 +76,7 @@ def find_account(session: Session, email: str) -> Account | None:
             (Credential.temporary_expires_at <= _now()).label("expired"),
         )
         .outerjoin(Credential, Credential.user_id == User.id)
-        .where(_email_is(email))
+        .where(matches)
     ).first()
     if row is None:
         return None
@@ -180,6 +190,32 @@ def revoke_session(session: Session, token_hash: bytes) -> tuple[UUID, str] | No
 
 
 # Invitations and password reset, as `salon_auth`.
+
+
+def add_branch_account(session: Session, *, login_id: str, name: str) -> UUID:
+    """A branch signs in with a User ID. It has no email, so no link is ever sent to it."""
+    user_id = uuid4()
+    session.execute(
+        insert(User)
+        .values(
+            id=user_id,
+            login_id=login_id,
+            name=name,
+            status=UserStatus.ACTIVE,
+            email_verified_at=_now(),
+        )
+        .inline()
+    )
+    return user_id
+
+
+def set_login_id(session: Session, user_id: UUID, login_id: str) -> None:
+    session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(login_id=login_id)
+        .execution_options(synchronize_session=False)
+    )
 
 
 def set_name(session: Session, user_id: UUID, name: str) -> None:

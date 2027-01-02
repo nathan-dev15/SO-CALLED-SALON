@@ -22,6 +22,8 @@ from app.core.rate_limit import (
 )
 from app.core.secretbox import SecretBox
 from app.core.security import (
+    BRANCH_PASSWORD_MIN_LENGTH,
+    PASSWORD_MIN_LENGTH,
     hash_password,
     hash_token,
     new_token,
@@ -118,7 +120,12 @@ class IdentityService:
         self, email: str, password: str, role: Role, token: str, caller: Caller
     ) -> bool:
         with self._database.transaction(DbRole.AUTH) as session:
-            account = repository.find_account(session, email)
+            find = (
+                repository.find_branch_account
+                if role is Role.BRANCH
+                else repository.find_account
+            )
+            account = find(session, email)
             admin_account = account is not None and is_platform_admin(session, account.id)
         password_ok = verify_password(password, account.password_hash if account else None)
         allowed = bool(password_ok and account and account.usable and not admin_account)
@@ -146,7 +153,12 @@ class IdentityService:
                 session, account.id, new=session_id, keep=APP_SESSIONS_PER_ACCOUNT
             )
             if password_needs_rehash(account.password_hash):
-                repository.set_password_hash(session, account.id, hash_password(password))
+                shortest = (
+                    BRANCH_PASSWORD_MIN_LENGTH if role is Role.BRANCH else PASSWORD_MIN_LENGTH
+                )
+                repository.set_password_hash(
+                    session, account.id, hash_password(password, min_length=shortest)
+                )
             self._audit(session, "auth.sign_in", account.id, role, caller)
         return True
 
@@ -234,6 +246,7 @@ class IdentityService:
             mfa_verified=stored.mfa_verified,
             membership_id=stored.membership_id,
             stylist_id=membership.stylist_id if membership else None,
+            branch_id=membership.branch_id if membership else None,
             display_name=stored.name,
             must_change_password=stored.must_change,
         )

@@ -32,7 +32,8 @@ export async function deleteOwnAccount(_previous: DeleteState, form: FormData): 
   const token = jar.get(cookieName)?.value;
   const session = token ? await getSession() : null;
   if (!token || !session) return error('Your session has ended. Sign in again.');
-  if (session.role === 'SUPER_ADMIN') return error('This account cannot be closed here.');
+  // A branch sign-in belongs to the salon: the owner removes it.
+  if (session.role === 'SUPER_ADMIN' || session.role === 'BRANCH') return error('This account cannot be closed here.');
   try {
     const response = await backend(endpoints[session.role], {
       method: 'DELETE',

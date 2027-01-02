@@ -199,10 +199,8 @@ To edit a row, `values` must include every editable field name, or the form open
 |---|---|---|---|
 | dashboard | `dashboard` | `DASHBOARD` | read only |
 | salon | `salon` | `SALON` | see [Shop profile](#shop-profile-role-tenant_admin); `POST` always answers `409`, `PATCH` updates |
-| branches | `branches` | `BRANCHES` | `name`, `address`, `phone` |
 | categories | `categories` | `CATEGORIES` | read only; `POST` and `PATCH` always answer `403`, because the global list belongs to the Super Admin |
 | services | `services` | `SERVICES` | see [Services](#services-role-tenant_admin) |
-| stylists | `stylists` | `STYLISTS` | `name`, `email` |
 | stylist-pricing | `stylist-pricing` | `STYLIST_PRICING` | read only at this path; saving is per stylist and service, see [Stylist pricing and capacity](#stylist-pricing-and-capacity-role-tenant_admin) |
 | working-hours | `working-hours` | `WORKING_HOURS` | `day` (free text), `start`, `end` (`HH:MM`) |
 | holidays | `holidays` | `HOLIDAYS` | `name`, `date` |
@@ -421,7 +419,23 @@ Admin audience, permissions `super_admin.tenant_categories.read` and `.write`. A
 | `POST /api/v1/admin/tenants/{id}/temporary-password` | SUPER_ADMIN | none | The same shape, with a new password that ends the earlier one; `404` unknown salon; `409` once the owner has set their own; `429` after 20 in an hour |
 | `PATCH /api/v1/admin/tenants` | SUPER_ADMIN | `{"id", "values": {...}}` with any of `name`, `address`, `phone`, `city`, `area`, `state`, `postal_code`, `status` (`approved` or `pending`), `owner_email`, `category_id` | `200`; `409` when the owner has already accepted or the email already works at a business; `422` when the email cannot be invited. Suspending and rejecting use `PATCH /api/v1/admin/tenants/{id}/status` |
 | `POST /api/v1/admin/tenants/{id}/invite` | SUPER_ADMIN | none | `202 {"accepted": true}`; `404` unknown salon; `409` when the owner has already accepted |
-| `POST /api/v1/partner/stylists/{id}/invite` | TENANT_ADMIN | none | `202 {"accepted": true}`; `404`; `409` when the stylist is not waiting for an invitation |
+| `POST /api/v1/partner/stylists/{id}/invite` | TENANT_ADMIN or BRANCH | none | `202 {"accepted": true}`; `404`; `409` when the stylist is not waiting for an invitation |
+
+## Branches and branch sign-in
+
+A branch is the role `BRANCH`. It signs in at `POST /api/v1/auth/login` with its User ID in the
+`email` field and `"role": "BRANCH"`, and sees its own branch and stylists only.
+
+| Endpoint | Role | Body | Answer and errors |
+|---|---|---|---|
+| `GET /api/v1/partner/branches` | TENANT_ADMIN or BRANCH | none; `limit`, `cursor`, `search` (name or User ID), `city`, `status` (`active`, `inactive`) | `rows`, `next_cursor`, `total`, `all_total`, `options.city`. A row holds `name`, `address`, `city`, `area`, `state`, `postal_code`, `phone`, `description`, `status`, `login_id`, `logo_upload_id`, `logo_url`, `stylists` (integer), `created_at`, `is_main` (boolean) |
+| `GET /api/v1/partner/branches/{id}` | TENANT_ADMIN or BRANCH | none | One row; `404` |
+| `POST /api/v1/partner/branches` | TENANT_ADMIN | `{"values": {"name", ...}}`; optionally the row's text fields, `status`, `logo_upload_id` (JPEG or PNG, 2 MB), and `login_id` with `password` (given together) | `201` with the row; `409` `branch_name_taken` or `login_id_taken`; `422` |
+| `PATCH /api/v1/partner/branches` | TENANT_ADMIN | `{"id", "values": {...}}`; `password` sets or resets it and is never returned | `200`; `404`; `409` `main_branch`, `branch_name_taken` or `login_id_taken`; `422` |
+| `DELETE /api/v1/partner/branches/{id}` | TENANT_ADMIN | none | `204`; `404`; `409` `main_branch`, `branch_has_stylists` or `branch_has_bookings`. Soft delete |
+| `GET /api/v1/partner/stylists` | TENANT_ADMIN or BRANCH | none; `limit`, `cursor`, `branch_id` | Stylists; a branch sees its own |
+| `POST /api/v1/partner/stylists` | TENANT_ADMIN or BRANCH | `{"values": {"name", "email"}}`, optionally `branch`, `specialty`, `bio` | `201`; `409`; `422` unknown or inactive branch |
+| `PATCH /api/v1/partner/stylists` | TENANT_ADMIN or BRANCH | `{"id", "values": {...}}` | `200`; `404`; `422` |
 
 ## Stylist day off (not implemented)
 

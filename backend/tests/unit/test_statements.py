@@ -12,6 +12,7 @@ from sqlalchemy.dialects import postgresql
 from app.modules.admin import repository as admin
 from app.modules.availability import repository as availability
 from app.modules.billing import repository as billing
+from app.modules.branches import repository as branches
 from app.modules.catalog import repository as catalog
 from app.modules.identity import repository as identity
 from app.modules.salons import repository as salons
@@ -45,6 +46,9 @@ class _Session:
         self.statements.append(statement)
         return _Result()
 
+    def scalar(self, statement):
+        self.statements.append(statement)
+
 
 def sql(call) -> list[str]:
     session = _Session()
@@ -58,9 +62,19 @@ TENANT_SCOPED = [
     lambda s: catalog.name_holder(s, T, "a", except_id=ID),
     lambda s: catalog.add_service(s, T, name="a", price=1, duration_minutes=1),
     lambda s: catalog.update_service(s, T, ID, name="a"),
-    lambda s: salons.branches(s, T, **PAGE),
+    lambda s: branches.branches(s, T, **PAGE),
+    lambda s: branches.count(s, T, search="a", city="b", status="active"),
+    lambda s: branches.cities(s, T),
+    lambda s: branches.branch(s, T, ID),
+    lambda s: branches.stylist_counts(s, T, [ID]),
+    lambda s: branches.upcoming_bookings(s, T, ID),
+    lambda s: branches.add_branch(s, T, name="a"),
+    lambda s: branches.update_branch(s, T, ID, name="a"),
+    lambda s: branches.login(s, T, ID),
+    lambda s: branches.add_login(s, T, ID, S, active=True),
+    lambda s: branches.set_login_status(s, T, ID, active=False),
+    lambda s: staff.branch_of(s, T, S),
     lambda s: salons.primary_branch(s, T),
-    lambda s: salons.branch(s, T, ID),
     lambda s: salons.branch_named(s, T, "a"),
     lambda s: salons.add_branch(s, T, is_primary=True, name="a"),
     lambda s: salons.update_branch(s, T, ID, name="a"),

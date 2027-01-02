@@ -175,14 +175,18 @@ def test_without_context_nothing_is_visible(api, salons, role, table):
 # IS-4
 
 
-def test_a_child_row_cannot_point_at_another_tenants_parent(api, salons):
+def test_a_child_row_cannot_point_at_another_tenants_parent(api, data, salons):
     a, b = salons
     t = a.tenant
+    # A stylist has one branch, so free one before pointing it elsewhere.
+    data.connection.execute(
+        "DELETE FROM salon.stylist_branches WHERE stylist_id = %s", (a.colleague,)
+    )
     for statement in (
         "INSERT INTO salon.stylists (tenant_id, membership_id, display_name)"
         f" VALUES ('{t}', '{b.owner_membership}', 'X')",
         "INSERT INTO salon.stylist_branches (tenant_id, stylist_id, branch_id)"
-        f" VALUES ('{t}', '{a.stylist}', '{b.branch}')",
+        f" VALUES ('{t}', '{a.colleague}', '{b.branch}')",
         "INSERT INTO salon.stylist_branches (tenant_id, stylist_id, branch_id)"
         f" VALUES ('{t}', '{b.stylist}', '{a.branch}')",
         # Same day and time as the other tenant's row: no overlap is reported either.

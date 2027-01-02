@@ -24,9 +24,12 @@ const rows = [
   {id: '19cbbb32-8f1a-4c9c-83fe-ded1c88f0013', values: {name: 'Chitra', email: 'chitra@example.com', status: 'disabled'}},
 ];
 
-async function open(write = true) {
+const branchRow = (id: string, name: string) => ({id, values: {name, status: 'active'}});
+
+async function open(write = true, role = 'TENANT_ADMIN') {
+  const own = [branchRow('b1', 'Adyar'), ...(role === 'BRANCH' ? [] : [branchRow('b2', 'Velachery')])];
   const mod = moduleFor('TENANT_ADMIN', 'stylists')!;
-  stubBackend({SESSION_ENDPOINT: {body: {role: 'TENANT_ADMIN', permissions: [mod.permission, ...(write ? [mod.writePermission] : [])], display_name: 'Asha'}}, [mod.endpoint]: {body: {rows}}, TENANT_ADMIN_SUBSCRIPTIONS_PATH: {body: {rows: [{id: 's', values: {subscription_status: 'active'}}]}}});
+  stubBackend({SESSION_ENDPOINT: {body: {role, permissions: [mod.permission, 'tenant_admin.branches.read', ...(write ? [mod.writePermission] : [])], display_name: 'Asha'}}, [mod.endpoint]: {body: {rows}}, TENANT_ADMIN_BRANCHES_PATH: {body: {rows: own}}, TENANT_ADMIN_SUBSCRIPTIONS_PATH: {body: {rows: [{id: 's', values: {subscription_status: 'active'}}]}}});
   render(await PartnerPage({slug: 'stylists', query: {}}));
 }
 
@@ -43,8 +46,39 @@ describe('owner stylists view', () => {
     await open();
     await userEvent.click(screen.getByRole('button', {name: 'Add stylist'}));
     const panel = within(screen.getByRole('dialog', {name: 'Add stylist'}));
-    expect(panel.getByLabelText('name')).toBeInTheDocument();
-    expect(panel.getByLabelText('email')).toBeInTheDocument();
+    expect(panel.getByRole('textbox', {name: 'Name'})).toBeInTheDocument();
+    expect(panel.getByRole('textbox', {name: 'Email'})).toBeInTheDocument();
+    expect(panel.getByRole('combobox', {name: 'Branch'})).toBeInTheDocument();
+  });
+
+  it('searches the active branches and picks one', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', {name: 'Add stylist'}));
+    const panel = within(screen.getByRole('dialog', {name: 'Add stylist'}));
+    const box = panel.getByRole('combobox', {name: 'Branch'});
+    await userEvent.type(box, 'vel');
+    expect(panel.queryByRole('option', {name: 'Adyar'})).not.toBeInTheDocument();
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue('Velachery');
+  });
+
+  it('asks for a branch before saving', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', {name: 'Add stylist'}));
+    const panel = within(screen.getByRole('dialog', {name: 'Add stylist'}));
+    await userEvent.type(panel.getByRole('textbox', {name: 'Name'}), 'Deepa');
+    await userEvent.type(panel.getByRole('textbox', {name: 'Email'}), 'deepa@example.com');
+    await userEvent.click(panel.getByRole('button', {name: 'Save stylist'}));
+    expect(await panel.findByText('Choose a branch.')).toBeInTheDocument();
+  });
+
+  it('locks a branch login to its own branch', async () => {
+    await open(true, 'BRANCH');
+    expect(screen.queryByRole('search')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Add stylist'}));
+    const box = within(screen.getByRole('dialog', {name: 'Add stylist'})).getByRole('combobox', {name: 'Branch'});
+    expect(box).toHaveValue('Adyar');
+    expect(box).toHaveAttribute('readonly');
   });
 
   it('shows only the table without write permission', async () => {

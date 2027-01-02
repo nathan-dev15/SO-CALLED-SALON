@@ -45,6 +45,7 @@ ischema_names.setdefault("geography", Geography)
 class MembershipRole(StrEnum):
     OWNER = "owner"
     STYLIST = "stylist"
+    BRANCH = "branch"
 
 
 class MembershipStatus(StrEnum):
@@ -135,6 +136,14 @@ class Membership(Base):
             postgresql_where=text("role = 'owner' AND status <> 'disabled'"),
         ),
         Index("memberships_user_id_idx", "user_id"),
+        _within_tenant("memberships", "branch_id", "branches"),
+        Index(
+            "memberships_one_login_per_branch",
+            "tenant_id",
+            "branch_id",
+            unique=True,
+            postgresql_where=text("role = 'branch'"),
+        ),
         {"schema": "salon"},
     )
 
@@ -145,6 +154,7 @@ class Membership(Base):
     status: Mapped[str]
     accepted_at: Mapped[datetime | None]
     invited_email: Mapped[str | None]
+    branch_id: Mapped[uuid.UUID | None]  # set for a branch login only
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 
@@ -163,7 +173,13 @@ class Branch(Base):
         ),
         Index("branches_location_gist", "location", postgresql_using="gist"),
         Index("branches_city_idx", text("lower(city)")),
-        Index("branches_tenant_id_name_key", "tenant_id", text("lower(name)"), unique=True),
+        Index(
+            "branches_tenant_id_name_key",
+            "tenant_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         {"schema": "salon"},
     )
 
@@ -181,6 +197,8 @@ class Branch(Base):
     timezone: Mapped[str] = mapped_column(server_default=text("'Asia/Kolkata'"))
     is_primary: Mapped[bool] = mapped_column(server_default=text("false"))
     active: Mapped[bool] = mapped_column(server_default=text("true"))
+    logo_upload_id: Mapped[uuid.UUID | None]  # a ready image in files.uploads, no foreign key
+    deleted_at: Mapped[datetime | None]  # soft delete; a deleted branch is also inactive
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 
@@ -236,6 +254,7 @@ class StylistBranch(Base):
         _within_tenant("stylist_branches", "stylist_id", "stylists"),
         _within_tenant("stylist_branches", "branch_id", "branches"),
         Index("stylist_branches_branch_id_idx", "tenant_id", "branch_id"),
+        Index("stylist_branches_stylist_key", "tenant_id", "stylist_id", unique=True),
         {"schema": "salon"},
     )
 
