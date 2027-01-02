@@ -52,6 +52,12 @@ describe('owner categories', () => {
     expect(screen.getByRole('cell', {name: 'Cuts'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /add/i})).not.toBeInTheDocument();
   });
+
+  it('wraps the table in a card', async () => {
+    await open('categories', {rows: [{id: '1', values: {name: 'Hair', description: 'Cuts'}}]});
+    const table = screen.getByRole('table');
+    expect(table.closest('section')).toHaveClass('ui-card');
+  });
 });
 
 describe('owner working hours and holidays', () => {
