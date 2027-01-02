@@ -35,6 +35,11 @@ const text = (max: number) => z.string().trim().refine((value) => [...value].len
 const PIN = 'Enter a PIN code of six digits that does not start with 0.';
 const CHAIRS = 'Enter a whole number from 0 to 200, or leave it empty.';
 const uploadId = z.union([z.guid(), z.literal('')]);
+// Spaces and hyphens are ignored, but kept in what is saved. The API applies the same rule.
+const isPhone = (value: string) => /^(\+91|0)?[1-9]\d{9}$/.test(value.replace(/[ -]/g, ''));
+const phone = text(30).superRefine((value, context) => {
+  if (!isPhone(value)) context.addIssue({code: 'custom', message: value === '' ? 'Enter the phone number.' : 'Enter a 10-digit phone number.'});
+});
 
 const fields = {
   name: text(120).refine((value) => value !== '', 'Enter the shop name.'),
@@ -44,7 +49,7 @@ const fields = {
   city: text(500),
   state: text(500),
   postal_code: z.string().transform((value) => value.replace(/\s/g, '')).refine((value) => /^([1-9]\d{5})?$/.test(value), PIN),
-  phone: text(30),
+  phone,
   // Typed text, or the number it became. An empty box is 0, "not stated".
   chairs: z.union([z.string(), z.number()]).transform((value) => String(value).trim())
     .refine((value) => /^\d{0,3}$/.test(value) && Number(value) <= 200, CHAIRS)

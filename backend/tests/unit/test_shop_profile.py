@@ -162,7 +162,7 @@ def test_every_field_is_saved_where_it_belongs_and_answered(shop):
     business = {
         "name": "Studio Two",
         "address": "1 Road",
-        "phone": "044",
+        "phone": "044 2345 6789",
         "description": "Since 2001",
         "chairs": 6,
     }
@@ -229,6 +229,13 @@ def test_a_place_creates_the_primary_branch_when_there_is_none(shop, field, valu
         {"banner_upload_id": "https://example.com/a.png"},
         {"banner_upload_id": None},
         {"name": " "},
+        {"phone": ""},
+        {"phone": "044"},
+        {"phone": "98765abcde"},
+        {"phone": "(044) 2345 6789"},
+        {"phone": "91 98765 43210"},
+        {"phone": "0000000000"},
+        {"phone": "987654321012"},
         {"state": "x" * 501},
         {"description": "a\x00b"},
         {"category": "Spa"},
@@ -243,7 +250,16 @@ def test_a_bad_value_is_422_and_nothing_is_stored(shop, changes):
 
 
 @pytest.mark.parametrize(
-    "changes", [{"chairs": 0}, {"chairs": 200}, {"postal_code": ""}, {"postal_code": "100000"}]
+    "changes",
+    [
+        {"chairs": 0},
+        {"chairs": 200},
+        {"postal_code": ""},
+        {"postal_code": "100000"},
+        {"phone": "9876543210"},
+        {"phone": "+91 98765-43210"},
+        {"phone": "044 2345 6789"},
+    ],
 )
 def test_the_limits_themselves_are_accepted(shop, changes):
     shop.add_branch()

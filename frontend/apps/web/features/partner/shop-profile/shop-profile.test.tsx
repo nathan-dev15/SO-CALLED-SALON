@@ -212,6 +212,19 @@ describe('saving', () => {
     expect(field('PIN code')).toHaveFocus();
   });
 
+  it.each([
+    ['', 'Enter the phone number.'],
+    ['(044) 2345 6789', 'Enter a 10-digit phone number.'],
+    ['91 98765 43210', 'Enter a 10-digit phone number.'],
+  ])('refuses the phone %j', async (typed, message) => {
+    await open();
+    await userEvent.clear(field('Phone'));
+    if (typed) await userEvent.type(field('Phone'), typed);
+    await userEvent.click(saveButton());
+    expect(field('Phone')).toHaveAccessibleDescription(message);
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('keeps the typed values and marks the field when the server refuses', async () => {
     api.save.mockResolvedValue({ok: false, message: 'Check the marked field.', errors: {category_id: 'This category is no longer available. Choose another one.'}});
     await open();
@@ -256,13 +269,13 @@ describe('a profile that changed elsewhere, such as in another tab', () => {
   it('is never undone by later saves here, and is shown here after the first one', async () => {
     const {rerender} = await open();
 
-    await savePhone('111', rerender, elsewhere);
+    await savePhone('9111111111', rerender, elsewhere);
 
     expect(field('Category')).toHaveValue(SPA_ID);
     expect(field('Area')).toHaveValue('Besant Nagar');
     expect(field('Description')).toHaveValue('New words.');
-    await savePhone('222', rerender, elsewhere);
-    expect(api.save.mock.calls.map(([, changes]) => changes)).toEqual([{phone: '111'}, {phone: '222'}]);
+    await savePhone('9222222222', rerender, elsewhere);
+    expect(api.save.mock.calls.map(([, changes]) => changes)).toEqual([{phone: '9111111111'}, {phone: '9222222222'}]);
   });
 
   it('keeps what was typed and not yet saved, and saves it next time', async () => {
@@ -272,7 +285,7 @@ describe('a profile that changed elsewhere, such as in another tab', () => {
     });
     const {rerender} = await open();
 
-    await savePhone('111', rerender, elsewhere);
+    await savePhone('9111111111', rerender, elsewhere);
 
     expect(field('City')).toHaveValue('Chennaix');
   });
@@ -281,12 +294,12 @@ describe('a profile that changed elsewhere, such as in another tab', () => {
     const {rerender} = await open();
     await userEvent.clear(field('PIN code'));
     await userEvent.type(field('PIN code'), '600 041');
-    await savePhone('111', rerender, {postal_code: '600041'});
+    await savePhone('9111111111', rerender, {postal_code: '600041'});
 
-    await savePhone('222', rerender, {postal_code: '600090'});
+    await savePhone('9222222222', rerender, {postal_code: '600090'});
 
     expect(field('PIN code')).toHaveValue('600090');
-    expect(api.save).toHaveBeenLastCalledWith(SALON_ID, {phone: '222'});
+    expect(api.save).toHaveBeenLastCalledWith(SALON_ID, {phone: '9222222222'});
   });
 });
 

@@ -1,13 +1,24 @@
+import re
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import AfterValidator, Field
 
 from app.core.schemas import Input, Name, Phone, Text
 from app.modules.tenant_categories.schemas import ImageId
 from app.modules.tenants.schemas import PostalCode
 
 Chairs = Annotated[int, Field(strict=True, ge=0, le=200)]  # 0: not stated
+
+
+def _phone(value: str) -> str:
+    """Ten digits, with an optional +91 or 0. Spaces and hyphens are ignored but kept."""
+    if not re.fullmatch(r"(\+91|0)?[1-9][0-9]{9}", re.sub(r"[ -]", "", value)):
+        raise ValueError("not a phone number")
+    return value
+
+
+SalonPhone = Annotated[Phone, AfterValidator(_phone)]
 
 
 class BranchChanges(Input):
@@ -27,7 +38,7 @@ class SalonChanges(Input):
 
     name: Name = None
     address: Text = None
-    phone: Phone = None
+    phone: SalonPhone = None
     city: Text = None
     area: Text = None
     state: Text = None

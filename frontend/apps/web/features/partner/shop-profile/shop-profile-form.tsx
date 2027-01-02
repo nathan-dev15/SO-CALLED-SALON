@@ -16,7 +16,7 @@ const AFTER_CATEGORY: TextField[] = [
   {name: 'city', label: 'City', autoComplete: 'address-level2'},
   {name: 'state', label: 'State', autoComplete: 'address-level1'},
   {name: 'postal_code', label: 'PIN code', inputMode: 'numeric', autoComplete: 'postal-code'},
-  {name: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel'},
+  {name: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel', required: true},
   // Text, not type=number: a number box reports a wrong entry as empty, which here means "not stated".
   {name: 'chairs', label: 'Available chairs', inputMode: 'numeric'},
 ];
