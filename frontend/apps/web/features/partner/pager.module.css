@@ -1,0 +1,2 @@
+.pager { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 16px 0 4px }
+.text { color: var(--muted); font-size: 14px }

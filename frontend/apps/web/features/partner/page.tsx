@@ -91,12 +91,14 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
   }
   const screen = desc!;
   const cursor = typeof query.cursor === 'string' ? query.cursor.slice(0, 500) : '';
+  const page = cursor ? Math.max(2, parseInt(String(query.page), 10) || 2) : 1;
   const data = await readModule('TENANT_ADMIN', slug, {...(cursor ? {cursor} : {}), limit: '50'});
-  const nextHref = data?.next_cursor ? `/partner/${slug}?cursor=${encodeURIComponent(data.next_cursor)}` : undefined;
+  const nextHref = data?.next_cursor ? `/partner/${slug}?cursor=${encodeURIComponent(data.next_cursor)}&page=${page + 1}` : undefined;
+  const prevHref = page > 1 ? `/partner/${slug}` : undefined;
 
   return (
     <PartnerFrame title={mod.label} lead={screen.lead} action={addAction(screen, canWrite)} suspended={suspended}>
-      {data ? <TableScreen desc={screen} rows={data.rows} canWrite={canWrite} nextHref={nextHref} /> : unavailable}
+      {data ? <TableScreen desc={screen} rows={data.rows} canWrite={canWrite} page={page} nextHref={nextHref} prevHref={prevHref} /> : unavailable}
     </PartnerFrame>
   );
 }

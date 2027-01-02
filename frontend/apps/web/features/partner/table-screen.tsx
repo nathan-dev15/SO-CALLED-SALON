@@ -1,9 +1,9 @@
-import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {DataTable, EmptyState, type Column, type RecordRow} from '@salon/ui';
 import {mutate} from '../management/actions';
 import type {Field} from '@salon/ui';
 import {EditDrawer} from './edit-drawer';
+import {Pager} from './pager';
 
 export type Descriptor = {
   slug: string;
@@ -24,16 +24,15 @@ export function addAction(desc: Descriptor, canWrite: boolean) {
 }
 
 /** The table for a redesigned owner list: the descriptor's columns, an Edit panel per row when allowed, then the pager. */
-export function TableScreen({desc, rows, canWrite, nextHref}: {desc: Descriptor; rows: RecordRow[]; canWrite: boolean; nextHref?: string}) {
+export function TableScreen({desc, rows, canWrite, page, nextHref, prevHref}: {desc: Descriptor; rows: RecordRow[]; canWrite: boolean; page: number; nextHref?: string; prevHref?: string}) {
   const editRender = (row: RecordRow) => (canWrite && desc.editTitle ? <EditDrawer buttonLabel="Edit" title={desc.editTitle} fields={[...desc.fields]} action={mutate.bind(null, 'TENANT_ADMIN', desc.slug, row.id)} row={row} /> : null);
   const render = desc.actions ? (row: RecordRow) => desc.actions!(row, canWrite) : editRender;
-  // Every write action is gated by permission, so the column only appears when the owner may write.
   const hasActionColumn = canWrite && (Boolean(desc.actions) || Boolean(desc.editTitle));
   const columns: Column[] = hasActionColumn ? [...desc.columns, {key: 'actions', label: '', align: 'right', render}] : [...desc.columns];
   return (
-    <>
+    <section className="ui-card">
       <DataTable columns={columns} rows={rows} empty={<EmptyState title={desc.empty.title} body={desc.empty.body} />} caption={desc.slug} />
-      {nextHref && <Link className="ui-btn ui-btn-outline w-fit" href={nextHref}>Next page</Link>}
-    </>
+      <Pager page={page} hasNext={Boolean(nextHref)} prevHref={prevHref} nextHref={nextHref} />
+    </section>
   );
 }

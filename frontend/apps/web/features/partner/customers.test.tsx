@@ -28,21 +28,22 @@ describe('owner customers view', () => {
     expect(table.getByText('Deleted account')).toBeInTheDocument();
   });
 
-  it('offers a Next page when a full page of 50 comes back', async () => {
+  it('offers a Next link when a full page of 50 comes back', async () => {
     await open(many(50));
-    const next = screen.getByRole('link', {name: 'Next page'});
+    const next = screen.getByRole('link', {name: 'Next'});
     expect(next).toHaveAttribute('href', expect.stringContaining('cursor='));
   });
 
-  it('offers no Next page when fewer than 50 come back', async () => {
+  it('disables Next when fewer than 50 come back', async () => {
     await open(many(49));
-    expect(screen.queryByRole('link', {name: 'Next page'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Next'})).not.toBeInTheDocument();
+    expect(screen.getByText('Next')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('asks the backend for the next slice by offset', async () => {
     const next = screen.getByRole; // placeholder to keep lint calm
     const first = await open(many(50));
-    const href = screen.getByRole('link', {name: 'Next page'}).getAttribute('href')!;
+    const href = screen.getByRole('link', {name: 'Next'}).getAttribute('href')!;
     const cursor = new URL(href, 'http://x').searchParams.get('cursor')!;
     const fetchMock = await open(many(10), {cursor});
     const customersCall = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('CUSTOMERS'))!;
