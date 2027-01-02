@@ -11,6 +11,13 @@ const badge: Record<string, {label: string; tone: Tone}> = {
   disabled: {label: 'Deactivated', tone: 'muted'},
 };
 
+export const STATUSES = [
+  {key: '', label: 'All'},
+  {key: 'active', label: 'Active'},
+  {key: 'invited', label: 'Invited'},
+  {key: 'disabled', label: 'Deactivated'},
+] as const;
+
 const columns: Column[] = [
   {key: 'name', label: 'Stylist'},
   {key: 'email', label: 'Email'},

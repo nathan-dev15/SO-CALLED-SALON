@@ -8,7 +8,8 @@ import {SERVICES} from './services/model';
 import {readChoices, readServices} from './services/repository';
 import {ServiceActions, ServicesView} from './services/services-view';
 import {branchesScreen} from './views/branches';
-import {stylistsScreen} from './views/stylists';
+import {stylistsScreen, STATUSES} from './views/stylists';
+import {StatusFilter} from './views/status-filter';
 import {appointmentsScreen} from './views/appointments';
 import {customersScreen} from './views/customers';
 import {monthWeeks, toSalonTime} from './calendar/dates';
@@ -95,6 +96,22 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
   const data = await readModule('TENANT_ADMIN', slug, {...(cursor ? {cursor} : {}), limit: '50'});
   const nextHref = data?.next_cursor ? `/partner/${slug}?cursor=${encodeURIComponent(data.next_cursor)}&page=${page + 1}` : undefined;
   const prevHref = page > 1 ? `/partner/${slug}` : undefined;
+
+  if (slug === 'stylists' && data) {
+    const statusParam = typeof query.status === 'string' ? query.status : '';
+    const knownKeys = STATUSES.map(s => s.key).filter(Boolean);
+    const activeFilter = knownKeys.includes(statusParam) ? statusParam : '';
+    const filteredRows = activeFilter ? data.rows.filter(r => r.values.status === activeFilter) : data.rows;
+    const filterLabel = STATUSES.find(s => s.key === activeFilter)?.label.toLowerCase() ?? '';
+    const emptyOverride = activeFilter && filteredRows.length === 0 ? {title: `No ${filterLabel} stylists`, body: ''} : undefined;
+    const filteredDesc = emptyOverride ? {...screen, empty: emptyOverride} : screen;
+    return (
+      <PartnerFrame title={mod.label} lead={screen.lead} action={addAction(screen, canWrite)} suspended={suspended}>
+        <StatusFilter allRows={data.rows} status={statusParam} slug={slug} />
+        <TableScreen desc={filteredDesc} rows={filteredRows} canWrite={canWrite} page={page} nextHref={nextHref} prevHref={prevHref} />
+      </PartnerFrame>
+    );
+  }
 
   return (
     <PartnerFrame title={mod.label} lead={screen.lead} action={addAction(screen, canWrite)} suspended={suspended}>
