@@ -40,4 +40,12 @@ describe('Pager', () => {
     expect(screen.getByText('Previous')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('Next')).toHaveAttribute('aria-disabled', 'true');
   });
+
+  it('applies disabled styling class to inactive buttons', () => {
+    render(<Pager page={1} hasNext={false} />);
+    const prev = screen.getByText('Previous');
+    const next = screen.getByText('Next');
+    expect(prev.className).toContain('disabled');
+    expect(next.className).toContain('disabled');
+  });
 });
