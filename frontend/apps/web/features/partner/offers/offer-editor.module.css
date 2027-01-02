@@ -62,6 +62,13 @@
 .split { display: flex; gap: 4px; height: 46px; margin-top: 26px; }
 .split span { border-radius: 12px; background: var(--lime); }
 .split span + span { flex: 1; background: #f3c49a; }
+.split span[data-pct="5"] { width: 5%; } .split span[data-pct="10"] { width: 10%; } .split span[data-pct="15"] { width: 15%; }
+.split span[data-pct="20"] { width: 20%; } .split span[data-pct="25"] { width: 25%; } .split span[data-pct="30"] { width: 30%; }
+.split span[data-pct="35"] { width: 35%; } .split span[data-pct="40"] { width: 40%; } .split span[data-pct="45"] { width: 45%; }
+.split span[data-pct="50"] { width: 50%; } .split span[data-pct="55"] { width: 55%; } .split span[data-pct="60"] { width: 60%; }
+.split span[data-pct="65"] { width: 65%; } .split span[data-pct="70"] { width: 70%; } .split span[data-pct="75"] { width: 75%; }
+.split span[data-pct="80"] { width: 80%; } .split span[data-pct="85"] { width: 85%; } .split span[data-pct="90"] { width: 90%; }
+.split span[data-pct="95"] { width: 95%; } .split span[data-pct="100"] { width: 100%; }
 .splitSummary { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .splitLabel { font-size: 13px; color: var(--muted); }
 .splitValue { display: block; font-size: 20px; font-weight: 700; }

@@ -27,6 +27,13 @@
 .priceRegular { font-size: 13px; color: var(--muted); text-decoration: line-through; }
 .bar { height: 6px; margin-bottom: 8px; overflow: hidden; border-radius: 99px; background: #dde1d6; }
 .barFill { display: block; height: 100%; background: var(--dot); }
+.barFill[data-pct="5"] { width: 5%; } .barFill[data-pct="10"] { width: 10%; } .barFill[data-pct="15"] { width: 15%; }
+.barFill[data-pct="20"] { width: 20%; } .barFill[data-pct="25"] { width: 25%; } .barFill[data-pct="30"] { width: 30%; }
+.barFill[data-pct="35"] { width: 35%; } .barFill[data-pct="40"] { width: 40%; } .barFill[data-pct="45"] { width: 45%; }
+.barFill[data-pct="50"] { width: 50%; } .barFill[data-pct="55"] { width: 55%; } .barFill[data-pct="60"] { width: 60%; }
+.barFill[data-pct="65"] { width: 65%; } .barFill[data-pct="70"] { width: 70%; } .barFill[data-pct="75"] { width: 75%; }
+.barFill[data-pct="80"] { width: 80%; } .barFill[data-pct="85"] { width: 85%; } .barFill[data-pct="90"] { width: 90%; }
+.barFill[data-pct="95"] { width: 95%; } .barFill[data-pct="100"] { width: 100%; }
 .meta { font-size: 13px; color: var(--muted); }
 .actions { display: flex; gap: 8px; margin-top: auto; }
 .actions button { flex: 1; }

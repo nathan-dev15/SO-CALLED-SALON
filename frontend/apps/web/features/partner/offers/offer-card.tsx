@@ -45,7 +45,7 @@ export function OfferCard({offer, state}: {offer: Offer; state: OffersState}) {
         </div>
         <div>
           <div className={styles.bar} aria-hidden="true">
-            <span className={styles.barFill} style={{width: `${Math.min(100, (passed / length) * 100)}%`}} />
+            <span className={styles.barFill} data-pct={Math.round(Math.min(100, (passed / length) * 100) / 5) * 5} />
           </div>
           <p className={styles.meta}>
             {shortDay(offer.start)} – {shortDay(offer.end)}

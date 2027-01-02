@@ -62,7 +62,7 @@ export function DiscountStep({editor}: {editor: OfferEditorState}) {
       {editor.discountReady && (
         <>
           <div aria-hidden="true" className={styles.split}>
-            <span style={{width: `${(price.pay / price.regular) * 100}%`}} />
+            <span data-pct={Math.round((price.pay / price.regular) * 100 / 5) * 5} />
             <span />
           </div>
           <div className={styles.splitSummary}>

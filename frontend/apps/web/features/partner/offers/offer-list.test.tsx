@@ -102,4 +102,10 @@ describe('OfferList', () => {
     const card = screen.getByRole('article', {name: 'Ended Offer'});
     expect(within(card).getByRole('button', {name: /Run.*again/})).toBeInTheDocument();
   });
+
+  test('no inline style attributes on any element (CSP compliance)', () => {
+    const {container} = render(<OffersPage data={fullData} today={today} />);
+    const styled = container.querySelectorAll('[style]');
+    expect(styled).toHaveLength(0);
+  });
 });
