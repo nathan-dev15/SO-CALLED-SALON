@@ -16,6 +16,8 @@ import {AvailabilityScreen} from './availability/availability-screen';
 import {readAvailability} from './availability/repository';
 import {readBoard} from './calendar/repository';
 import {SalonCalendar} from './calendar/salon-calendar';
+import {readOffers} from './offers/repository';
+import {OffersPage} from './offers/offers-page';
 import {OverviewView} from './views/overview';
 import {SubscriptionView} from './views/subscription';
 import {readCategories, readListing, readShopProfile} from './shop-profile/repository';
@@ -35,10 +37,11 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
   const calendar = slug === 'calendar';
   const profile = slug === 'salon';
   const availability = slug === 'availability';
+  const offers = slug === 'offers';
   const custom = slug === 'dashboard' || slug === 'subscriptions' || slug === 'categories';
   const desc = SCREENS[slug];
   const services = slug === 'services';
-  if (!desc && !calendar && !availability && !custom && !profile && !services) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
+  if (!desc && !calendar && !availability && !offers && !custom && !profile && !services) return <ManagementPage role="TENANT_ADMIN" slug={slug} query={query} />;
 
   const {mod, session, token} = await authorize('TENANT_ADMIN', slug);
   if (profile) {
@@ -71,6 +74,15 @@ export async function PartnerPage({slug, query}: {slug: string; query: Query}) {
     else if (slug === 'subscriptions') body = <SubscriptionView metrics={got.metrics} />;
     else body = <CategoriesView rows={got.rows} />;
     return <PartnerFrame title={mod.label} lead={LEADS[slug]} suspended={suspended}>{body}</PartnerFrame>;
+  }
+  if (offers) {
+    const today = toSalonTime(Date.now()).date;
+    const data = await readOffers(token);
+    return (
+      <PartnerFrame title={mod.label} lead="Discounts, packages and happy hours for your salon." suspended={suspended}>
+        <OffersPage data={data} today={today} />
+      </PartnerFrame>
+    );
   }
   if (calendar) {
     const today = toSalonTime(Date.now()).date;
